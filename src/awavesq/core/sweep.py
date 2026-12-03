@@ -473,15 +473,14 @@ def _estimate_direct_arrival(
     sample_rate: int,
     *,
     search_window_ms: float = 50.0,
-) -> tuple[float, float]:
-    """Estimate first direct-wave onset separately from the global IR peak.
+) -> tuple[float, float, float]:
+    """Estimate the first direct wave and its deconvolution threshold fraction.
 
-    Search is centred on the known pre-roll position. The onset threshold is
-    the greater of 5% of the local peak and an 8-MAD pre-arrival noise bound.
-    The estimate is a threshold-defined onset; deconvolution pre-ringing can
-    bias it slightly early, so the global peak is retained separately as a
-    diagnostic rather than silently correcting the arrival. The returned
-    confidence is the local peak-to-noise threshold ratio in dB.
+    Search is centred on the known pre-roll position. The threshold is the
+    greater of 5% of the local peak and an 8-MAD pre-arrival noise bound.
+    A short window after the first crossing estimates the first-wave peak,
+    separately from any later, stronger reflection.
+
     """
     values = np.asarray(impulse, dtype=np.float64)
     rate = _validate_sample_rate(sample_rate)
@@ -520,14 +519,21 @@ def _estimate_direct_arrival(
             fractional = index - 1 + float(np.clip(
                 (threshold - previous) / (current - previous), 0.0, 1.0
             ))
-    confidence_reference = max(noise_threshold, local_peak * 0.05, np.finfo(float).tiny)
-    confidence_db = 20.0 * math.log10(local_peak / confidence_reference)
+    direct_window_end = min(
+        end, index + max(2, int(round(0.001 * rate)))
+    )
+    direct_peak = float(np.max(envelope[index:direct_window_end]))
+    if direct_peak <= threshold:
+        raise ValueError("Недостаточная энергия первого акустического прихода.")
+    confidence_reference = max(noise_threshold, threshold, np.finfo(float).tiny)
+    confidence_db = 20.0 * math.log10(direct_peak / confidence_reference)
     if confidence_db < 6.0:
         raise ValueError(
             f"Недостаточная достоверность прямого прихода: {confidence_db:.1f} dB "
             "над оценённым предшествующим шумом."
         )
-    return fractional, max(0.0, confidence_db)
+    threshold_fraction = min(1.0, threshold / direct_peak)
+    return fractional, max(0.0, confidence_db), threshold_fraction
 
 
 def _impulse_response_gate(
