@@ -118,3 +118,15 @@ dispatch, approval gating, single-use approvals, and audit event sequencing.
   permitted backend, supplies only registered tool schemas, verifies that the
   adapter responds as the selected backend, and dispatches structured calls.
   It intentionally does not auto-loop or auto-approve after tool execution.
+
+
+## Tool-schema integrity audit
+
+The registered JSON-schema subset is now detached from caller-owned objects and
+recursively immutable inside the trusted application registry. Provider-facing
+schemas are fresh JSON-compatible copies, so adapter-side mutation cannot alter
+the validation rules used by the executor. Unsupported JSON-schema keywords are
+rejected rather than silently ignored; object schemas must explicitly declare
+`additionalProperties: false`. This intentionally favors a smaller,
+well-defined validation contract over partial compatibility with arbitrary
+JSON Schema documents.
