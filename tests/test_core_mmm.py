@@ -174,3 +174,33 @@ def test_mmm_accepts_single_channel_column_capture() -> None:
         mono * 0.5, mono, 48_000, segment_length=4096, hop_length=2048
     )
     assert np.isfinite(result[1]).all()
+
+
+@pytest.mark.parametrize("bad_signal", [
+    np.ones(8192, dtype=bool),
+    np.full(8192, "0.5"),
+    np.ones(8192, dtype=np.complex128),
+])
+def test_mmm_rejects_non_real_capture_dtypes(bad_signal) -> None:
+    mono = np.ones(8192, dtype=np.float64)
+    with pytest.raises(TypeError, match="вещественные числовые"):
+        analyze_mmm_recording(
+            bad_signal, mono, 48_000, segment_length=4096, hop_length=2048
+        )
+
+
+@pytest.mark.parametrize("bad_value", [True, "0.5", None])
+def test_pink_noise_rejects_non_numeric_duration_and_level(bad_value) -> None:
+    with pytest.raises(TypeError, match="duration_seconds"):
+        generate_periodic_pink_noise(48_000, duration_seconds=bad_value)
+    with pytest.raises(TypeError, match="level_dbfs"):
+        generate_periodic_pink_noise(48_000, level_dbfs=bad_value)
+
+
+def test_mmm_rejects_boolean_reference_band_frequency() -> None:
+    signal = np.random.default_rng(42).normal(size=20_000)
+    with pytest.raises(TypeError, match="опорной полосы"):
+        analyze_mmm_recording(
+            signal * 0.5, signal, 48_000, segment_length=4096,
+            hop_length=2048, reference_band_hz=(True, 1000.0),
+        )
