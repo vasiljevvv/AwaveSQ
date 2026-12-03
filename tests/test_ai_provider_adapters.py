@@ -299,3 +299,32 @@ def test_gigachat_rejects_expired_oauth_token() -> None:
         asyncio.run(
             model.complete(ModelRequest(messages=(ModelMessage("user", "Hello"),)))
         )
+
+
+def test_http_error_does_not_echo_provider_response_body(monkeypatch: pytest.MonkeyPatch) -> None:
+    import io
+    import urllib.error
+
+    from awavesq.infrastructure.ai_providers import UrllibTransport
+
+    secret_fragment = "sensitive-prompt-fragment"
+
+    def fail_request(*args: object, **kwargs: object) -> object:
+        raise urllib.error.HTTPError(
+            "https://provider.invalid",
+            400,
+            "Bad Request",
+            {},
+            io.BytesIO(secret_fragment.encode()),
+        )
+
+    monkeypatch.setattr("urllib.request.urlopen", fail_request)
+    with pytest.raises(RuntimeError, match="HTTP error 400") as captured:
+        UrllibTransport().request(
+            url="https://provider.invalid",
+            method="POST",
+            headers={},
+            body=b"{}",
+            timeout_seconds=5,
+        )
+    assert secret_fragment not in str(captured.value)
