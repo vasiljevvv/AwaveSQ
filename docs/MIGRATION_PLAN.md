@@ -294,3 +294,14 @@ The calculated DSP channel response value object now copies its arrays and marks
 Regression tests cover linear-Hz phase interpolation for pure delays, coherent sum preservation, positive and negative pair-delay recommendations, missing/same-channel rejection, and response-array immutability.
 
 **Verification status:** these changes are committed on the architecture branch. GitHub Actions has not yet returned a run for this revision; no CI pass is claimed.
+
+
+### Group-delay resolution audit
+
+The DSP channel response path now calculates IIR-cascade group delay analytically from each biquad's complex transfer derivative. This avoids deriving a delay from unwrapped phase on a sparse logarithmic plotting grid, where a 15 ms delay can advance by more than 180 degrees between high-frequency bins and become aliased. The physical channel delay is added as an exact constant. The generic sampled-response group-delay helper remains available, but its contract now explicitly requires a grid dense enough to keep adjacent true phase changes below pi.
+
+DSP channel response phase is returned wrapped to [-pi, pi] rather than presenting a potentially incorrect unwrapped curve on a sparse grid. The complex response remains authoritative; phase unwrapping for display must use a sufficiently dense frequency grid or a dedicated interpolation strategy.
+
+The analytic result is cross-checked against the numerical phase derivative on a dense linear-frequency grid for a mixed PEQ, all-pass and high-shelf cascade. A separate regression verifies exact recovery of 15 ms delay on a 20 Hz…20 kHz logarithmic grid.
+
+**Verification:** CI run 47191222167 passed Ruff and all 253 tests on Ubuntu/Python 3.12 for source commit `cd576af0623c948c38975012e5b06dad9837519d`. Windows is still running at the time of this documentation update; cross-platform verification is not yet complete.
