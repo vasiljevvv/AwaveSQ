@@ -6,6 +6,7 @@ from types import MappingProxyType
 
 import pytest
 
+from awavesq.application.agent.policy import AgentMode
 from awavesq.application.agent.tool_executor import (
     ToolAuditEvent,
     ToolExecutionStatus,
@@ -74,7 +75,7 @@ def test_registry_rejects_duplicate_and_untrusted_tool_names() -> None:
         ApplicationTool("../shell", "Bad", {
             "type": "object", "properties": {}, "additionalProperties": False,
         }, False, handler)
-    assert registry.model_tools(backend=ModelBackend.LOCAL)[0].requires_confirmation is False
+    assert registry.model_tools(backend=ModelBackend.LOCAL, mode=AgentMode.OBSERVER)[0].requires_confirmation is False
     with pytest.raises(ValueError, match="object at its root"):
         ApplicationTool("bad_schema", "Bad schema", {"type": "string"}, False, handler)
 
@@ -125,14 +126,14 @@ def test_mutating_tool_never_runs_before_explicit_confirmation() -> None:
         call = ModelToolCall(
             "c2", "update_profile", {"channel_id": "front_left", "gain_db": -2.0}
         )
-        pending = await executor.execute(call)
+        pending = await executor.execute(call, mode=AgentMode.EXECUTOR)
         assert pending.status is ToolExecutionStatus.CONFIRMATION_REQUIRED
         assert pending.confirmation_id is not None
         assert invoked == []
         with pytest.raises(KeyError, match="unknown"):
             await executor.resolve_confirmation("invalid-token", approved=True)
         completed = await executor.resolve_confirmation(
-            pending.confirmation_id, approved=True
+            pending.confirmation_id, approved=True, mode=AgentMode.EXECUTOR
         )
         assert completed.status is ToolExecutionStatus.COMPLETED
         assert len(invoked) == 1
@@ -160,10 +161,10 @@ def test_declined_mutation_is_single_use_and_never_invoked() -> None:
         ))
         audit = RecordingAudit()
         executor = ToolExecutor(registry, audit)
-        pending = await executor.execute(ModelToolCall("c3", "delete_measurement", {}))
+        pending = await executor.execute(ModelToolCall("c3", "delete_measurement", {}), mode=AgentMode.EXECUTOR)
         assert pending.confirmation_id is not None
         rejected = await executor.resolve_confirmation(
-            pending.confirmation_id, approved=False
+            pending.confirmation_id, approved=False, mode=AgentMode.EXECUTOR
         )
         assert rejected.status is ToolExecutionStatus.REJECTED
         assert invoked is False
@@ -216,7 +217,7 @@ def test_registered_schema_is_deeply_detached_and_immutable() -> None:
 
     # The provider-facing schema is a detached JSON-compatible copy. Mutating
     # it cannot affect the trusted validation schema used by the executor.
-    provider_schema = registry.model_tools(backend=ModelBackend.LOCAL)[0].input_schema
+    provider_schema = registry.model_tools(backend=ModelBackend.LOCAL, mode=AgentMode.OBSERVER)[0].input_schema
     provider_schema["properties"]["gain_db"]["maximum"] = 5000
     with pytest.raises(ValueError, match="exceeds its maximum"):
         validate_tool_arguments(tool.input_schema, {"gain_db": 7})
@@ -307,7 +308,7 @@ def test_completed_tool_is_not_misreported_as_failed_if_completion_audit_fails()
         )
         assert pending.confirmation_id is not None
         result = await executor.resolve_confirmation(
-            pending.confirmation_id, approved=True
+            pending.confirmation_id, approved=True, mode=AgentMode.EXECUTOR
         )
         assert result.status is ToolExecutionStatus.COMPLETED_AUDIT_FAILED
         assert result.error_code == "audit_persistence_failed_after_execution"
@@ -334,7 +335,7 @@ def test_handler_failure_and_audit_failure_are_reported_as_ambiguous() -> None:
         )
         assert pending.confirmation_id is not None
         result = await executor.resolve_confirmation(
-            pending.confirmation_id, approved=True
+            pending.confirmation_id, approved=True, mode=AgentMode.EXECUTOR
         )
         assert result.status is ToolExecutionStatus.FAILED_AUDIT_FAILED
         assert result.error_code == "handler_failed_audit_unavailable"
@@ -481,7 +482,7 @@ def test_expired_confirmation_is_rejected_without_running_the_handler() -> None:
         assert pending.confirmation_id is not None
         await asyncio.sleep(0.03)
         result = await executor.resolve_confirmation(
-            pending.confirmation_id, approved=True
+            pending.confirmation_id, approved=True, mode=AgentMode.EXECUTOR
         )
         assert result.status is ToolExecutionStatus.REJECTED
         assert result.error_code == "confirmation_expired"
@@ -516,7 +517,7 @@ def test_stale_project_state_rejects_approved_mutation() -> None:
         )
         assert pending.confirmation_id is not None
         result = await executor.resolve_confirmation(
-            pending.confirmation_id, approved=True
+            pending.confirmation_id, approved=True, mode=AgentMode.EXECUTOR
         )
         assert result.status is ToolExecutionStatus.REJECTED
         assert result.error_code == "stale_project_state"
@@ -575,7 +576,7 @@ def test_approval_check_cannot_mutate_the_approved_handler_arguments() -> None:
         )
         assert pending.confirmation_id is not None
         result = await executor.resolve_confirmation(
-            pending.confirmation_id, approved=True
+            pending.confirmation_id, approved=True, mode=AgentMode.EXECUTOR
         )
         assert result.status is ToolExecutionStatus.COMPLETED
         assert handler_arguments == [{"gain_db": -3.0}]
@@ -634,7 +635,7 @@ def test_model_safe_tool_result_never_exposes_confirmation_id() -> None:
         ))
         executor = ToolExecutor(registry, RecordingAudit())
         pending = await executor.execute(
-            ModelToolCall("approval-token", "update_profile", {})
+            ModelToolCall("approval-token", "update_profile", {}), mode=AgentMode.EXECUTOR
         )
         assert pending.confirmation_id is not None
         payload = model_safe_tool_result(pending)
@@ -669,11 +670,11 @@ def test_approval_check_exception_fails_closed() -> None:
         audit = RecordingAudit()
         executor = ToolExecutor(registry, audit)
         pending = await executor.execute(
-            ModelToolCall("guard-error", "update_profile", {})
+            ModelToolCall("guard-error", "update_profile", {}), mode=AgentMode.EXECUTOR
         )
         assert pending.confirmation_id is not None
         result = await executor.resolve_confirmation(
-            pending.confirmation_id, approved=True
+            pending.confirmation_id, approved=True, mode=AgentMode.EXECUTOR
         )
         assert result.status is ToolExecutionStatus.FAILED
         assert result.error_code == "approval_check_failed"
