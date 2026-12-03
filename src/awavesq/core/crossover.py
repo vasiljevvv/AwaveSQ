@@ -212,10 +212,16 @@ def synthesize_acoustic_crossover(
                 candidates.append((float(np.sqrt(np.mean(error**2))), (), True, "No IIR sections required."))
                 continue
 
-            def build_general(parameters: np.ndarray) -> tuple[Biquad, ...]:
+            def build_general(
+                parameters: np.ndarray, section_count: int = count
+            ) -> tuple[Biquad, ...]:
                 return tuple(
-                    kind(sample_rate, float(np.exp(parameters[2*i])), float(np.exp(parameters[2*i+1])))
-                    for i in range(count)
+                    kind(
+                        sample_rate,
+                        float(np.exp(parameters[2 * index])),
+                        float(np.exp(parameters[2 * index + 1])),
+                    )
+                    for index in range(section_count)
                 )
 
             initial = np.tile([math.log(fc), math.log(1.0 / math.sqrt(2.0))], count)
@@ -416,15 +422,19 @@ def synthesize_acoustic_bandpass(
                     lower.extend([math.log(max(10.0, lp_fc / 4.0)), math.log(0.30)])
                     upper.extend([math.log(min(sample_rate * 0.45, lp_fc * 4.0)), math.log(q_limit)])
 
-                def build_general(parameters: np.ndarray) -> tuple[Biquad, ...]:
+                def build_general(
+                    parameters: np.ndarray,
+                    highpass_count: int = hp_count,
+                    lowpass_count: int = lp_count,
+                ) -> tuple[Biquad, ...]:
                     sections = []
-                    for index in range(hp_count):
+                    for index in range(highpass_count):
                         sections.append(high_pass(
                             sample_rate, float(np.exp(parameters[2 * index])),
                             float(np.exp(parameters[2 * index + 1])),
                         ))
-                    offset = hp_count * 2
-                    for index in range(lp_count):
+                    offset = highpass_count * 2
+                    for index in range(lowpass_count):
                         position = offset + index * 2
                         sections.append(low_pass(
                             sample_rate, float(np.exp(parameters[position])),
