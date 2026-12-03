@@ -90,8 +90,11 @@ class SweepAnalysis:
     timing_reference_id: str | None = None
     timing_session_id: str | None = None
     arrival_onset_confidence_db: float = 0.0
+    peak_arrival_delay_ms: float | None = None
 
     def __post_init__(self) -> None:
+        if self.peak_arrival_delay_ms is not None:
+            _finite_real(self.peak_arrival_delay_ms, "Задержка глобального пика импульсной характеристики")
         confidence = _finite_real(
             self.arrival_onset_confidence_db, "Достоверность определения прямого прихода"
         )
@@ -493,9 +496,8 @@ def _estimate_direct_arrival(
             fractional = index - 1 + float(np.clip(
                 (threshold - previous) / (current - previous), 0.0, 1.0
             ))
-    confidence_db = 20.0 * math.log10(
-        local_peak / max(noise_threshold, np.finfo(float).tiny)
-    )
+    confidence_reference = max(noise_threshold, local_peak * 0.02, np.finfo(float).tiny)
+    confidence_db = 20.0 * math.log10(local_peak / confidence_reference)
     return fractional, max(0.0, confidence_db)
 
 
@@ -640,6 +642,10 @@ def analyze_sweep_recording(
         timing_reference_id=timing_reference_id,
         timing_session_id=timing_session_id,
         arrival_onset_confidence_db=arrival_confidence_db,
+        peak_arrival_delay_ms=(
+            (peak_arrival_samples - pre_roll_samples)
+            * 1000.0 / stimulus.sample_rate
+        ),
     )
 
 
