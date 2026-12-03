@@ -10,7 +10,7 @@ def test_target_interpolation_is_linear_in_log_frequency() -> None:
         np.array([0.0, 6.0, 12.0]),
         "test",
     )
-    actual = interpolate_target(target, np.array([100.0, np.sqrt(100_000.0), 10_000.0]))
+    actual = interpolate_target(target, np.array([100.0, np.sqrt(10_000_000.0), 10_000.0]))
     np.testing.assert_allclose(actual, [0.0, 9.0, 12.0])
 
 
