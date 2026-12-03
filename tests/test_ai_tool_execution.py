@@ -643,3 +643,41 @@ def test_model_safe_tool_result_never_exposes_confirmation_id() -> None:
         assert pending.confirmation_id not in str(payload)
 
     asyncio.run(scenario())
+
+
+def test_approval_check_exception_fails_closed() -> None:
+    async def scenario() -> None:
+        invoked = False
+
+        async def handler(_: Mapping[str, object]) -> Mapping[str, object]:
+            nonlocal invoked
+            invoked = True
+            return {"updated": True}
+
+        async def broken_check(_: Mapping[str, object]) -> bool:
+            raise RuntimeError("project snapshot unavailable")
+
+        registry = ToolRegistry()
+        registry.register(ApplicationTool(
+            "update_profile",
+            "Update DSP profile",
+            {"type": "object", "properties": {}, "additionalProperties": False},
+            True,
+            handler,
+            broken_check,
+        ))
+        audit = RecordingAudit()
+        executor = ToolExecutor(registry, audit)
+        pending = await executor.execute(
+            ModelToolCall("guard-error", "update_profile", {})
+        )
+        assert pending.confirmation_id is not None
+        result = await executor.resolve_confirmation(
+            pending.confirmation_id, approved=True
+        )
+        assert result.status is ToolExecutionStatus.FAILED
+        assert result.error_code == "approval_check_failed"
+        assert invoked is False
+        assert audit.events[-1].event_type == "approval_check_failed"
+
+    asyncio.run(scenario())
