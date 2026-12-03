@@ -81,10 +81,20 @@ class AnalyzeCrossoverPair:
             inverted = polarity_inverted.get(channel_id, False)
             if not isinstance(inverted, bool):
                 raise TypeError("Polarity inversion values must be booleans.")
+            rotation = phase_rotation_deg.get(channel_id, 0.0)
+            if isinstance(rotation, bool) or not isinstance(rotation, (int, float)):
+                raise TypeError("Phase rotation values must be real numeric values.")
+            if not math.isfinite(float(rotation)):
+                raise ValueError("Phase rotation values must be finite.")
+            if not 0.0 <= rotation <= 360.0 or not math.isclose(
+                float(rotation) / 6.0, round(float(rotation) / 6.0),
+                rel_tol=0.0, abs_tol=1e-8,
+            ):
+                raise ValueError("Phase rotation must be 0..360 degrees in 6-degree steps.")
         reference_phase += math.pi if polarity_inverted.get(reference_channel_id, False) else 0.0
         measured_phase += math.pi if polarity_inverted.get(measured_channel_id, False) else 0.0
-        reference_phase += math.radians(float(phase_rotation_deg.get(reference_channel_id, 0.0)))
-        measured_phase += math.radians(float(phase_rotation_deg.get(measured_channel_id, 0.0)))
+        reference_phase += math.radians(phase_rotation_deg.get(reference_channel_id, 0.0))
+        measured_phase += math.radians(phase_rotation_deg.get(measured_channel_id, 0.0))
 
         expected_delay_ms = (
             measured.arrival_delay_ms - reference.arrival_delay_ms
