@@ -315,3 +315,10 @@ A review found that `AnalyzeCrossoverPair` calculated its delay recommendation f
 The workflow now incorporates the selected channels' polarity and 6-degree phase-rotation values into the phases used for delay-cycle selection. The same controls are then passed unchanged into the coherent-sum calculation. Added synthetic regressions verify the predicted 0.25 ms reference delay for a +90-degree reference rotation at 1 kHz, the -0.5 ms measured-channel delay for an inverted measured channel, and strict boolean validation for polarity.
 
 **Verification status:** implementation and tests are committed; a fresh Ubuntu/Windows CI run has not yet been returned. No test-pass claim is made for this change.
+
+
+### Strict phase-rotation validation in crossover alignment
+
+The crossover alignment use case now validates phase rotation before calculating a delay recommendation, rather than relying on the later coherent-sum call to reject malformed values. It rejects booleans, text, non-finite values, values outside 0–360 degrees, and values not on the 6-degree increment grid. Real numeric scalar types are accepted. Regression coverage includes invalid boolean, text, off-grid, NaN and out-of-range values.
+
+**Verification status:** code and regression tests committed; CI results for this revision are not yet available.
