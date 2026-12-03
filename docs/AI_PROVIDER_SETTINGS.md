@@ -38,7 +38,7 @@ Choose one of the model IDs currently supported by the adapter. Thinking mode ap
 
 ## Storage and privacy
 
-- Non-secret settings: %APPDATA%\\AwaveSQ\\cloud-providers.json.
+- Non-secret settings: %APPDATA%\AwaveSQ\cloud-providers.json.
 - API credentials: Windows Credential Manager, under service AwaveSQ.CloudAI, isolated by provider.
 - The settings file contains no API key or OAuth token.
 - Deleting a credential removes only the selected provider entry.
