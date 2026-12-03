@@ -275,8 +275,23 @@ def design_auto_eq(
         converged = trial_rms <= settings.stop_error_db
 
     final_rms = _rms(target_grid - current_corrected)
-    total_eq_gain_db = current_corrected - measured_grid
-    peak_boost = max(0.0, float(np.max(total_eq_gain_db)))
+    # Headroom must cover the actual cascade response, not only optimizer-grid
+    # samples. Include every section center explicitly and oversample densely
+    # so a narrow peak between optimizer bins cannot be missed.
+    if accepted:
+        headroom_grid = np.geomspace(low, high, 16_384)
+        section_centers = np.asarray(
+            [item.frequency_hz for item in accepted], dtype=np.float64
+        )
+        headroom_grid = np.unique(np.concatenate((headroom_grid, section_centers)))
+        cascade_response = frequency_response(
+            tuple(item.coefficients for item in accepted),
+            headroom_grid,
+            settings.sample_rate_hz,
+        )
+        peak_boost = max(0.0, float(np.max(magnitude_db(cascade_response))))
+    else:
+        peak_boost = 0.0
     return AutoEqResult(
         frequencies_hz=grid,
         measured_smoothed_db=measured_grid,
