@@ -142,3 +142,10 @@ blindly retry because the operation may already have taken effect. If both a
 handler and its failure-audit write fail, the result is
 `failed_audit_failed`, signaling that the final side-effect state may be
 uncertain. These states are distinct from an ordinary tool failure.
+
+
+Tool arguments are validated and copied into detached JSON-compatible values
+before the first asynchronous audit write. This closes a time-of-check/time-of-use
+gap in which a provider-owned mapping could otherwise be mutated while the
+application awaited audit persistence. The executor and any pending approval
+retain the validated snapshot, not the original provider-owned mapping.
