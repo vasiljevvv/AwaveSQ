@@ -76,11 +76,13 @@ def apply_channel_controls(
 
 
 def group_delay_ms(response: np.ndarray, frequencies_hz: np.ndarray) -> np.ndarray:
-    """Estimate group delay from unwrapped phase on a strictly increasing Hz axis.
+    """Estimate group delay from the complex transfer derivative.
 
-    Uses the standard definition tau_g = -d(phi)/d(omega). At least three
-    samples are required so the derivative is not dominated by a two-point
-    endpoint estimate.
+    Uses tau_g = -Im((dH/df)/H)/(2*pi), which is algebraically equivalent to
+    -d(phi)/d(omega) but does not require phase unwrapping. This avoids the
+    phase-cycle alias that can occur when a log-spaced grid has adjacent bins
+    farther apart than half a cycle for the represented propagation delay.
+    At least three samples are required for a stable numerical derivative.
     """
     raw_response = np.asarray(response)
     raw_frequencies = np.asarray(frequencies_hz)
@@ -98,7 +100,10 @@ def group_delay_ms(response: np.ndarray, frequencies_hz: np.ndarray) -> np.ndarr
         raise ValueError("Frequency axis must be non-negative and strictly increasing.")
     if np.any(np.abs(transfer) < 1e-14):
         raise ValueError("Group delay is undefined at response zeros.")
-    phase = np.unwrap(np.angle(transfer))
-    omega = 2.0 * np.pi * frequencies
-    derivative = np.gradient(phase, omega, edge_order=2)
-    return (-derivative * 1000.0).astype(np.float64)
+    if np.any(np.abs(transfer) < 1e-14):
+        raise ValueError("Group delay is undefined at response zeros.")
+    derivative_hz = np.gradient(transfer, frequencies, edge_order=2)
+    logarithmic_derivative = derivative_hz / transfer
+    return (
+        -np.imag(logarithmic_derivative) * (1000.0 / (2.0 * np.pi))
+    ).astype(np.float64)
