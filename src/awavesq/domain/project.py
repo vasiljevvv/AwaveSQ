@@ -102,6 +102,7 @@ class ProjectAutoEqResult:
     target_curve_id: str
     response_measurement_id: str
     sample_rate_hz: int
+    settings: AutoEqSettings
     filters: tuple[DspEqBand, ...]
     initial_rms_error_db: float
     final_rms_error_db: float
@@ -122,6 +123,10 @@ class ProjectAutoEqResult:
             raise TypeError("AutoEQ result sample rate must be an integer.")
         if self.sample_rate_hz < 8_000:
             raise ValueError("AutoEQ result sample rate must be at least 8000 Hz.")
+        if not isinstance(self.settings, AutoEqSettings):
+            raise TypeError("AutoEQ result settings must be AutoEqSettings.")
+        if self.settings.sample_rate_hz != self.sample_rate_hz:
+            raise ValueError("AutoEQ result settings sample rate is inconsistent.")
         if not isinstance(self.filters, tuple) or not all(isinstance(item, DspEqBand) for item in self.filters):
             raise TypeError("AutoEQ result filters must be a tuple of DspEqBand.")
         if len(self.filters) > 31:
