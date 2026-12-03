@@ -1,0 +1,188 @@
+"""Consent-gated text conversation widget for the AwaveSQ assistant."""
+from __future__ import annotations
+
+import asyncio
+
+from PySide6.QtCore import QThread, Signal
+from PySide6.QtGui import QCloseEvent
+from PySide6.QtWidgets import (
+    QCheckBox,
+    QComboBox,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QPlainTextEdit,
+    QPushButton,
+    QVBoxLayout,
+    QWidget,
+)
+
+from awavesq.application.agent.assistant import AssistantTurnResult
+from awavesq.application.agent.policy import AgentMode
+from awavesq.application.ports.ai_model import ModelMessage
+from awavesq.application.ports.assistant_conversation import AssistantConversationPort
+
+
+class _ConversationWorker(QThread):
+    completed = Signal(object)
+    failed = Signal(str)
+
+    def __init__(
+        self,
+        service: AssistantConversationPort,
+        messages: tuple[ModelMessage, ...],
+        mode: AgentMode,
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self._service = service
+        self._messages = messages
+        self._mode = mode
+
+    def run(self) -> None:
+        try:
+            result = asyncio.run(
+                self._service.send(
+                    self._messages,
+                    mode=self._mode,
+                    allow_cloud=True,
+                )
+            )
+        except Exception as exc:
+            self.failed.emit(type(exc).__name__)
+        else:
+            self.completed.emit(result)
+
+
+class AssistantConversationWidget(QWidget):
+    """Text chat that requires explicit cloud consent before every send session."""
+
+    def __init__(self, service: AssistantConversationPort) -> None:
+        super().__init__()
+        self._service = service
+        self._messages: list[ModelMessage] = []
+        self._worker: _ConversationWorker | None = None
+
+        root = QVBoxLayout(self)
+        heading = QLabel("AI-ассистент")
+        heading.setObjectName("pageTitle")
+        root.addWidget(heading)
+
+        privacy = QLabel(
+            "По умолчанию отправка отключена. При разрешении в выбранный облачный "
+            "сервис передаются текст сообщения и история этого диалога. Данные проекта, "
+            "измерительные массивы и заметки автоматически не прикрепляются."
+        )
+        privacy.setWordWrap(True)
+        privacy.setObjectName("muted")
+        root.addWidget(privacy)
+
+        self.transcript = QPlainTextEdit()
+        self.transcript.setReadOnly(True)
+        self.transcript.setPlaceholderText("История диалога появится здесь.")
+        root.addWidget(self.transcript, 1)
+
+        controls = QHBoxLayout()
+        self.mode_combo = QComboBox()
+        self.mode_combo.addItem("Observer — чтение", AgentMode.OBSERVER.value)
+        self.mode_combo.addItem("Advisor — предложения", AgentMode.ADVISOR.value)
+        self.mode_combo.addItem("Executor — подтверждаемые действия", AgentMode.EXECUTOR.value)
+        controls.addWidget(QLabel("Режим"))
+        controls.addWidget(self.mode_combo)
+        controls.addStretch(1)
+        root.addLayout(controls)
+
+        self.allow_cloud = QCheckBox(
+            "Разрешить отправку переписки выбранному облачному провайдеру"
+        )
+        self.allow_cloud.setChecked(False)
+        root.addWidget(self.allow_cloud)
+
+        composer = QHBoxLayout()
+        self.message_input = QLineEdit()
+        self.message_input.setPlaceholderText("Введите сообщение…")
+        self.send_button = QPushButton("Отправить")
+        composer.addWidget(self.message_input, 1)
+        composer.addWidget(self.send_button)
+        root.addLayout(composer)
+
+        self.status = QLabel(
+            "Облачная отправка выключена. Локальная модель пока не подключена."
+        )
+        self.status.setObjectName("muted")
+        self.status.setWordWrap(True)
+        root.addWidget(self.status)
+
+        self.allow_cloud.toggled.connect(self._update_send_state)
+        self.message_input.textChanged.connect(self._update_send_state)
+        self.message_input.returnPressed.connect(self._send)
+        self.send_button.clicked.connect(self._send)
+        self._update_send_state()
+
+    def _update_send_state(self) -> None:
+        enabled = (
+            self.allow_cloud.isChecked()
+            and bool(self.message_input.text().strip())
+            and not (self._worker is not None and self._worker.isRunning())
+        )
+        self.send_button.setEnabled(enabled)
+        self.message_input.setEnabled(
+            not (self._worker is not None and self._worker.isRunning())
+        )
+        if not self.allow_cloud.isChecked():
+            self.status.setText(
+                "Облачная отправка выключена. Локальная модель пока не подключена."
+            )
+        elif not (self._worker is not None and self._worker.isRunning()):
+            self.status.setText("Сообщение будет отправлено выбранному облачному провайдеру.")
+
+    def _send(self) -> None:
+        if not self.allow_cloud.isChecked():
+            self.status.setText("Сначала явно разрешите отправку в облако.")
+            return
+        content = self.message_input.text().strip()
+        if not content or (self._worker is not None and self._worker.isRunning()):
+            return
+        self._messages.append(ModelMessage(role="user", content=content))
+        self.transcript.appendPlainText(f"Вы: {content}")
+        self.message_input.clear()
+        mode = AgentMode(str(self.mode_combo.currentData()))
+        self._worker = _ConversationWorker(
+            self._service,
+            tuple(self._messages),
+            mode,
+            self,
+        )
+        self._worker.completed.connect(self._turn_completed)
+        self._worker.failed.connect(self._turn_failed)
+        self._worker.finished.connect(self._update_send_state)
+        self.status.setText("Ожидание ответа…")
+        self._update_send_state()
+        self._worker.start()
+
+    def _turn_completed(self, result: object) -> None:
+        if not isinstance(result, AssistantTurnResult):
+            self.status.setText("Ошибка ответа: InvalidAssistantResult")
+            return
+        response_text = result.response.text.strip()
+        if response_text:
+            self.transcript.appendPlainText(f"Ассистент: {response_text}")
+            self._messages.append(ModelMessage(role="assistant", content=response_text))
+        for tool_result in result.tool_results:
+            self.transcript.appendPlainText(
+                f"Инструмент {tool_result.tool_name}: {tool_result.status.value}"
+            )
+        self.status.setText(
+            f"Провайдер: {result.provider.value if result.provider else 'локальная модель'}; "
+            f"режим: {result.mode.value}. Инструменты не запускают автоматический "
+            "следующий ход модели."
+        )
+
+    def _turn_failed(self, error_type: str) -> None:
+        self.transcript.appendPlainText(f"Ошибка запроса: {error_type}")
+        self.status.setText("Запрос не выполнен. Проверьте провайдера и настройки соединения.")
+
+    def closeEvent(self, event: QCloseEvent) -> None:
+        if self._worker is not None and self._worker.isRunning():
+            self._worker.wait()
+        super().closeEvent(event)
