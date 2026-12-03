@@ -207,3 +207,10 @@ A user could save a project containing phase correction and reopen it with those
 `ProjectMeasurement` currently records only ID, name, kind, sample rate, sample count and channel count. It does not bind each capture to its actual device/routing, input/output gain, microphone calibration identity and orientation, timing-reference identity, acquisition settings snapshot, or processing/gating parameters. Project-level MMM/Sweep settings can change after a measurement was made.
 
 This prevents robust reproducibility and makes it difficult for an AI agent to distinguish measurements made under different conditions. Store an immutable acquisition/processing metadata snapshot with each measurement, including calibration-file identity/hash and timing-reference identity. Do not rely only on mutable project defaults.
+
+
+### H-10 — DSP profiles accepted filters at or above Nyquist (fixed in audit branch)
+
+`DspProfile` validated the sample rate but did not check PEQ, shelf or All-Pass center frequencies against that profile's Nyquist frequency. Invalid profiles could therefore be saved and only fail later when a response calculation attempted to design the filters.
+
+**Correction committed:** `DspProfile` now rejects all PEQ, shelf and All-Pass frequencies at or above Nyquist; parameterized tests cover all three filter types.
