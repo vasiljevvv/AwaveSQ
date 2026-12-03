@@ -69,6 +69,8 @@ def test_registry_rejects_duplicate_and_untrusted_tool_names() -> None:
             "type": "object", "properties": {}, "additionalProperties": False,
         }, False, handler)
     assert registry.model_tools()[0].requires_confirmation is False
+    with pytest.raises(ValueError, match="object at its root"):
+        ApplicationTool("bad_schema", "Bad schema", {"type": "string"}, False, handler)
 
 
 def test_read_only_tool_executes_without_confirmation_and_is_audited() -> None:
