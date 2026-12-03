@@ -276,3 +276,20 @@ def test_deconvolution_rejects_fractional_start_sample() -> None:
         sweep.deconvolve_sweep(
             recording, stimulus.sweep, stimulus.inverse_sweep, 1.5
         )
+
+
+
+def test_clock_drift_correction_rejects_multichannel_recording() -> None:
+    markers = sweep.TimingMarkers(100, 1_100, 1_000, 1_000, 0.0, 1.0, 1.0)
+    with pytest.raises(ValueError, match="монофоническим"):
+        sweep.correct_clock_drift(np.zeros((4_000, 2)), markers)
+
+
+def test_sweep_analysis_rejects_multichannel_recording() -> None:
+    stimulus = sweep.build_sweep_stimulus(
+        48_000, sweep_duration_seconds=0.5,
+        start_frequency_hz=40.0, end_frequency_hz=18_000.0,
+    )
+    recording = np.zeros((stimulus.audio.shape[0], 2), dtype=np.float32)
+    with pytest.raises(ValueError, match="монофоническим"):
+        sweep.analyze_sweep_recording(recording, stimulus)
