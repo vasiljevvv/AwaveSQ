@@ -458,3 +458,22 @@ def test_coherent_sum_rejects_boolean_gain_and_complex_measurement_arrays() -> N
     )
     with pytest.raises(TypeError, match="вещественные числовые"):
         sweep.coherent_sum_responses({"a": base, "b": complex_analysis})
+
+
+def test_deconvolution_estimates_fractional_sample_arrival() -> None:
+    from scipy.signal import fftconvolve
+
+    stimulus = sweep.build_sweep_stimulus(
+        48_000, sweep_duration_seconds=0.5,
+        start_frequency_hz=40.0, end_frequency_hz=18_000.0,
+    )
+    fractional_delay = 32.35
+    tap_indices = np.arange(-32, 33, dtype=np.float64)
+    delay_kernel = np.sinc(tap_indices - fractional_delay) * np.hanning(65)
+    delay_kernel /= np.sum(delay_kernel)
+    recording = fftconvolve(stimulus.sweep, delay_kernel, mode="full")
+    recording = np.pad(recording, (0, 2_000))
+    _, arrival = sweep.deconvolve_sweep(
+        recording, stimulus.sweep, stimulus.inverse_sweep, 0
+    )
+    assert arrival == pytest.approx(fractional_delay, abs=0.25)
