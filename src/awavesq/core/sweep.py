@@ -462,7 +462,7 @@ def _estimate_direct_arrival(
     """Estimate first direct-wave onset separately from the global IR peak.
 
     Search is centred on the known pre-roll position. The onset threshold is
-    the greater of 10% of the local peak and an 8-MAD pre-arrival noise bound.
+    the greater of 5% of the local peak and an 8-MAD pre-arrival noise bound.
     This rejects low-level deconvolution pre-ringing while allowing a direct
     arrival weaker than a later reflection. The returned confidence is the
     local peak-to-noise threshold ratio in dB.
