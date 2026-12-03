@@ -127,3 +127,26 @@ class AssistantRuntimeFactory:
             selected_provider=provider,
             availability=availability,
         )
+
+
+
+def build_windows_assistant_runtime(
+    *,
+    registry: ToolRegistry,
+    dispatcher: ToolCallDispatcher,
+    local_model: AIModelPort | None = None,
+) -> AssistantRuntime:
+    """Compose the runtime with per-user JSON preferences and Windows Credential Manager."""
+    from awavesq.application.agent.cloud_credentials import CloudProviderCredentials
+    from awavesq.infrastructure.provider_preferences_json import (
+        JsonCloudProviderPreferencesStore,
+    )
+    from awavesq.infrastructure.windows_credentials import WindowsCredentialStore
+
+    return AssistantRuntimeFactory(
+        preferences=JsonCloudProviderPreferencesStore(),
+        credentials=CloudProviderCredentials(WindowsCredentialStore()),
+        registry=registry,
+        dispatcher=dispatcher,
+        local_model=local_model,
+    ).build()
