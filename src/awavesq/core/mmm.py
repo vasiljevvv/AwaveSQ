@@ -209,3 +209,96 @@ def analyze_mmm_recording(
     reference_level = float(np.median(calibrated[reference_mask]))
     normalized = calibrated - reference_level
     return frequencies, response, normalized, segments
+
+
+@dataclass(frozen=True)
+class MmmQualityMetrics:
+    """Capture-quality diagnostics; coherence is diagnostic, not a spatial EQ gate."""
+
+    frequencies_hz: np.ndarray
+    temporal_coherence: np.ndarray
+    input_clipped_fraction: float
+    reference_clipped_fraction: float
+    fft_bin_spacing_hz: float
+    coherence_window_samples: int
+
+
+def analyze_mmm_quality(
+    input_signal: np.ndarray,
+    output_reference: np.ndarray,
+    sample_rate: int,
+    *,
+    coherence_window_samples: int = 16_384,
+    hop_length: int | None = None,
+    full_scale_threshold: float = 0.999,
+) -> MmmQualityMetrics:
+    """Estimate temporal input/reference coherence and capture clipping.
+
+    Coherence is calculated from short-time cross/auto spectra. In moving-
+    microphone measurements it is only a local temporal diagnostic: movement
+    and spatial variation can lower it even when the capture is not defective.
+    It must not be interpreted as inter-position coherence or used alone to
+    reject a spatially averaged MMM response.
+    """
+    incoming = _as_mono_signal(input_signal, "Измерительная запись")
+    outgoing = _as_mono_signal(output_reference, "Опорная запись")
+    if isinstance(sample_rate, bool) or not isinstance(sample_rate, (int, np.integer)):
+        raise TypeError("sample_rate must be an integer.")
+    if sample_rate < 8_000:
+        raise ValueError("Частота дискретизации должна быть не ниже 8 кГц.")
+    if incoming.size != outgoing.size:
+        raise ValueError("Входная запись и опорный сигнал имеют разную длину.")
+    if incoming.size < 2_048:
+        raise ValueError("Запись слишком короткая для оценки качества MMM.")
+    if not (np.all(np.isfinite(incoming)) and np.all(np.isfinite(outgoing))):
+        raise ValueError("Запись содержит NaN или бесконечные значения.")
+    if isinstance(coherence_window_samples, bool) or not isinstance(coherence_window_samples, (int, np.integer)):
+        raise TypeError("coherence_window_samples must be an integer.")
+    if coherence_window_samples < 1_024 or coherence_window_samples > incoming.size:
+        raise ValueError("Размер окна когерентности должен быть от 1024 до длины записи.")
+    if hop_length is None:
+        hop_length = coherence_window_samples // 2
+    if isinstance(hop_length, bool) or not isinstance(hop_length, (int, np.integer)):
+        raise TypeError("hop_length must be an integer.")
+    if not 1 <= hop_length <= coherence_window_samples:
+        raise ValueError("Шаг окна когерентности должен быть в диапазоне 1..window.")
+    if isinstance(full_scale_threshold, bool) or not isinstance(full_scale_threshold, (Real, np.integer, np.floating)):
+        raise TypeError("full_scale_threshold must be a real numeric value.")
+    if not np.isfinite(full_scale_threshold) or not 0.5 <= full_scale_threshold <= 1.0:
+        raise ValueError("Порог клиппинга должен быть в диапазоне 0.5..1.0.")
+
+    input_clip = float(np.mean(np.abs(incoming) >= full_scale_threshold))
+    reference_clip = float(np.mean(np.abs(outgoing) >= full_scale_threshold))
+    window = np.hanning(int(coherence_window_samples))
+    sum_cross = np.zeros(coherence_window_samples // 2 + 1, dtype=np.complex128)
+    sum_input = np.zeros(sum_cross.size, dtype=np.float64)
+    sum_reference = np.zeros(sum_cross.size, dtype=np.float64)
+    count = 0
+    for start in range(0, incoming.size - coherence_window_samples + 1, int(hop_length)):
+        x = np.fft.rfft(incoming[start:start + coherence_window_samples] * window)
+        y = np.fft.rfft(outgoing[start:start + coherence_window_samples] * window)
+        sum_cross += x * np.conjugate(y)
+        sum_input += np.abs(x) ** 2
+        sum_reference += np.abs(y) ** 2
+        count += 1
+    if count < 2:
+        raise ValueError("Для оценки когерентности требуется минимум два временных окна.")
+    denominator = sum_input * sum_reference
+    coherence = np.zeros_like(sum_input)
+    valid = denominator > np.finfo(float).tiny
+    coherence[valid] = np.clip(np.abs(sum_cross[valid]) ** 2 / denominator[valid], 0.0, 1.0)
+    fft_frequencies = np.fft.rfftfreq(int(coherence_window_samples), 1.0 / sample_rate)
+    centers = 1000.0 * (2.0 ** (np.arange(-300, 240, dtype=float) / 48.0))
+    centers = centers[(centers >= max(20.0, fft_frequencies[1])) &
+                      (centers <= min(20_000.0, sample_rate / 2.0))]
+    coherence_bands = np.interp(
+        np.log(centers), np.log(fft_frequencies[1:]), coherence[1:]
+    )
+    return MmmQualityMetrics(
+        frequencies_hz=centers,
+        temporal_coherence=coherence_bands,
+        input_clipped_fraction=input_clip,
+        reference_clipped_fraction=reference_clip,
+        fft_bin_spacing_hz=float(sample_rate / coherence_window_samples),
+        coherence_window_samples=int(coherence_window_samples),
+    )
