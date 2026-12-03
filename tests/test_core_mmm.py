@@ -123,3 +123,11 @@ def test_mmm_rejects_invalid_reference_band() -> None:
             segment_length=4096, hop_length=2048,
             reference_band_hz=(1000.0, 500.0),
         )
+
+
+def test_mmm_rejects_non_integer_sample_rate_and_segment_lengths() -> None:
+    signal = np.random.default_rng(42).normal(size=20_000)
+    with pytest.raises(TypeError, match="sample_rate"):
+        analyze_mmm_recording(signal, signal, 48_000.5, segment_length=4096, hop_length=2048)  # type: ignore[arg-type]
+    with pytest.raises(TypeError, match="segment_length"):
+        analyze_mmm_recording(signal, signal, 48_000, segment_length=4096.5, hop_length=2048)  # type: ignore[arg-type]
