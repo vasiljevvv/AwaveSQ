@@ -204,3 +204,12 @@ they leave the application boundary. Non-finite numbers, unsupported Python
 objects, excessive nesting/collection sizes, oversized strings, and serialized
 outputs above 1 MB are treated as tool failures and audited. This prevents
 provider adapters from receiving arbitrary NumPy objects or unbounded payloads.
+
+
+If a handler returns but its output violates the JSON/size contract, the action
+is recorded as completed with invalid output (`completed_output_invalid`), not
+as an ordinary execution failure. This distinction prevents a caller from
+retrying a mutation that may already have taken effect. Mutating handlers must
+still implement transactional writes and rollback on exceptions; the executor
+cannot infer whether an arbitrary handler partially changed state before it
+raised.
