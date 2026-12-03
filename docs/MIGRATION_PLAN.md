@@ -223,3 +223,11 @@ CI run 256 passed Ruff and all 178 tests on both Ubuntu and Windows (Python 3.12
 ### Filter magnitude-floor range
 
 `magnitude_db()` now bounds its configurable floor to −6000…0 dB. The previous validation accepted any finite negative value, but sufficiently negative floors underflow `10 ** (floor_db / 20)` to exact zero in float64; a zero floor then yields `−Inf` for zero-response bins instead of a finite numerical floor. Added a regression test for an underflowing floor.
+
+
+
+### Acoustic IIR crossover synthesis migration
+
+The legacy magnitude-domain acoustic crossover functionality is being moved into the pure numerical core as `core/crossover.py`. The first port includes ideal Linkwitz-Riley and Butterworth acoustic magnitude targets and single-edge IIR synthesis. It uses only cascaded biquad sections; no FIR representation or FIR processing is introduced. Linkwitz-Riley synthesis retains fixed-Q second-order sections sharing one optimized cutoff, while Butterworth fitting retains the bounded section-count search. The result explicitly describes a magnitude-domain fit and does not claim phase alignment or multi-way acoustic summation.
+
+Regression tests cover LR4's −6 dB crossover magnitude, Butterworth's −3 dB point, supported orders, invalid axes and scalar types, stable IIR section output, and preservation of the measured absolute passband level. This is the first migration increment; joint band-pass synthesis and numerical comparison against legacy fixtures remain outstanding. CI verification is pending for commits 1621a5f and 9a63725.
