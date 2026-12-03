@@ -37,7 +37,7 @@ class ProjectMeasurement:
             raise ValueError("measurement_id must be a UUID.") from error
         if not isinstance(self.name, str) or not self.name.strip():
             raise ValueError("Measurement name cannot be empty.")
-        if self.kind not in {"mmm", "sweep", "response", "impulse", "recording"}:
+        if not isinstance(self.kind, str) or self.kind not in {"mmm", "sweep", "response", "impulse", "recording"}:
             raise ValueError("Unsupported measurement kind.")
         for field_name, value, minimum in (
             ("sample_rate_hz", self.sample_rate_hz, 8_000),
@@ -79,6 +79,12 @@ class Project:
             raise TypeError("Project schema_version must be an integer.")
         if self.schema_version != 1:
             raise ValueError("Unsupported project schema version.")
+        if not isinstance(self.mmm_settings, MmmSettings):
+            raise TypeError("mmm_settings must be MmmSettings.")
+        if not isinstance(self.sweep_settings, SweepSettings):
+            raise TypeError("sweep_settings must be SweepSettings.")
+        if not isinstance(self.autoeq_settings, AutoEqSettings):
+            raise TypeError("autoeq_settings must be AutoEqSettings.")
         if not isinstance(self.measurements, tuple) or not all(
             isinstance(item, ProjectMeasurement) for item in self.measurements
         ):
