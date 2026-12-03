@@ -23,3 +23,15 @@
 ## Legacy source
 
 The legacy repository `vasiljevvv/Awave_SQ` is read-only for this migration. Its history and existing pull requests must not be rewritten.
+
+
+## Current migration progress — MMM core
+
+Migrated from legacy commit `fc2cb15a9acb2e4042d4faf5aeba28998ffe6782`:
+
+- `CalibrationCurve` numerical correction model (file parsing intentionally not included).
+- MMM periodic pink-noise generation.
+- MMM power-spectrum ratio analysis and 1/48-octave frequency axis.
+- Speaker-specific normalization reference-band selection.
+
+Added characterization tests for peak level, known gain recovery, frequency spacing, subwoofer normalization, invalid inputs and segment averaging. The hardware capture adapter and calibration-file parser remain unmigrated. Numerical equivalence still requires an executed test run; no successful CI result has been observed yet.
