@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import math
 
 from awavesq.core.sweep import (
     PhaseAlignment,
@@ -64,6 +65,27 @@ class AnalyzeCrossoverPair:
 
         reference_phase = phase_at_frequency(reference, crossover_frequency_hz)
         measured_phase = phase_at_frequency(measured, crossover_frequency_hz)
+
+        # Alignment must use the same phase controls that the coherent-sum
+        # preview will apply. Otherwise a requested polarity flip or constant
+        # phase rotation is omitted from the delay recommendation.
+        for label, mapping in (
+            ("polarity_inverted", polarity_inverted),
+            ("phase_rotation_deg", phase_rotation_deg),
+        ):
+            if mapping is not None and not isinstance(mapping, dict):
+                raise TypeError(f"{label} must be a mapping keyed by channel ID.")
+        polarity_inverted = polarity_inverted or {}
+        phase_rotation_deg = phase_rotation_deg or {}
+        for channel_id in (reference_channel_id, measured_channel_id):
+            inverted = polarity_inverted.get(channel_id, False)
+            if not isinstance(inverted, bool):
+                raise TypeError("Polarity inversion values must be booleans.")
+        reference_phase += math.pi if polarity_inverted.get(reference_channel_id, False) else 0.0
+        measured_phase += math.pi if polarity_inverted.get(measured_channel_id, False) else 0.0
+        reference_phase += math.radians(float(phase_rotation_deg.get(reference_channel_id, 0.0)))
+        measured_phase += math.radians(float(phase_rotation_deg.get(measured_channel_id, 0.0)))
+
         expected_delay_ms = (
             measured.arrival_delay_ms - reference.arrival_delay_ms
         )
