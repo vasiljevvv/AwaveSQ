@@ -27,6 +27,7 @@ from PySide6.QtWidgets import (
     QInputDialog,
 )
 
+from awavesq.application.project_session import ActiveProjectSession
 from awavesq.domain.project import Project
 from awavesq.infrastructure.project_storage import ProjectArchiveStorage
 
@@ -34,9 +35,14 @@ from awavesq.infrastructure.project_storage import ProjectArchiveStorage
 class AwaveSQMainWindow(QMainWindow):
     """Project shell with explicit create/open/save and honest feature status."""
 
-    def __init__(self, storage: ProjectArchiveStorage | None = None) -> None:
+    def __init__(
+        self,
+        storage: ProjectArchiveStorage | None = None,
+        project_session: ActiveProjectSession | None = None,
+    ) -> None:
         super().__init__()
         self._storage = storage or ProjectArchiveStorage()
+        self._project_session = project_session or ActiveProjectSession()
         self._project: Project | None = None
         self._measurement_arrays: dict[str, np.ndarray] = {}
         self._project_path: Path | None = None
@@ -308,6 +314,7 @@ class AwaveSQMainWindow(QMainWindow):
         dirty: bool = False,
     ) -> None:
         self._project = project
+        self._project_session.set_active_project(project)
         self._measurement_arrays = arrays
         self._project_path = path
         self._dirty = dirty
