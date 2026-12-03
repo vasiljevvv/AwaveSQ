@@ -76,3 +76,50 @@ def test_mmm_rejects_non_finite_capture_samples() -> None:
         analyze_mmm_recording(
             measured, reference, 48000, segment_length=4096, hop_length=2048
         )
+
+
+def test_mmm_normalizes_subwoofer_shape_in_its_own_reference_band() -> None:
+    rng = np.random.default_rng(20261202)
+    reference = rng.normal(0.0, 0.1, 48000 * 3)
+    measured = reference * (10.0 ** (-8.0 / 20.0))
+    frequencies, response, normalized, segments = analyze_mmm_recording(
+        measured, reference, 48000,
+        segment_length=4096, hop_length=2048,
+        reference_band_hz=(30.0, 60.0),
+    )
+    band = (frequencies >= 30.0) & (frequencies <= 60.0)
+    assert segments >= 2
+    assert np.count_nonzero(band) >= 3
+    assert abs(float(np.median(response[band])) + 8.0) < 0.15
+    assert abs(float(np.median(normalized[band]))) < 1e-9
+
+
+def test_mmm_exactly_counts_one_hundred_averages() -> None:
+    averages = 100
+    required_samples = 65_536 + (averages - 1) * 4_096
+    rng = np.random.default_rng(2026)
+    reference = rng.normal(0.0, 0.1, required_samples)
+    _, response, _, segments = analyze_mmm_recording(
+        reference * 0.5, reference, 48000,
+        segment_length=65_536, hop_length=4_096,
+    )
+    assert segments == averages
+    assert np.isfinite(response).all()
+
+
+def test_mmm_rejects_mismatched_capture_lengths() -> None:
+    with pytest.raises(ValueError, match="разную длину"):
+        analyze_mmm_recording(
+            np.ones(8192), np.ones(8191), 48000,
+            segment_length=4096, hop_length=2048,
+        )
+
+
+def test_mmm_rejects_invalid_reference_band() -> None:
+    reference = np.random.default_rng(1).normal(size=48000)
+    with pytest.raises(ValueError, match="опорную полосу"):
+        analyze_mmm_recording(
+            reference * 0.5, reference, 48000,
+            segment_length=4096, hop_length=2048,
+            reference_band_hz=(1000.0, 500.0),
+        )
