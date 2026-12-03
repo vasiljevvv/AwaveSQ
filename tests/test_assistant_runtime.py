@@ -121,8 +121,9 @@ def test_runtime_uses_local_if_selected_cloud_provider_has_no_key(tmp_path) -> N
     assert result.provider is None
 
 
-def test_runtime_refuses_to_start_without_any_configured_model(tmp_path) -> None:
-    factory, _, _ = build_factory(tmp_path)
+def test_runtime_refuses_to_auto_select_provider_even_if_key_exists(tmp_path) -> None:
+    factory, _, credentials = build_factory(tmp_path)
+    credentials.save(CloudProvider.DEEPSEEK, "saved-but-not-selected")
     try:
         factory.build()
     except RuntimeError as exc:
