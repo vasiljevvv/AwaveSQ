@@ -105,3 +105,55 @@ def group_delay_ms(response: np.ndarray, frequencies_hz: np.ndarray) -> np.ndarr
     return (
         -np.imag(logarithmic_derivative) * (1000.0 / (2.0 * np.pi))
     ).astype(np.float64)
+
+
+def cascade_group_delay_ms(
+    sections: tuple[Biquad, ...] | list[Biquad],
+    frequencies_hz: np.ndarray,
+    sample_rate_hz: float,
+    *,
+    delay_ms: float = 0.0,
+) -> np.ndarray:
+    """Calculate exact analytic group delay for a biquad cascade plus pure delay.
+
+    The derivative of each biquad's complex transfer function is evaluated
+    analytically with respect to normalized angular frequency. Section group
+    delays add, and a physical channel delay contributes its exact constant
+    value. This avoids finite-difference phase alias on logarithmic UI grids.
+    """
+    sample_rate = _real(sample_rate_hz, "Sample rate")
+    delay = _real(delay_ms, "Delay")
+    frequencies = np.asarray(frequencies_hz)
+    if frequencies.dtype.kind not in "iuf":
+        raise TypeError("Frequency axis must contain real numeric values.")
+    frequencies = np.asarray(frequencies, dtype=np.float64)
+    if sample_rate < 8_000:
+        raise ValueError("Sample rate must be at least 8000 Hz.")
+    if not 0.0 <= delay <= 100.0:
+        raise ValueError("Delay must be in the range 0..100 ms.")
+    if frequencies.ndim != 1 or frequencies.size < 1:
+        raise ValueError("Frequency axis must be a non-empty one-dimensional array.")
+    if not np.all(np.isfinite(frequencies)) or np.any(frequencies < 0.0):
+        raise ValueError("Frequency axis must contain finite non-negative values.")
+    if np.any(frequencies > sample_rate / 2.0):
+        raise ValueError("Frequency axis cannot exceed Nyquist.")
+
+    omega = 2.0 * np.pi * frequencies / sample_rate
+    z1 = np.exp(-1j * omega)
+    z2 = z1 * z1
+    total_samples = np.zeros(frequencies.shape, dtype=np.float64)
+    for section in sections:
+        numerator = section.b0 + section.b1 * z1 + section.b2 * z2
+        denominator = 1.0 + section.a1 * z1 + section.a2 * z2
+        if np.any(np.abs(numerator) < 1e-14):
+            raise ValueError("Group delay is undefined at filter response zeros.")
+        if np.any(np.abs(denominator) < 1e-14):
+            raise ValueError("Filter response is singular on the requested frequency grid.")
+        numerator_derivative = -1j * section.b1 * z1 - 2j * section.b2 * z2
+        denominator_derivative = -1j * section.a1 * z1 - 2j * section.a2 * z2
+        logarithmic_derivative = (
+            numerator_derivative / numerator
+            - denominator_derivative / denominator
+        )
+        total_samples -= np.imag(logarithmic_derivative)
+    return total_samples * (1000.0 / sample_rate) + delay
