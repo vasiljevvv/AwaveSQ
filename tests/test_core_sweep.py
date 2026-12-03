@@ -790,3 +790,17 @@ def test_coherent_sum_refuses_invalid_phase_in_overlap_band() -> None:
             frequency_max_hz=2_000.0,
             points=256,
         )
+
+
+def test_sweep_analysis_and_sum_arrays_are_immutable() -> None:
+    analysis = _analysis(0.0)
+    with pytest.raises(ValueError):
+        analysis.phase_rad[0] = 0.0
+    summed = sweep.coherent_sum_responses(
+        {"left": analysis, "right": _analysis(0.0)},
+        frequency_min_hz=100.0,
+        frequency_max_hz=10_000.0,
+        points=128,
+    )
+    with pytest.raises(ValueError):
+        summed.magnitude_db[0] = 0.0
