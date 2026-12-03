@@ -93,3 +93,8 @@ The project writer now streams each NPY array directly into its ZIP member inste
 ## Project archive streaming read update
 
 Project loading now opens each NPY member as a seekable ZIP stream, validates its header and declared uncompressed size before allocating the numeric array, then lets NumPy read from that stream. It no longer calls ZipFile.read() to materialize a second full copy of each measurement array. The existing byte-based private loader path remains available for focused malformed-payload tests. Peak memory still includes the final in-memory NumPy arrays because the current public load API returns all measurements as a dictionary; a lazy/chunked project API is a separate future design decision. Cross-platform CI verification is pending.
+
+
+## Archive corruption coverage
+
+The archive test suite now covers two distinct failure modes: an intact ZIP container whose NPY member is shorter than its declared measurement shape, and a physically truncated ZIP container. The first must fail during NPY header/payload validation before NumPy array allocation; the second must be surfaced as a project-load error. These tests complement duplicate-entry, unsafe-path, oversized-manifest, unsupported-version, invalid-dtype/shape and failed-atomic-save coverage. The new tests are awaiting cross-platform CI.
