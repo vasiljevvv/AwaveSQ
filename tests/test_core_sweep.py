@@ -372,3 +372,15 @@ def test_sweep_rejects_non_real_recording_dtype(bad_signal) -> None:
         sweep.deconvolve_sweep(
             bad_signal, np.ones(1024), np.ones(1024), 0
         )
+
+
+def test_timing_markers_reject_inconsistent_drift_and_separation() -> None:
+    with pytest.raises(ValueError, match="drift"):
+        sweep.TimingMarkers(0, 1001, 1000, 1001, 0.0, 1.0, 1.0)
+    with pytest.raises(ValueError, match="separation"):
+        sweep.TimingMarkers(0, 1000, 1000, 999, -1000.0, 1.0, 1.0)
+
+
+def test_timing_markers_reject_boolean_sample_indices() -> None:
+    with pytest.raises(TypeError, match="integers"):
+        sweep.TimingMarkers(False, 1000, 1000, 1000, 0.0, 1.0, 1.0)
