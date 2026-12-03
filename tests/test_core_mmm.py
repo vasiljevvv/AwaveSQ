@@ -117,7 +117,7 @@ def test_mmm_rejects_mismatched_capture_lengths() -> None:
 
 def test_mmm_rejects_invalid_reference_band() -> None:
     reference = np.random.default_rng(1).normal(size=48000)
-    with pytest.raises(ValueError, match="опорную полосу"):
+    with pytest.raises(ValueError, match="опорная полоса"):
         analyze_mmm_recording(
             reference * 0.5, reference, 48000,
             segment_length=4096, hop_length=2048,
