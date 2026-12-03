@@ -12,6 +12,7 @@ from awavesq.application.agent.tool_executor import ToolAuditEvent, ToolExecutor
 from awavesq.application.agent.tool_registry import ApplicationTool, ToolRegistry
 from awavesq.application.ports.ai_model import (
     BackendAvailability,
+    CloudProvider,
     DataSensitivity,
     ModelBackend,
     ModelMessage,
@@ -171,5 +172,47 @@ def test_cloud_model_does_not_receive_local_only_tool_schemas() -> None:
         )
         assert result.backend is ModelBackend.CLOUD
         assert cloud.requests[0].tools == ()
+
+    asyncio.run(scenario())
+
+
+
+def test_assistant_turn_uses_explicit_yandex_or_gigachat_selection() -> None:
+    async def scenario() -> None:
+        registry = ToolRegistry()
+        yandex = FakeModel(
+            ModelBackend.CLOUD,
+            ModelResponse(ModelBackend.CLOUD, "yandex-model", text="Yandex"),
+        )
+        gigachat = FakeModel(
+            ModelBackend.CLOUD,
+            ModelResponse(ModelBackend.CLOUD, "gigachat-model", text="GigaChat"),
+        )
+        use_case = RunAssistantTurn(
+            models={
+                CloudProvider.YANDEX: yandex,
+                CloudProvider.GIGACHAT: gigachat,
+            },
+            registry=registry,
+            dispatcher=ToolCallDispatcher(
+                ToolExecutor(registry, RecordingAudit())
+            ),
+        )
+        common = {
+            "messages": (ModelMessage("user", "Hello."),),
+            "preference": RoutePreference.CLOUD_PREFERRED,
+            "sensitivity": DataSensitivity.STANDARD,
+            "availability": BackendAvailability(cloud=True, local=False),
+            "mode": AgentMode.OBSERVER,
+        }
+        yandex_result = await use_case.execute(**common, provider=CloudProvider.YANDEX)
+        giga_result = await use_case.execute(**common, provider=CloudProvider.GIGACHAT)
+
+        assert yandex_result.provider is CloudProvider.YANDEX
+        assert yandex_result.response.model_id == "yandex-model"
+        assert gigachat_result.provider is CloudProvider.GIGACHAT
+        assert gigachat_result.response.model_id == "gigachat-model"
+        assert len(yandex.requests) == 1
+        assert len(gigachat.requests) == 1
 
     asyncio.run(scenario())
