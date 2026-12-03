@@ -250,3 +250,10 @@ The crossover target and synthesis paths now account for bilinear-transform freq
 ### Acoustic IIR crossover CI verification
 
 CI run 47162500358 passed Ruff and all 210 tests on both Ubuntu and Windows with Python 3.12. This includes the new joint band-pass application use cases, corrected Linkwitz-Riley LR2/LR4/LR6/LR8 targets and realizations, bilinear-prewarped digital target comparison, and the log-frequency weighting fix for disjoint transition windows. The run tested code commit `0447ac95b4b71aead7be1a65950c7afad83d022d`; the current branch head is a subsequent documentation-only commit.
+
+
+### Awave six-degree phase rotation validation
+
+The coherent acoustic summation path now enforces the A10D phase-rotation grid with zero relative tolerance: only 0…360° values on exact 6° increments are accepted. Previously NumPy's default relative tolerance could admit small off-grid values such as 6.00005°. Added tests for strict rejection and for the expected coherent sum at a valid 6° rotation.
+
+CI run 47163095805 passed Ruff and all 212 tests on Ubuntu and Windows with Python 3.12 for code commit `80a124bdf792b52228aa1a29596bde266244ee4f`.
