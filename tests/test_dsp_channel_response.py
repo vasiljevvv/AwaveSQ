@@ -105,3 +105,19 @@ def test_calculate_channel_response_rejects_invalid_frequency_axis(
         CalculateDspChannelResponse().execute(
             DspChannelConfig(channel_id="left"), frequencies, sample_rate
         )
+
+
+@pytest.mark.parametrize(
+    "frequencies",
+    [
+        np.array([100.0, True, 300.0]),
+        np.array(["100", "200", "300"]),
+    ],
+)
+def test_calculate_channel_response_rejects_coerced_frequency_dtypes(
+    frequencies: np.ndarray,
+) -> None:
+    with pytest.raises(TypeError, match="real numeric"):
+        CalculateDspChannelResponse().execute(
+            DspChannelConfig(channel_id="left"), frequencies, 48_000
+        )
