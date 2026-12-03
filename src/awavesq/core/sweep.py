@@ -89,8 +89,14 @@ class SweepAnalysis:
     timing_markers: TimingMarkers
     timing_reference_id: str | None = None
     timing_session_id: str | None = None
+    arrival_onset_confidence_db: float = 0.0
 
     def __post_init__(self) -> None:
+        confidence = _finite_real(
+            self.arrival_onset_confidence_db, "Достоверность определения прямого прихода"
+        )
+        if confidence < 0.0:
+            raise ValueError("Достоверность определения прямого прихода не может быть отрицательной.")
         for name, value in (("timing_reference_id", self.timing_reference_id),
                             ("timing_session_id", self.timing_session_id)):
             if value is not None and (not isinstance(value, str) or not value.strip()):
@@ -435,6 +441,64 @@ def deconvolve_sweep(
     return impulse.astype(np.float32), float(peak_index + fractional_offset)
 
 
+def _estimate_direct_arrival(
+    impulse: np.ndarray,
+    expected_arrival_samples: float,
+    sample_rate: int,
+    *,
+    search_window_ms: float = 50.0,
+) -> tuple[float, float]:
+    """Estimate first direct-wave onset separately from the global IR peak.
+
+    Search is centred on the known pre-roll position. The onset threshold is
+    the greater of 2% of the local peak and an 8-MAD pre-arrival noise bound.
+    This rejects low-level deconvolution pre-ringing while allowing a direct
+    arrival weaker than a later reflection. The returned confidence is the
+    local peak-to-noise threshold ratio in dB.
+    """
+    values = np.asarray(impulse, dtype=np.float64)
+    rate = _validate_sample_rate(sample_rate)
+    expected = _finite_real(expected_arrival_samples, "Ожидаемая позиция прямого прихода")
+    window_ms = _finite_real(search_window_ms, "Окно поиска прямого прихода")
+    if values.ndim != 1 or values.size < 32 or not np.all(np.isfinite(values)):
+        raise ValueError("Импульсная характеристика должна быть конечным одномерным массивом.")
+    if not 0.0 <= expected < values.size or not 1.0 <= window_ms <= 250.0:
+        raise ValueError("Ожидаемая позиция или окно поиска прямого прихода вне допустимого диапазона.")
+    radius = int(round(window_ms * rate / 1000.0))
+    start = max(0, int(math.floor(expected)) - radius)
+    end = min(values.size, int(math.ceil(expected)) + radius + 1)
+    envelope = np.abs(values)
+    local_peak = float(np.max(envelope[start:end]))
+    if local_peak <= np.finfo(float).tiny:
+        raise ValueError("В окне поиска не обнаружена энергия прямого акустического прихода.")
+    noise_end = start
+    noise_start = max(0, noise_end - int(round(0.020 * rate)))
+    noise = envelope[noise_start:noise_end]
+    if noise.size >= 16:
+        noise_median = float(np.median(noise))
+        noise_mad = float(np.median(np.abs(noise - noise_median))) * 1.4826
+        noise_threshold = noise_median + 8.0 * noise_mad
+    else:
+        noise_threshold = 0.0
+    threshold = max(local_peak * 0.02, noise_threshold, np.finfo(float).tiny)
+    candidates = np.flatnonzero(envelope[start:end] >= threshold)
+    if candidates.size == 0:
+        raise ValueError("Не удалось определить начало прямого акустического прихода.")
+    index = start + int(candidates[0])
+    fractional = float(index)
+    if index > 0:
+        previous = float(envelope[index - 1])
+        current = float(envelope[index])
+        if current > previous:
+            fractional = index - 1 + float(np.clip(
+                (threshold - previous) / (current - previous), 0.0, 1.0
+            ))
+    confidence_db = 20.0 * math.log10(
+        local_peak / max(noise_threshold, np.finfo(float).tiny)
+    )
+    return fractional, max(0.0, confidence_db)
+
+
 def _impulse_response_gate(
     impulse: np.ndarray,
     arrival_samples: float,
@@ -494,6 +558,7 @@ def analyze_sweep_recording(
     ir_gate_pre_ms: float = 5.0,
     ir_gate_post_ms: float = 500.0,
     ir_gate_fade_ms: float = 20.0,
+    arrival_search_window_ms: float = 50.0,
 ) -> SweepAnalysis:
     """Correct clock drift, deconvolve the sweep, and return magnitude/phase/arrival."""
     if timing_reference_id is not None and (not isinstance(timing_reference_id, str) or not timing_reference_id.strip()):
@@ -536,8 +601,14 @@ def analyze_sweep_recording(
     sweep_start = corrected_first + (
         stimulus.sweep_start_sample - stimulus.marker_start_sample
     ) - pre_roll_samples
-    ir, arrival_samples = deconvolve_sweep(
+    ir, peak_arrival_samples = deconvolve_sweep(
         corrected, stimulus.sweep, stimulus.inverse_sweep, sweep_start
+    )
+    arrival_samples, arrival_confidence_db = _estimate_direct_arrival(
+        ir,
+        pre_roll_samples,
+        stimulus.sample_rate,
+        search_window_ms=arrival_search_window_ms,
     )
     gate = _impulse_response_gate(
         ir,
@@ -568,6 +639,7 @@ def analyze_sweep_recording(
         timing_markers=markers,
         timing_reference_id=timing_reference_id,
         timing_session_id=timing_session_id,
+        arrival_onset_confidence_db=arrival_confidence_db,
     )
 
 
