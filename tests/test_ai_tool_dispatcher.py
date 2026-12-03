@@ -227,3 +227,14 @@ def test_local_only_tool_executes_only_for_local_response() -> None:
         assert invoked is True
 
     asyncio.run(scenario())
+
+
+def test_dispatcher_rejects_non_enum_backend_identity() -> None:
+    async def scenario() -> None:
+        dispatcher = ToolCallDispatcher(ToolExecutor(ToolRegistry(), NullAudit()))
+        with pytest.raises(TypeError, match="response.backend"):
+            await dispatcher.dispatch(ModelResponse(
+                "local", "test"  # type: ignore[arg-type]
+            ))
+
+    asyncio.run(scenario())
