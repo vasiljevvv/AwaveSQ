@@ -697,8 +697,8 @@ def test_analyze_sweep_recording_recovers_synthetic_delayed_system_end_to_end() 
     system_ir[240] = 0.5  # 5 ms after playback start
     reference_ir = np.zeros(512, dtype=np.float64)
     reference_ir[480] = 0.4  # 10 ms timing-reference path
-    sweep_capture = np.convolve(stimulus.audio[:, 0], system_ir)
-    marker_capture = np.convolve(stimulus.audio[:, 1], reference_ir)
+    sweep_capture = sweep.fftconvolve(stimulus.audio[:, 0], system_ir, mode="full")
+    marker_capture = sweep.fftconvolve(stimulus.audio[:, 1], reference_ir, mode="full")
     recording = np.zeros(max(sweep_capture.size, marker_capture.size))
     recording[:sweep_capture.size] += sweep_capture
     recording[:marker_capture.size] += marker_capture
