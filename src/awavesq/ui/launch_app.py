@@ -23,7 +23,8 @@ def main() -> int:
     project_session = ActiveProjectSession()
     assistant_factory = None
     if sys.platform == "win32":
-        assistant_factory = lambda: build_windows_assistant_conversation_service(project_session)
+        def assistant_factory():
+            return build_windows_assistant_conversation_service(project_session)
     window = AwaveSQMainWindow(
         storage=ProjectArchiveStorage(),
         project_session=project_session,
