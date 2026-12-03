@@ -376,6 +376,7 @@ class GigaChatModel:
         )
         return _parse_response(payload, ModelBackend.CLOUD, self._config.model)
 
+
 class DeepSeekModel:
     """DeepSeek Chat Completions adapter using its OpenAI-compatible wire format.
 
