@@ -178,3 +178,10 @@ The matched-filter change passed lint and tests on both Ubuntu and Windows in CI
 ### Ruff correction during the Sweep validation pass
 
 The first CI attempt for the scalar-validation patch caught a missing `_finite_real` helper definition (Ruff F821); tests were correctly skipped because lint is a prerequisite. The helper has now been added at module scope. A fresh full CI run is required before treating this correction as verified.
+
+
+### Sub-sample Sweep arrival estimation
+
+Deconvolution previously reported the impulse-response peak at integer-sample resolution. The peak is now refined with a bounded three-point parabolic interpolation in log magnitude, returning a fractional-sample arrival estimate when the peak is interior and locally concave. Boundary peaks retain the integer estimate. A synthetic fractional-delay FIR regression test checks recovery within 0.25 sample. This is a numerical refinement, not a substitute for acoustic loopback validation or the measured DSP delay quantization.
+
+The missing `_finite_real` helper identified by Ruff F821 was added at module scope. CI run 239 passed Ubuntu lint and tests on that source revision; Windows was still in progress at the last check. The sub-sample change and its test were committed afterward and still require CI on the latest head.
