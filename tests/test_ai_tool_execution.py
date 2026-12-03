@@ -418,3 +418,32 @@ def test_confirmation_audit_failure_does_not_leave_an_orphaned_pending_action() 
         assert invoked is False
 
     asyncio.run(scenario())
+
+
+def test_tool_argument_validation_bounds_numeric_and_recursive_complexity() -> None:
+    with pytest.raises(ValueError, match="must be finite"):
+        validate_tool_arguments(
+            _schema(),
+            {"channel_id": "front_left", "gain_db": 10**10_000},
+        )
+
+    recursive_schema: dict[str, object] = {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": False,
+    }
+    recursive_schema["properties"] = {"self": recursive_schema}
+    recursive_value: dict[str, object] = {}
+    recursive_value["self"] = recursive_value
+    with pytest.raises(ValueError, match="nesting exceeds"):
+        validate_tool_arguments(recursive_schema, recursive_value)
+
+    array_schema = {
+        "type": "object",
+        "properties": {"values": {
+            "type": "array", "items": {"type": "integer"}
+        }},
+        "additionalProperties": False,
+    }
+    with pytest.raises(ValueError, match="collection size limit"):
+        validate_tool_arguments(array_schema, {"values": list(range(1_025))})
