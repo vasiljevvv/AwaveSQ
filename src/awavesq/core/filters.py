@@ -22,6 +22,9 @@ class Biquad:
     def __post_init__(self) -> None:
         if not all(math.isfinite(value) for value in self.as_tuple()):
             raise ValueError("Biquad coefficients must be finite.")
+        poles = np.roots((1.0, self.a1, self.a2))
+        if np.any(np.abs(poles) >= 1.0):
+            raise ValueError("Biquad denominator is not stable (pole outside unit circle).")
 
     def as_tuple(self) -> tuple[float, float, float, float, float]:
         return self.b0, self.b1, self.b2, self.a1, self.a2
