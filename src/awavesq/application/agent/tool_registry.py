@@ -76,6 +76,19 @@ def _validate_schema_definition(schema: object, path: str = "$") -> None:
     schema_type = schema.get("type")
     if not isinstance(schema_type, str) or schema_type not in _SUPPORTED_TYPES:
         raise ValueError(f"Unsupported or missing schema type at {path}.")
+    allowed_keys = {
+        "object": {"type", "properties", "required", "additionalProperties", "enum"},
+        "array": {"type", "items", "enum"},
+        "string": {"type", "minLength", "maxLength", "enum"},
+        "number": {"type", "minimum", "maximum", "enum"},
+        "integer": {"type", "minimum", "maximum", "enum"},
+        "boolean": {"type", "enum"},
+    }[schema_type]
+    unknown_keys = set(schema) - allowed_keys
+    if unknown_keys:
+        raise ValueError(
+            f"Unsupported schema keyword(s) at {path}: {sorted(unknown_keys)}."
+        )
     if schema_type == "object":
         properties = schema.get("properties", {})
         required = schema.get("required", [])
@@ -89,8 +102,8 @@ def _validate_schema_definition(schema: object, path: str = "$") -> None:
             raise ValueError(f"Required names at {path} must be unique.")
         if not set(required).issubset(properties):
             raise ValueError(f"Required properties at {path} must be declared.")
-        if schema.get("additionalProperties", False) is not False:
-            raise ValueError("Tool schemas must set additionalProperties to false.")
+        if schema.get("additionalProperties") is not False:
+            raise ValueError("Tool schemas must explicitly set additionalProperties to false.")
         for key, child in properties.items():
             _validate_schema_definition(child, f"{path}.{key}")
     elif schema_type == "array":
