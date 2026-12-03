@@ -98,11 +98,15 @@ class AssistantConversationWidget(QWidget):
         self.mode_combo.currentIndexChanged.connect(self._mode_changed)
         self._mode_changed()
 
+        consent_row = QHBoxLayout()
         self.allow_cloud = QCheckBox(
             "Разрешить отправку переписки выбранному облачному провайдеру"
         )
         self.allow_cloud.setChecked(False)
-        root.addWidget(self.allow_cloud)
+        self.clear_button = QPushButton("Очистить диалог")
+        consent_row.addWidget(self.allow_cloud, 1)
+        consent_row.addWidget(self.clear_button)
+        root.addLayout(consent_row)
 
         composer = QHBoxLayout()
         self.message_input = QLineEdit()
@@ -123,7 +127,15 @@ class AssistantConversationWidget(QWidget):
         self.message_input.textChanged.connect(self._update_send_state)
         self.message_input.returnPressed.connect(self._send)
         self.send_button.clicked.connect(self._send)
+        self.clear_button.clicked.connect(self._clear_conversation)
         self._update_send_state()
+
+    def _clear_conversation(self) -> None:
+        if self._worker is not None and self._worker.isRunning():
+            return
+        self._messages.clear()
+        self.transcript.clear()
+        self.status.setText("История диалога очищена и не сохраняется в проекте.")
 
     def _mode_changed(self) -> None:
         mode = AgentMode(str(self.mode_combo.currentData()))
@@ -161,10 +173,10 @@ class AssistantConversationWidget(QWidget):
             and bool(self.message_input.text().strip())
             and not (self._worker is not None and self._worker.isRunning())
         )
+        busy = self._worker is not None and self._worker.isRunning()
         self.send_button.setEnabled(enabled)
-        self.message_input.setEnabled(
-            not (self._worker is not None and self._worker.isRunning())
-        )
+        self.message_input.setEnabled(not busy)
+        self.clear_button.setEnabled(not busy)
 
     def _send(self) -> None:
         if not self.allow_cloud.isChecked():
