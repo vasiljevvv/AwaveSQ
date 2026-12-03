@@ -131,3 +131,46 @@ def test_mmm_rejects_non_integer_sample_rate_and_segment_lengths() -> None:
         analyze_mmm_recording(signal, signal, 48_000.5, segment_length=4096, hop_length=2048)  # type: ignore[arg-type]
     with pytest.raises(TypeError, match="segment_length"):
         analyze_mmm_recording(signal, signal, 48_000, segment_length=4096.5, hop_length=2048)  # type: ignore[arg-type]
+
+
+
+def test_pink_noise_respects_requested_duration_at_sample_rate() -> None:
+    signal = generate_periodic_pink_noise(
+        48_000, duration_seconds=0.5, level_dbfs=-12.0, seed=7
+    )
+    assert signal.size == 24_000
+    assert np.isclose(signal.size / 48_000, 0.5)
+    assert abs(20.0 * np.log10(np.max(np.abs(signal))) + 12.0) < 0.05
+
+
+def test_pink_noise_duration_scales_sample_count_with_sample_rate() -> None:
+    signal = generate_periodic_pink_noise(
+        96_000, duration_seconds=65536 / 48_000
+    )
+    assert signal.size == 131_072
+    assert np.isclose(signal.size / 96_000, 65536 / 48_000)
+
+
+def test_pink_noise_rejects_non_finite_duration() -> None:
+    with pytest.raises(ValueError, match="Длительность"):
+        generate_periodic_pink_noise(48_000, duration_seconds=float("nan"))
+
+
+@pytest.mark.parametrize("recording", [
+    np.zeros((8192, 2), dtype=np.float32),
+    np.zeros((2, 8192), dtype=np.float32),
+])
+def test_mmm_rejects_multichannel_recordings(recording) -> None:
+    mono = np.zeros(8192, dtype=np.float32)
+    with pytest.raises(ValueError, match="монофоническим"):
+        analyze_mmm_recording(
+            recording, mono, 48_000, segment_length=4096, hop_length=2048
+        )
+
+
+def test_mmm_accepts_single_channel_column_capture() -> None:
+    mono = np.random.default_rng(42).normal(size=(8192, 1))
+    result = analyze_mmm_recording(
+        mono * 0.5, mono, 48_000, segment_length=4096, hop_length=2048
+    )
+    assert np.isfinite(result[1]).all()
