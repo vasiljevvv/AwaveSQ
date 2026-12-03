@@ -7,6 +7,7 @@ import pytest
 from awavesq.application.agent.assistant import AssistantTurnResult
 from awavesq.application.agent.policy import AgentMode
 from awavesq.application.ports.ai_model import (
+    BackendAvailability,
     CloudProvider,
     DataSensitivity,
     ModelBackend,
@@ -20,17 +21,30 @@ from awavesq.infrastructure.assistant_conversation import (
 
 
 class FakeRuntime:
-    def __init__(self) -> None:
+    def __init__(
+        self,
+        *,
+        selected_provider: CloudProvider | None,
+        availability: BackendAvailability,
+    ) -> None:
+        self.selected_provider = selected_provider
+        self.availability = availability
         self.calls: list[dict[str, object]] = []
 
     async def execute(self, messages, **kwargs):
         self.calls.append({"messages": messages, **kwargs})
+        backend = (
+            ModelBackend.CLOUD
+            if kwargs["preference"] is RoutePreference.CLOUD_PREFERRED
+            else ModelBackend.LOCAL
+        )
+        provider = self.selected_provider if backend is ModelBackend.CLOUD else None
         return AssistantTurnResult(
             mode=kwargs["mode"],
-            backend=ModelBackend.CLOUD,
-            provider=CloudProvider.YANDEX,
+            backend=backend,
+            provider=provider,
             response=ModelResponse(
-                backend=ModelBackend.CLOUD,
+                backend=backend,
                 model_id="service-test",
                 text="response",
             ),
@@ -39,8 +53,16 @@ class FakeRuntime:
 
 
 class FakeRuntimeFactory:
-    def __init__(self) -> None:
-        self.runtime = FakeRuntime()
+    def __init__(
+        self,
+        *,
+        selected_provider: CloudProvider | None = CloudProvider.YANDEX,
+        availability: BackendAvailability = BackendAvailability(cloud=True, local=True),
+    ) -> None:
+        self.runtime = FakeRuntime(
+            selected_provider=selected_provider,
+            availability=availability,
+        )
         self.build_count = 0
 
     def build(self) -> FakeRuntime:
@@ -48,24 +70,47 @@ class FakeRuntimeFactory:
         return self.runtime
 
 
-def test_assistant_service_requires_cloud_consent_before_runtime_creation() -> None:
+def test_assistant_service_routes_to_local_without_cloud_consent() -> None:
     factory = FakeRuntimeFactory()
     service = ConfiguredAssistantConversationService(factory)  # type: ignore[arg-type]
+    messages = (ModelMessage(role="user", content="Explain the target curve."),)
 
-    with pytest.raises(PermissionError, match="cloud_consent_required"):
+    result = asyncio.run(
+        service.send(messages, mode=AgentMode.OBSERVER, allow_cloud=False)
+    )
+
+    assert result.backend is ModelBackend.LOCAL
+    assert result.provider is None
+    assert factory.runtime.calls == [
+        {
+            "messages": messages,
+            "preference": RoutePreference.LOCAL_ONLY,
+            "sensitivity": DataSensitivity.STANDARD,
+            "mode": AgentMode.OBSERVER,
+        }
+    ]
+
+
+def test_assistant_service_requires_configured_provider_for_cloud_consent() -> None:
+    factory = FakeRuntimeFactory(
+        selected_provider=None,
+        availability=BackendAvailability(cloud=False, local=True),
+    )
+    service = ConfiguredAssistantConversationService(factory)  # type: ignore[arg-type]
+
+    with pytest.raises(RuntimeError, match="selected_cloud_provider_unavailable"):
         asyncio.run(
             service.send(
                 (ModelMessage(role="user", content="Hello"),),
                 mode=AgentMode.OBSERVER,
-                allow_cloud=False,
+                allow_cloud=True,
             )
         )
 
-    assert factory.build_count == 0
     assert factory.runtime.calls == []
 
 
-def test_assistant_service_routes_only_consented_conversation_to_cloud() -> None:
+def test_assistant_service_routes_consented_conversation_to_cloud() -> None:
     factory = FakeRuntimeFactory()
     service = ConfiguredAssistantConversationService(factory)  # type: ignore[arg-type]
     messages = (ModelMessage(role="user", content="Explain the target curve."),)
@@ -78,8 +123,8 @@ def test_assistant_service_routes_only_consented_conversation_to_cloud() -> None
         )
     )
 
-    assert factory.build_count == 1
     assert result.response.text == "response"
+    assert result.backend is ModelBackend.CLOUD
     assert factory.runtime.calls == [
         {
             "messages": messages,
