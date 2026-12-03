@@ -26,6 +26,8 @@ def _analysis(*, phase_rad: float = 0.0, arrival_delay_ms: float = 0.0) -> Sweep
         arrival_delay_ms=arrival_delay_ms,
         clock_drift_ppm=0.0,
         timing_markers=markers,
+        timing_reference_id="right_cdt",
+        timing_session_id="session-001",
     )
 
 
