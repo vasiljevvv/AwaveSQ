@@ -52,6 +52,6 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -e ".[dev,desktop]"
       - name: Lint desktop UI
-        run: ruff check src/awavesq/ui tests/test_ui_provider_settings.py
+        run: ruff check src/awavesq/ui tests/test_ui_provider_settings.py tests/test_ui_main_window.py
       - name: Run Qt smoke tests
-        run: pytest tests/test_ui_provider_settings.py
+        run: pytest tests/test_ui_provider_settings.py tests/test_ui_main_window.py
