@@ -185,3 +185,8 @@ The first CI attempt for the scalar-validation patch caught a missing `_finite_r
 Deconvolution previously reported the impulse-response peak at integer-sample resolution. The peak is now refined with a bounded three-point parabolic interpolation in log magnitude, returning a fractional-sample arrival estimate when the peak is interior and locally concave. Boundary peaks retain the integer estimate. A synthetic fractional-delay FIR regression test checks recovery within 0.25 sample. This is a numerical refinement, not a substitute for acoustic loopback validation or the measured DSP delay quantization.
 
 The missing `_finite_real` helper identified by Ruff F821 was added at module scope. CI run 239 passed Ubuntu lint and tests on that source revision; Windows was still in progress at the last check. The sub-sample change and its test were committed afterward and still require CI on the latest head.
+
+
+### Fractional-delay fixture correction
+
+CI run 242 exposed a defect in the newly added test fixture, not in the peak estimator: the FIR tap array was labeled from −32 to 32 while the array itself was causal and indexed from 0, unintentionally adding 32 samples to the intended delay. The fixture now uses causal indices 0…64 with the same 32.35-sample fractional delay. The implementation is unchanged. The corrected test is awaiting a fresh cross-platform run.
