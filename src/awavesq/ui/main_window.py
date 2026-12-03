@@ -29,6 +29,7 @@ from PySide6.QtWidgets import (
 )
 
 from awavesq.application.project_session import ActiveProjectSession
+from awavesq.application.ports.assistant_conversation import AssistantConversationPort
 from awavesq.application.ports.cloud_provider_settings import CloudProviderSettingsPort
 from awavesq.application.ports.project_storage import ProjectStoragePort
 from awavesq.domain.project import Project
@@ -42,10 +43,12 @@ class AwaveSQMainWindow(QMainWindow):
         storage: ProjectStoragePort,
         project_session: ActiveProjectSession | None = None,
         provider_settings_factory: Callable[[], CloudProviderSettingsPort] | None = None,
+        assistant_service_factory: Callable[[], AssistantConversationPort] | None = None,
     ) -> None:
         super().__init__()
         self._storage = storage
         self._provider_settings_factory = provider_settings_factory
+        self._assistant_service_factory = assistant_service_factory
         self._project_session = project_session or ActiveProjectSession()
         self._project: Project | None = None
         self._measurement_arrays: dict[str, np.ndarray] = {}
@@ -220,23 +223,36 @@ class AwaveSQMainWindow(QMainWindow):
     def _build_assistant_page(self) -> QWidget:
         page = QWidget()
         layout = QVBoxLayout(page)
-        title = QLabel("AI-ассистент")
-        title.setObjectName("appTitle")
-        layout.addWidget(title)
-        message = QLabel(
-            "Интеграция моделей и уровней полномочий Observer / Advisor / Executor "
-            "подготовлена на уровне application services. Окно диалога ещё не подключено "
-            "к основной оболочке. Локальная модель и журнал диалога также не реализованы.\n\n"
-            "До подключения интерфейса ассистент не получает данные проекта автоматически. "
-            "Облачные запросы не выполняются без явного выбора провайдера и проверки соединения."
-        )
-        message.setWordWrap(True)
-        message.setAlignment(Qt.AlignmentFlag.AlignTop)
-        message.setStyleSheet(
-            "background:#111c2e;border:1px solid #253247;border-radius:9px;padding:18px;"
-        )
-        layout.addWidget(message)
-        layout.addStretch(1)
+        if self._assistant_service_factory is None:
+            title = QLabel("AI-ассистент")
+            title.setObjectName("appTitle")
+            layout.addWidget(title)
+            message = QLabel(
+                "Сервис AI-диалога не подключён в этой сборке. На Windows он использует "
+                "выбранного облачного провайдера и требует отдельного согласия перед отправкой."
+            )
+            message.setWordWrap(True)
+            message.setAlignment(Qt.AlignmentFlag.AlignTop)
+            layout.addWidget(message)
+            layout.addStretch(1)
+            return page
+        try:
+            from awavesq.ui.assistant_conversation import AssistantConversationWidget
+
+            self.assistant_widget = AssistantConversationWidget(
+                self._assistant_service_factory()
+            )
+        except Exception as exc:
+            title = QLabel("AI-ассистент недоступен")
+            title.setObjectName("appTitle")
+            message = QLabel(f"Не удалось создать сервис: {type(exc).__name__}")
+            message.setWordWrap(True)
+            layout.addWidget(title)
+            layout.addWidget(message)
+            layout.addStretch(1)
+            self.assistant_widget = None
+            return page
+        layout.addWidget(self.assistant_widget)
         return page
 
     @property
