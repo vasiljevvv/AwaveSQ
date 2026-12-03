@@ -1,0 +1,63 @@
+# Measurement accuracy and equalization implementation roadmap
+
+## Acceptance principle
+
+A measurement result is not trustworthy merely because an algorithm returned an array. Every result used for equalization or phase alignment must carry enough provenance and quality information to determine where it is valid, what its resolution is, and what uncertainties remain. Invalid data must be excluded or cause a clear refusal; it must never be silently interpolated into apparently valid measurement data.
+
+This roadmap is specific to the Awave A10D capability boundary: IIR PEQ, low/high shelves, All-Pass, delay limited to 0–15 ms, polarity inversion, and constant phase rotation in 6-degree steps. FIR is out of scope.
+
+## Work packages and completion gates
+
+### A. Measurement acquisition and provenance
+- Implement duplex audio-device discovery and capability negotiation, stable input/output selection, channel routing, callback/xrun diagnostics, sample-rate negotiation, and safe start/stop.
+- Record device IDs, driver/backend, sample rate, channel map, input/output gains, loopback/reference route, microphone ID, calibration-file hash and orientation, timing-reference speaker ID, session ID, and acquisition settings.
+- Verify actual loopback latency, clock drift, channel skew, clipping and dropped frames before accepting a capture.
+- Gate: deterministic simulated-device tests plus physical USB microphone/interface acceptance tests on Windows. Do not mark hardware acquisition complete from unit tests alone.
+
+### B. MMM accuracy
+- Preserve the distinction between spatial power averaging and temporal coherence. Do not average complex transfer functions across moving-microphone positions.
+- Report FFT bin spacing and effective low-frequency resolution; never claim 1/48-octave resolution where the FFT cannot resolve the band.
+- Measure input/reference spectra, reference energy, local coherence where stationarity assumptions hold, clipping fraction, overload, noise-floor confidence, spatial spread and number of accepted positions/windows.
+- Keep invalid bins invalid. No interpolation across low-SNR or clipped regions for EQ input.
+- Gate: deterministic synthetic transfer tests with pink noise, known filters, noise, low reference level, clipping, channel mismatch, and multiple spatial positions. Verify magnitude error and validity masks.
+
+### C. Sweep, impulse response and phase
+- Validate sweep inverse/deconvolution and time-origin handling with end-to-end synthetic recordings.
+- Estimate direct-arrival onset separately from impulse peak and frequency-dependent group delay.
+- Add marker peak-to-sidelobe and ambiguity checks, clock-drift uncertainty, phase/SNR confidence masks, and explicit gate configuration.
+- Require matching physical timing-reference and capture-session provenance before coherent sums.
+- Gate: fractional delays, polarity, clock drift, reflections, noise, clipping, LR2/LR4/LR6, PEQ, shelves and All-Pass synthetic tests, then physical loopback and acoustic tests.
+
+### D. AutoEQ
+- Accept only valid, sufficiently confident measured bins; retain an explicit mask and confidence weights through resampling/smoothing.
+- Do not fill deep cancellation nulls with boost. Detect narrow notches and spatially unstable regions; prefer conservative cuts and broader stable corrections.
+- Optimize against the actual target and acoustic passband, with bounds for A10D PEQ count, Q, gain, frequency, shelves, existing filters and total headroom.
+- Compute cascade headroom from all active filters and channel gain, not the proposed PEQ alone.
+- Show predicted response and uncertainty; retain a reversible diff. A new measurement must validate any applied correction.
+- Gate: synthetic known-filter recovery, robustness to noise/masked bins, null refusal, optimizer repeatability, 31-filter limit, Q/gain limits, and full cascade headroom tests.
+
+### E. Crossover and system optimization
+- Model HPF/LPF, PEQ, shelves, All-Pass, delay, polarity and phase rotation in one complex transfer chain.
+- Optimize across the full overlap band, not at a single crossover frequency. Enforce 0–15 ms delay and exact 6-degree phase steps.
+- Compare candidate predictions against measured acoustic sums and quantify sensitivity to uncertainty.
+- Gate: synthetic LR2/LR4/LR6 and asymmetric driver responses, followed by physical A10D characterization. Phase-rotation and All-Pass behavior must be measured on hardware before being treated as calibrated models.
+
+### F. Product integration and verification
+- Keep the numerical core independent of UI and hardware libraries; connect hardware through application ports/adapters.
+- Expose diagnostics and measurement validity in UI; no simulated controls or implied hardware support.
+- Give AI Observer read-only measurement summaries, Advisor bounded calculation-backed diffs, and keep Executor disabled until native A10D read/write, read-back and explicit approval are implemented.
+- Gate: Linux and Windows CI, architecture-boundary tests, installer smoke test, clean-machine installation, and a documented physical-hardware acceptance protocol.
+
+## Execution order
+
+1. Repair and stabilize current CI.
+2. Build MMM quality metadata and end-to-end synthetic regression tests.
+3. Propagate validity masks into AutoEQ and add conservative refusal behavior.
+4. Correct Sweep arrival/phase confidence and synthetic acoustic regression.
+5. Complete A10D-aware filter-chain modeling and band-based crossover optimization.
+6. Implement hardware acquisition/provenance and physical acceptance tests.
+7. Integrate UI/AI, run deep audit, and produce Russian user documentation.
+
+## Definition of done
+
+The measurement and equalization subsystem is complete only when all software gates pass on Windows and Linux, all synthetic reference cases meet documented tolerances, no invalid frequency region can silently enter AutoEQ, the UI shows quality/provenance clearly, and physical USB/audio-interface/A10D acceptance tests have been executed and recorded. If hardware is unavailable, that part remains explicitly unverified rather than being marked complete.
