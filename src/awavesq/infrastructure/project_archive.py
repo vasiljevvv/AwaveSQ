@@ -7,9 +7,11 @@ import json
 import math
 import os
 from pathlib import Path, PurePosixPath
+import struct
 import tempfile
 from typing import Any
 import zipfile
+import zlib
 
 import numpy as np
 
@@ -311,5 +313,6 @@ def load_project(path: str | Path) -> tuple[Project, dict[str, np.ndarray]]:
     except (
         OSError, RuntimeError, zipfile.BadZipFile, json.JSONDecodeError,
         KeyError, TypeError, AttributeError, OverflowError, EOFError,
+        NotImplementedError, struct.error, zlib.error,
     ) as error:
         raise ValueError(f"Cannot load AwaveSQ project: {error}") from error
