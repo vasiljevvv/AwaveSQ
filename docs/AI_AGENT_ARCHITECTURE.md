@@ -213,3 +213,10 @@ retrying a mutation that may already have taken effect. Mutating handlers must
 still implement transactional writes and rollback on exceptions; the executor
 cannot infer whether an arbitrary handler partially changed state before it
 raised.
+
+
+The executor exposes `model_safe_tool_result()` for constructing subsequent
+model context. It deliberately omits `confirmation_id`: that value is a
+short-lived UI/application capability and must never be copied into a
+`ModelMessage` or returned to the model. The raw `ToolExecutionResult` remains
+available to the UI for rendering and approval actions.
