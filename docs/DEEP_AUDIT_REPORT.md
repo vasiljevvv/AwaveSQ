@@ -185,3 +185,25 @@ These strengths do not remove the blockers above.
 ## Release gate
 
 Do not mark AwaveSQ as a completed measurement/tuning system until all critical blockers are closed, synthetic regression tests pass, Windows packaging is tested by installing and launching the actual installer, and real-device validation is documented. Unit-test success alone is not a release gate for acoustic correctness.
+
+
+### C-08 — Project archive silently discarded DSP controls (fixed in audit branch)
+
+**Evidence**
+- `_dsp_to_dict` serialized PEQ, shelves, All-Pass and phase rotation.
+- `_dsp_from_dict` restored only PEQ, preamp, delay and polarity.
+- A project save/open cycle therefore silently lost shelf filters, All-Pass filters and the phase-rotation setting.
+
+**Impact**
+A user could save a project containing phase correction and reopen it with those settings missing. This is especially serious for the intended A10D workflow.
+
+**Correction committed**
+- Project deserialization now restores `DspShelfBand`, `DspAllPassBand` and `phase_rotation_deg`.
+- The archive round-trip fixture now contains all three control types so equality checks detect regressions.
+- Commit: `28e449f18816959e9148ad3befacea2d1045b149` (includes the deserializer correction in its parent commit).
+
+### H-09 — Measurement records do not preserve enough acquisition provenance
+
+`ProjectMeasurement` currently records only ID, name, kind, sample rate, sample count and channel count. It does not bind each capture to its actual device/routing, input/output gain, microphone calibration identity and orientation, timing-reference identity, acquisition settings snapshot, or processing/gating parameters. Project-level MMM/Sweep settings can change after a measurement was made.
+
+This prevents robust reproducibility and makes it difficult for an AI agent to distinguish measurements made under different conditions. Store an immutable acquisition/processing metadata snapshot with each measurement, including calibration-file identity/hash and timing-reference identity. Do not rely only on mutable project defaults.
