@@ -19,6 +19,8 @@ def _sweep(delay_ms: float) -> SweepAnalysis:
         arrival_delay_ms=delay_ms,
         clock_drift_ppm=0.0,
         timing_markers=TimingMarkers(0, 48_000, 48_000, 48_000, 0.0, 1.0, 1.0),
+        timing_reference_id="right_cdt",
+        timing_session_id="session-001",
     )
 
 
