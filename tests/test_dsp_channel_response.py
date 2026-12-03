@@ -110,7 +110,7 @@ def test_calculate_channel_response_rejects_invalid_frequency_axis(
 @pytest.mark.parametrize(
     "frequencies",
     [
-        np.array([100.0, True, 300.0]),
+        np.array([True, False, True]),
         np.array(["100", "200", "300"]),
     ],
 )
