@@ -214,3 +214,31 @@ def test_registered_schema_is_deeply_detached_and_immutable() -> None:
         validate_tool_arguments(tool.input_schema, {"gain_db": 7})
     with pytest.raises(TypeError):
         tool.input_schema["properties"]["gain_db"]["maximum"] = 5000
+
+
+def test_tool_schema_rejects_unimplemented_json_schema_keywords() -> None:
+    async def handler(_: Mapping[str, object]) -> Mapping[str, object]:
+        return {}
+
+    with pytest.raises(ValueError, match="Unsupported schema keyword"):
+        ApplicationTool(
+            "read_data",
+            "Read data",
+            {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": False,
+                "patternProperties": {".*": {"type": "string"}},
+            },
+            False,
+            handler,
+        )
+
+    with pytest.raises(ValueError, match="explicitly set additionalProperties"):
+        ApplicationTool(
+            "read_data",
+            "Read data",
+            {"type": "object", "properties": {}},
+            False,
+            handler,
+        )
