@@ -281,3 +281,16 @@ Regression tests cover the complex effect of gain/delay/polarity/rotation, pure-
 
 
 The AutoEQ-to-profile application builder has also been extended without changing its existing defaults: callers can now preserve manually specified shelf bands, all-pass bands and 6-degree phase rotation alongside the generated PEQ filters, delay and polarity. These optional values are validated by the domain channel model. This does not automatically optimize all-pass parameters or claim hardware-specific filter-count limits.
+
+
+### Phase interpolation and crossover-pair workflow
+
+A numerical audit found that unwrapped phase was being interpolated against log-frequency in two Sweep paths. That is not physically correct between measured FFT bins: propagation delay produces a phase ramp linear in frequency (`phi(f) = -2*pi*f*t`). Phase interpolation in `phase_at_frequency()` and in coherent response summation now uses linear Hz, while magnitude interpolation remains logarithmic. Added pure-delay regressions to lock this distinction down.
+
+Added the application workflow `AnalyzeCrossoverPair`: it reads both channels' phase at the acoustic crossover, uses their common-reference arrival-time difference to choose the nearest 2*pi phase-cycle solution, applies the resulting signed relative delay to the appropriate channel, and calculates the local coherent sum. The output includes the delay recommendation, residual phase and summed response. This is a calculation from measured Sweep data; it does not claim that room/cabin acoustics or DSP quantization have been automatically calibrated.
+
+The calculated DSP channel response value object now copies its arrays and marks them read-only, preventing mutation of a frozen result through NumPy array references.
+
+Regression tests cover linear-Hz phase interpolation for pure delays, coherent sum preservation, positive and negative pair-delay recommendations, missing/same-channel rejection, and response-array immutability.
+
+**Verification status:** these changes are committed on the architecture branch. GitHub Actions has not yet returned a run for this revision; no CI pass is claimed.
