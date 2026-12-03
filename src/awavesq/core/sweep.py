@@ -536,6 +536,34 @@ def _estimate_direct_arrival(
     return fractional, max(0.0, confidence_db), threshold_fraction
 
 
+def _deconvolution_onset_bias(
+    sweep: np.ndarray,
+    inverse_sweep: np.ndarray,
+    sample_rate: int,
+    threshold_fraction: float,
+) -> float:
+    """Calibrate the threshold crossing offset of the exact inverse-sweep kernel."""
+    fraction = _finite_real(threshold_fraction, "Доля порога предзвонка")
+    if not 0.0 < fraction <= 1.0:
+        raise ValueError("Доля порога предзвонка должна быть в диапазоне (0; 1].")
+    kernel = fftconvolve(
+        _as_mono_signal(sweep, "Sweep"),
+        _as_mono_signal(inverse_sweep, "Обратный фильтр"),
+        mode="full",
+    )
+    magnitude = np.abs(kernel)
+    peak_index = int(np.argmax(magnitude))
+    threshold = float(magnitude[peak_index]) * fraction
+    search_start = max(
+        0,
+        peak_index - int(round(0.050 * _validate_sample_rate(sample_rate))),
+    )
+    crossings = np.flatnonzero(magnitude[search_start:peak_index + 1] >= threshold)
+    if crossings.size == 0:
+        raise ValueError("Не удалось откалибровать предзвонок обратного фильтра Sweep.")
+    return float(search_start + int(crossings[0]) - peak_index)
+
+
 def _impulse_response_gate(
     impulse: np.ndarray,
     arrival_samples: float,
@@ -641,12 +669,19 @@ def analyze_sweep_recording(
     ir, peak_arrival_samples = deconvolve_sweep(
         corrected, stimulus.sweep, stimulus.inverse_sweep, sweep_start
     )
-    arrival_samples, arrival_confidence_db = _estimate_direct_arrival(
+    arrival_threshold_samples, arrival_confidence_db, threshold_fraction = _estimate_direct_arrival(
         ir,
         pre_roll_samples,
         stimulus.sample_rate,
         search_window_ms=arrival_search_window_ms,
     )
+    onset_bias_samples = _deconvolution_onset_bias(
+        stimulus.sweep,
+        stimulus.inverse_sweep,
+        stimulus.sample_rate,
+        threshold_fraction,
+    )
+    arrival_samples = arrival_threshold_samples - onset_bias_samples
     gate = _impulse_response_gate(
         ir,
         arrival_samples,
