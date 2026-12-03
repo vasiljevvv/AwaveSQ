@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from awavesq.application.agent.assistant import AssistantTurnResult
 from awavesq.application.agent.policy import AgentMode
+from awavesq.application.agent.system_prompt import AWAVESQ_SYSTEM_PROMPT
 from awavesq.application.ports.project_context import ProjectContextPort
 from awavesq.application.ports.ai_model import (
     AIModelPort,
@@ -49,8 +50,12 @@ class ConfiguredAssistantConversationService:
             if not runtime.availability.local:
                 raise RuntimeError("local_model_not_configured")
             preference = RoutePreference.LOCAL_ONLY
+        trusted_messages = (
+            ModelMessage(role="system", content=AWAVESQ_SYSTEM_PROMPT),
+            *(message for message in messages if message.role != "system"),
+        )
         return await runtime.execute(
-            messages,
+            trusted_messages,
             preference=preference,
             sensitivity=DataSensitivity.STANDARD,
             mode=mode,
