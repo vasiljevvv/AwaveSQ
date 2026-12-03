@@ -94,9 +94,11 @@ def _validate_loopback_url(parsed) -> None:
     if parsed.username or parsed.password or parsed.query or parsed.fragment:
         raise ValueError("Ollama endpoint must not contain credentials, query, or fragment.")
     try:
-        parsed.port
+        port = parsed.port
     except ValueError as exc:
         raise ValueError("Ollama endpoint contains an invalid port.") from exc
+    if port is not None and not 1 <= port <= 65535:
+        raise ValueError("Ollama endpoint port must be in 1..65535.")
     host = parsed.hostname.lower()
     if host == "localhost":
         return
