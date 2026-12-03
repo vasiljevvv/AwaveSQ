@@ -6,7 +6,7 @@ from awavesq.application.agent.tool_executor import (
     ToolExecutionStatus,
     ToolExecutor,
 )
-from awavesq.application.ports.ai_model import ModelResponse, ModelToolCall
+from awavesq.application.ports.ai_model import ModelBackend, ModelResponse, ModelToolCall
 
 
 class ToolCallDispatcher:
@@ -49,7 +49,15 @@ class ToolCallDispatcher:
         results: list[ToolExecutionResult] = []
         for call in calls:
             try:
-                result = await self._executor.execute(call)
+                result = await self._executor.execute(call, backend=response.backend)
+            except PermissionError:
+                await self._executor.record_rejection(call, "local_backend_required")
+                result = ToolExecutionResult(
+                    call_id=call.call_id,
+                    tool_name=call.name,
+                    status=ToolExecutionStatus.REJECTED,
+                    error_code="local_backend_required",
+                )
             except KeyError:
                 await self._executor.record_rejection(call, "tool_not_allowlisted")
                 result = ToolExecutionResult(
