@@ -16,7 +16,7 @@ import numpy as np
 from awavesq.domain.autoeq import AutoEqSettings
 from awavesq.domain.dsp import DspChannelConfig, DspEqBand, DspProfile
 from awavesq.domain.measurement import MmmSettings, MeasurementSettings, SweepSettings
-from awavesq.domain.project import Project, ProjectMeasurement
+from awavesq.domain.project import Project, ProjectMeasurement, ProjectTargetCurve
 
 _FORMAT = "awavesq-project"
 _VERSION = 1
@@ -102,6 +102,7 @@ def _project_to_manifest(project: Project) -> dict[str, Any]:
             "autoeq_settings": asdict(project.autoeq_settings),
             "measurements": [asdict(item) for item in project.measurements],
             "dsp_profiles": [_dsp_to_dict(item) for item in project.dsp_profiles],
+            "target_curves": [asdict(item) for item in project.target_curves],
         },
     }
 
@@ -125,8 +126,13 @@ def _project_from_manifest(manifest: dict[str, Any]) -> Project:
     mmm_values["acquisition"] = MeasurementSettings(**acquisition)
     measurements = data.get("measurements", [])
     profiles = data.get("dsp_profiles", [])
-    if not isinstance(measurements, list) or not isinstance(profiles, list):
-        raise ValueError("Measurements and DSP profiles must be arrays.")
+    target_curves = data.get("target_curves", [])
+    if (
+        not isinstance(measurements, list)
+        or not isinstance(profiles, list)
+        or not isinstance(target_curves, list)
+    ):
+        raise ValueError("Measurements, DSP profiles and target curves must be arrays.")
     return Project(
         name=data["name"],
         project_id=data["project_id"],
@@ -139,6 +145,15 @@ def _project_from_manifest(manifest: dict[str, Any]) -> Project:
         autoeq_settings=AutoEqSettings(**data.get("autoeq_settings", {})),
         measurements=tuple(ProjectMeasurement(**item) for item in measurements),
         dsp_profiles=tuple(_dsp_from_dict(item) for item in profiles),
+        target_curves=tuple(
+            ProjectTargetCurve(
+                target_curve_id=item["target_curve_id"],
+                name=item["name"],
+                frequencies_hz=tuple(item["frequencies_hz"]),
+                levels_db=tuple(item["levels_db"]),
+            )
+            for item in target_curves
+        ),
     )
 
 
