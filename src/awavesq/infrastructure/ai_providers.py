@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import math
 import ssl
 import threading
 import time
@@ -16,7 +17,7 @@ import uuid
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Protocol
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 
 from awavesq.application.ports.ai_model import (
     ModelBackend,
@@ -94,12 +95,19 @@ class YandexAIConfig:
 
     def __post_init__(self) -> None:
         for name in ("api_key", "folder_id", "model_uri", "endpoint"):
-            if not isinstance(getattr(self, name), str) or not getattr(self, name).strip():
+            value = getattr(self, name)
+            if not isinstance(value, str) or not value.strip():
                 raise ValueError(f"{name} must be a non-empty string.")
-        if not self.endpoint.startswith("https://"):
-            raise ValueError("Yandex endpoint must use HTTPS.")
-        if not 1 <= self.timeout_seconds <= 300:
-            raise ValueError("timeout_seconds must be in 1..300.")
+        parsed = urlsplit(self.endpoint)
+        if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password:
+            raise ValueError("Yandex endpoint must be a valid HTTPS URL without user info.")
+        if (
+            isinstance(self.timeout_seconds, bool)
+            or not isinstance(self.timeout_seconds, (int, float))
+            or not math.isfinite(self.timeout_seconds)
+            or not 1 <= self.timeout_seconds <= 300
+        ):
+            raise ValueError("timeout_seconds must be finite and in 1..300.")
 
 
 @dataclass(frozen=True, slots=True)
@@ -112,14 +120,29 @@ class GigaChatConfig:
     timeout_seconds: float = 60.0
 
     def __post_init__(self) -> None:
-        if not self.authorization_key.strip():
-            raise ValueError("authorization_key must be non-empty.")
+        if not isinstance(self.authorization_key, str) or not self.authorization_key.strip():
+            raise ValueError("authorization_key must be a non-empty string.")
+        if not isinstance(self.model, str) or not self.model.strip():
+            raise ValueError("model must be a non-empty string.")
         if self.scope not in {"GIGACHAT_API_PERS", "GIGACHAT_API_B2B", "GIGACHAT_API_CORP"}:
             raise ValueError("Unsupported GigaChat API scope.")
-        if not self.api_endpoint.startswith("https://") or not self.oauth_endpoint.startswith("https://"):
-            raise ValueError("GigaChat endpoints must use HTTPS.")
-        if not 1 <= self.timeout_seconds <= 300:
-            raise ValueError("timeout_seconds must be in 1..300.")
+        for endpoint in (self.api_endpoint, self.oauth_endpoint):
+            parsed = urlsplit(endpoint) if isinstance(endpoint, str) else None
+            if (
+                parsed is None
+                or parsed.scheme != "https"
+                or not parsed.hostname
+                or parsed.username
+                or parsed.password
+            ):
+                raise ValueError("GigaChat endpoints must be valid HTTPS URLs without user info.")
+        if (
+            isinstance(self.timeout_seconds, bool)
+            or not isinstance(self.timeout_seconds, (int, float))
+            or not math.isfinite(self.timeout_seconds)
+            or not 1 <= self.timeout_seconds <= 300
+        ):
+            raise ValueError("timeout_seconds must be finite and in 1..300.")
 
 
 @dataclass(frozen=True, slots=True)
@@ -137,8 +160,15 @@ class DeepSeekConfig:
             raise ValueError("api_key must be a non-empty string.")
         if not isinstance(self.model, str) or not self.model.strip():
             raise ValueError("model must be a non-empty string.")
-        if not isinstance(self.endpoint, str) or not self.endpoint.startswith("https://"):
-            raise ValueError("DeepSeek endpoint must use HTTPS.")
+        parsed = urlsplit(self.endpoint) if isinstance(self.endpoint, str) else None
+        if (
+            parsed is None
+            or parsed.scheme != "https"
+            or not parsed.hostname
+            or parsed.username
+            or parsed.password
+        ):
+            raise ValueError("DeepSeek endpoint must be a valid HTTPS URL without user info.")
         if (
             isinstance(self.timeout_seconds, bool)
             or not isinstance(self.timeout_seconds, (int, float))
@@ -342,9 +372,10 @@ class GigaChatModel:
 class DeepSeekModel:
     """DeepSeek Chat Completions adapter using its OpenAI-compatible wire format.
 
-    DeepSeek currently documents function tool calls in non-thinking mode.
-    Therefore tool-enabled requests explicitly disable thinking for that turn;
-    ordinary conversational requests retain the configured thinking setting.
+    AwaveSQ's current provider-neutral message contract does not preserve
+    DeepSeek's reasoning_content field for subsequent tool turns. To avoid
+    creating an invalid partial thinking transcript, tool-enabled requests use
+    the documented non-thinking tool-call flow. Ordinary turns can use thinking.
     """
 
     def __init__(
