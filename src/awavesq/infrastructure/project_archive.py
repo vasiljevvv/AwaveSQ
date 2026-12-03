@@ -1,0 +1,192 @@
+"""Safe, versioned .awavesq project archive persistence."""
+from __future__ import annotations
+
+from dataclasses import asdict
+from io import BytesIO
+import json
+import os
+from pathlib import Path, PurePosixPath
+import tempfile
+from typing import Any
+import zipfile
+
+import numpy as np
+
+from awavesq.domain.autoeq import AutoEqSettings
+from awavesq.domain.dsp import DspChannelConfig, DspEqBand, DspProfile
+from awavesq.domain.measurement import MmmSettings, MeasurementSettings, SweepSettings
+from awavesq.domain.project import Project, ProjectMeasurement
+
+_FORMAT = "awavesq-project"
+_VERSION = 1
+_MAX_ARCHIVE_BYTES = 2 * 1024**3
+_MAX_ARRAY_VALUES = 100_000_000
+
+
+def _dsp_to_dict(profile: DspProfile) -> dict[str, Any]:
+    return asdict(profile)
+
+
+def _dsp_from_dict(data: dict[str, Any]) -> DspProfile:
+    if not isinstance(data, dict):
+        raise ValueError("DSP profile must be an object.")
+    channels = data.get("channels")
+    if not isinstance(channels, list):
+        raise ValueError("DSP profile channels must be an array.")
+    parsed_channels = []
+    for channel in channels:
+        if not isinstance(channel, dict):
+            raise ValueError("DSP channel must be an object.")
+        bands = channel.get("eq_bands", [])
+        if not isinstance(bands, list):
+            raise ValueError("DSP EQ bands must be an array.")
+        parsed_channels.append(DspChannelConfig(
+            channel_id=channel["channel_id"],
+            preamp_db=channel.get("preamp_db", 0.0),
+            delay_ms=channel.get("delay_ms", 0.0),
+            polarity_inverted=channel.get("polarity_inverted", False),
+            eq_bands=tuple(DspEqBand(**band) for band in bands),
+        ))
+    return DspProfile(
+        name=data["name"],
+        sample_rate_hz=data["sample_rate_hz"],
+        channels=tuple(parsed_channels),
+        schema_version=data.get("schema_version", 1),
+    )
+
+
+def _project_to_manifest(project: Project) -> dict[str, Any]:
+    return {
+        "format": _FORMAT,
+        "format_version": _VERSION,
+        "project": {
+            "name": project.name,
+            "project_id": project.project_id,
+            "created_at": project.created_at,
+            "modified_at": project.modified_at,
+            "notes": project.notes,
+            "schema_version": project.schema_version,
+            "mmm_settings": asdict(project.mmm_settings),
+            "sweep_settings": asdict(project.sweep_settings),
+            "autoeq_settings": asdict(project.autoeq_settings),
+            "measurements": [asdict(item) for item in project.measurements],
+            "dsp_profiles": [_dsp_to_dict(item) for item in project.dsp_profiles],
+        },
+    }
+
+
+def _project_from_manifest(manifest: dict[str, Any]) -> Project:
+    if manifest.get("format") != _FORMAT:
+        raise ValueError("File is not an AwaveSQ project archive.")
+    version = manifest.get("format_version")
+    if isinstance(version, bool) or version != _VERSION:
+        raise ValueError(f"Unsupported AwaveSQ archive version: {version}")
+    data = manifest.get("project")
+    if not isinstance(data, dict):
+        raise ValueError("Project manifest payload must be an object.")
+    mmm_data = data.get("mmm_settings", {})
+    acquisition = mmm_data.get("acquisition", {})
+    mmm_values = dict(mmm_data)
+    mmm_values["acquisition"] = MeasurementSettings(**acquisition)
+    measurements = data.get("measurements", [])
+    profiles = data.get("dsp_profiles", [])
+    if not isinstance(measurements, list) or not isinstance(profiles, list):
+        raise ValueError("Measurements and DSP profiles must be arrays.")
+    return Project(
+        name=data["name"],
+        project_id=data["project_id"],
+        created_at=data["created_at"],
+        modified_at=data["modified_at"],
+        notes=data.get("notes", ""),
+        schema_version=data.get("schema_version", 1),
+        mmm_settings=MmmSettings(**mmm_values),
+        sweep_settings=SweepSettings(**data.get("sweep_settings", {})),
+        autoeq_settings=AutoEqSettings(**data.get("autoeq_settings", {})),
+        measurements=tuple(ProjectMeasurement(**item) for item in measurements),
+        dsp_profiles=tuple(_dsp_from_dict(item) for item in profiles),
+    )
+
+
+def save_project(
+    project: Project,
+    measurement_arrays: dict[str, np.ndarray],
+    path: str | Path,
+) -> Path:
+    """Atomically save metadata and numeric measurement arrays without pickle."""
+    expected_ids = {item.measurement_id for item in project.measurements}
+    if set(measurement_arrays) != expected_ids:
+        raise ValueError("Measurement arrays must match project measurement IDs exactly.")
+    destination = Path(path)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    fd, temporary_name = tempfile.mkstemp(
+        prefix=destination.name + ".", suffix=".tmp", dir=destination.parent
+    )
+    os.close(fd)
+    temporary = Path(temporary_name)
+    try:
+        with zipfile.ZipFile(temporary, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+            manifest = json.dumps(
+                _project_to_manifest(project), ensure_ascii=False, indent=2, allow_nan=False
+            ).encode("utf-8")
+            archive.writestr("manifest.json", manifest)
+            for record in project.measurements:
+                array = np.asarray(measurement_arrays[record.measurement_id])
+                if array.dtype.kind not in "fiu" or array.ndim not in (1, 2):
+                    raise ValueError("Measurement arrays must be real numeric 1D or 2D arrays.")
+                if array.size > _MAX_ARRAY_VALUES or not np.all(np.isfinite(array)):
+                    raise ValueError("Measurement array is too large or contains non-finite values.")
+                channels = 1 if array.ndim == 1 else array.shape[1]
+                if array.shape[0] != record.sample_count or channels != record.channel_count:
+                    raise ValueError("Measurement array shape does not match its project metadata.")
+                buffer = BytesIO()
+                np.save(buffer, np.asarray(array, dtype=np.float64), allow_pickle=False)
+                archive.writestr(f"arrays/{record.measurement_id}.npy", buffer.getvalue())
+        temporary.replace(destination)
+    except Exception:
+        temporary.unlink(missing_ok=True)
+        raise
+    return destination
+
+
+def load_project(path: str | Path) -> tuple[Project, dict[str, np.ndarray]]:
+    """Load a project archive with path, size, dtype and shape validation."""
+    source = Path(path)
+    try:
+        with zipfile.ZipFile(source, "r") as archive:
+            infos = archive.infolist()
+            if sum(info.file_size for info in infos) > _MAX_ARCHIVE_BYTES:
+                raise ValueError("Project archive exceeds the maximum uncompressed size.")
+            names = [info.filename for info in infos]
+            if len(names) != len(set(names)):
+                raise ValueError("Project archive contains duplicate entries.")
+            for name in names:
+                parsed = PurePosixPath(name)
+                if parsed.is_absolute() or ".." in parsed.parts or "\\" in name:
+                    raise ValueError("Project archive contains an unsafe path.")
+            if "manifest.json" not in names:
+                raise ValueError("Project archive is missing manifest.json.")
+            manifest = json.loads(archive.read("manifest.json"))
+            if not isinstance(manifest, dict):
+                raise ValueError("Project manifest root must be an object.")
+            project = _project_from_manifest(manifest)
+            expected = {"manifest.json"} | {
+                f"arrays/{item.measurement_id}.npy" for item in project.measurements
+            }
+            if set(names) != expected:
+                raise ValueError("Project archive entries do not match its manifest.")
+            arrays: dict[str, np.ndarray] = {}
+            for record in project.measurements:
+                raw = archive.read(f"arrays/{record.measurement_id}.npy")
+                array = np.load(BytesIO(raw), allow_pickle=False)
+                if array.dtype.kind != "f" or array.ndim not in (1, 2):
+                    raise ValueError("Stored measurement array has an invalid dtype or shape.")
+                channels = 1 if array.ndim == 1 else array.shape[1]
+                if array.shape[0] != record.sample_count or channels != record.channel_count:
+                    raise ValueError("Stored measurement array does not match its metadata.")
+                if array.size > _MAX_ARRAY_VALUES or not np.all(np.isfinite(array)):
+                    raise ValueError("Stored measurement array is invalid or too large.")
+                array.setflags(write=False)
+                arrays[record.measurement_id] = array
+            return project, arrays
+    except (OSError, zipfile.BadZipFile, json.JSONDecodeError, KeyError, TypeError) as error:
+        raise ValueError(f"Cannot load AwaveSQ project: {error}") from error
