@@ -83,3 +83,8 @@ This is an initial persistence contract, not yet a final project format. Schema 
 5. Integrate AutoEQ and crossover/phase alignment into saved projects.
 6. Implement a vendor-specific Awave A10D export adapter only after its file format is verified.
 7. Build the UI against the stable application API; then perform Windows packaging and the full audit.
+
+
+## Project archive streaming update
+
+The project writer now streams each NPY array directly into its ZIP member instead of first building a full in-memory BytesIO copy. This reduces peak memory pressure during save for large measurement arrays while retaining float64 normalization, finite-value and shape validation, the per-array value ceiling, the total uncompressed archive limit and temporary-file atomic replacement. Cross-platform CI verification for this change is pending.
