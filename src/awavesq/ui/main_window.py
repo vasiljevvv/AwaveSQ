@@ -5,6 +5,7 @@ capture, measurement analysis and device writes are deliberately not simulated.
 """
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 
 import numpy as np
@@ -28,8 +29,9 @@ from PySide6.QtWidgets import (
 )
 
 from awavesq.application.project_session import ActiveProjectSession
+from awavesq.application.ports.cloud_provider_settings import CloudProviderSettingsPort
+from awavesq.application.ports.project_storage import ProjectStoragePort
 from awavesq.domain.project import Project
-from awavesq.infrastructure.project_storage import ProjectArchiveStorage
 
 
 class AwaveSQMainWindow(QMainWindow):
@@ -37,11 +39,13 @@ class AwaveSQMainWindow(QMainWindow):
 
     def __init__(
         self,
-        storage: ProjectArchiveStorage | None = None,
+        storage: ProjectStoragePort,
         project_session: ActiveProjectSession | None = None,
+        provider_settings_factory: Callable[[], CloudProviderSettingsPort] | None = None,
     ) -> None:
         super().__init__()
-        self._storage = storage or ProjectArchiveStorage()
+        self._storage = storage
+        self._provider_settings_factory = provider_settings_factory
         self._project_session = project_session or ActiveProjectSession()
         self._project: Project | None = None
         self._measurement_arrays: dict[str, np.ndarray] = {}
@@ -410,13 +414,17 @@ class AwaveSQMainWindow(QMainWindow):
             table.setItem(row, column, QTableWidgetItem(value))
 
     def _open_provider_settings(self) -> None:
-        try:
-            from awavesq.infrastructure.cloud_provider_settings_service import (
-                build_windows_cloud_provider_settings_service,
+        if self._provider_settings_factory is None:
+            QMessageBox.information(
+                self,
+                "Настройки AI-провайдеров",
+                "Сервис настроек AI-провайдеров не подключён в этой сборке.",
             )
+            return
+        try:
             from awavesq.ui.ai_provider_settings import CloudProviderSettingsWidget
 
-            service = build_windows_cloud_provider_settings_service()
+            service = self._provider_settings_factory()
         except Exception as exc:
             QMessageBox.warning(
                 self,
