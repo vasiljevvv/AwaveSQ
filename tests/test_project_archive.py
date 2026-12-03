@@ -147,3 +147,13 @@ def test_project_archive_rejects_npy_payload_length_mismatch() -> None:
     buffer.write(np.zeros(2, dtype=np.float64).tobytes())
     with pytest.raises(ValueError, match="payload length"):
         _load_measurement_array(buffer.getvalue(), measurement)
+
+
+
+def test_project_rejects_modified_timestamp_before_creation() -> None:
+    with pytest.raises(ValueError, match="earlier than created_at"):
+        Project(
+            "invalid chronology",
+            created_at="2026-01-02T00:00:00+00:00",
+            modified_at="2026-01-01T23:59:59+00:00",
+        )
