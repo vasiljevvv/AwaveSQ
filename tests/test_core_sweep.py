@@ -1,0 +1,179 @@
+"""Numerical and dependency-boundary tests for migrated Sweep core."""
+import ast
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from awavesq.core import sweep
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def _analysis(magnitude_db: float, phase_rad: float = 0.0) -> sweep.SweepAnalysis:
+    frequencies = np.geomspace(100.0, 10_000.0, 300)
+    return sweep.SweepAnalysis(
+        frequencies_hz=frequencies,
+        magnitude_db=np.full(frequencies.size, magnitude_db),
+        phase_rad=np.full(frequencies.size, phase_rad),
+        group_delay_ms=np.zeros(frequencies.size),
+        impulse_response=np.zeros(64),
+        impulse_time_seconds=np.arange(64) / 48_000,
+        arrival_delay_ms=0.0,
+        clock_drift_ppm=0.0,
+        timing_markers=sweep.TimingMarkers(0, 1, 1, 1, 0.0, 1.0, 1.0),
+    )
+
+
+def test_sweep_core_has_no_ui_audio_device_or_file_io_imports() -> None:
+    source = (ROOT / "src" / "awavesq" / "core" / "sweep.py").read_text(encoding="utf-8")
+    tree = ast.parse(source)
+    imported: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            imported.update(alias.name for alias in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            imported.add(node.module)
+    forbidden = {
+        "sounddevice", "pyaudio", "PySide6", "PyQt5", "PyQt6",
+        "matplotlib", "scipy.io", "wave", "json", "pathlib",
+    }
+    assert not {
+        name for name in imported
+        if any(name == blocked or name.startswith(blocked + ".") for blocked in forbidden)
+    }
+
+
+def test_sweep_stimulus_has_separate_sweep_and_reference_channels() -> None:
+    stimulus = sweep.build_sweep_stimulus(
+        48_000, sweep_duration_seconds=0.5,
+        start_frequency_hz=40.0, end_frequency_hz=18_000.0,
+        sweep_channel=0,
+    )
+    assert stimulus.audio.ndim == 2 and stimulus.audio.shape[1] == 2
+    assert np.any(stimulus.audio[:, 0] != 0)
+    assert np.any(stimulus.audio[:, 1] != 0)
+    assert stimulus.reference_channel == 1
+    assert stimulus.sweep_start_sample > stimulus.marker_start_sample
+
+
+def test_sweep_rejects_invalid_channel_and_nyquist_range() -> None:
+    with pytest.raises(ValueError):
+        sweep.build_sweep_stimulus(sweep_channel=2)
+    with pytest.raises(ValueError):
+        sweep.build_sweep_stimulus(end_frequency_hz=24_000.0)
+
+
+def test_timing_marker_detection_recovers_known_separation() -> None:
+    marker = sweep._make_marker(48_000, 0.025, 1_500.0, 12_000.0, -12.0)
+    recording = np.zeros(30_000, dtype=np.float64)
+    first, second = 1_000, 16_000
+    recording[first:first + marker.size] = marker
+    recording[second:second + marker.size] = marker
+    result = sweep.detect_timing_markers(
+        recording, marker, second - first,
+        first_search_samples=5_000, sample_rate=48_000,
+    )
+    assert result.first_sample == first
+    assert result.second_sample == second
+    assert abs(result.drift_ppm) < 1e-9
+    assert result.correlation_first > 0.9
+    assert result.correlation_second > 0.9
+
+
+def test_timing_marker_detection_rejects_non_finite_samples() -> None:
+    marker = np.ones(64)
+    recording = np.zeros(1_000)
+    recording[100] = np.nan
+    with pytest.raises(ValueError, match="NaN"):
+        sweep.detect_timing_markers(recording, marker, 500)
+
+
+def test_clock_drift_correction_changes_sample_count_consistently() -> None:
+    markers = sweep.TimingMarkers(
+        first_sample=100,
+        second_sample=10_110,
+        expected_separation_samples=10_000,
+        observed_separation_samples=10_010,
+        drift_ppm=1_000.0,
+        correlation_first=1.0,
+        correlation_second=1.0,
+    )
+    corrected, drift = sweep.correct_clock_drift(np.zeros(20_000), markers)
+    assert corrected.size == round(20_000 * 10_000 / 10_010)
+    assert drift == 1_000.0
+
+
+def test_deconvolution_returns_finite_impulse_response() -> None:
+    stimulus = sweep.build_sweep_stimulus(
+        48_000, sweep_duration_seconds=0.5,
+        start_frequency_hz=40.0, end_frequency_hz=18_000.0,
+    )
+    recording = np.zeros(stimulus.sweep.size + 2_000)
+    recording[:stimulus.sweep.size] = stimulus.sweep
+    impulse, arrival = sweep.deconvolve_sweep(
+        recording, stimulus.sweep, stimulus.inverse_sweep, 0
+    )
+    assert impulse.size >= 32
+    assert np.isfinite(impulse).all()
+    assert 0 <= arrival < impulse.size
+
+
+def test_phase_alignment_reports_small_residual() -> None:
+    frequency = 500.0
+    result = sweep.calculate_phase_alignment(
+        reference_phase_rad=0.8,
+        measured_phase_rad=-0.4,
+        frequency_hz=frequency,
+        arrival_difference_ms=0.0,
+    )
+    assert abs(result.residual_phase_deg) < 1e-8
+
+
+def test_phase_interpolation_is_log_frequency_and_rejects_extrapolation() -> None:
+    analysis = _analysis(0.0)
+    analysis = sweep.SweepAnalysis(
+        frequencies_hz=np.array([100.0, 1_000.0, 10_000.0]),
+        magnitude_db=np.zeros(3),
+        phase_rad=np.array([0.0, 1.0, 2.0]),
+        group_delay_ms=np.zeros(3),
+        impulse_response=np.zeros(64),
+        impulse_time_seconds=np.arange(64) / 48_000,
+        arrival_delay_ms=0.0,
+        clock_drift_ppm=0.0,
+        timing_markers=analysis.timing_markers,
+    )
+    assert abs(sweep.phase_at_frequency(analysis, 1_000.0) - 1.0) < 1e-12
+    with pytest.raises(ValueError, match="вне измеренного диапазона"):
+        sweep.phase_at_frequency(analysis, 20_000.0)
+
+
+def test_coherent_sum_of_equal_in_phase_sources_adds_six_db() -> None:
+    result = sweep.coherent_sum_responses(
+        {"left": _analysis(0.0), "right": _analysis(0.0)},
+        frequency_min_hz=200.0, frequency_max_hz=8_000.0, points=512,
+    )
+    np.testing.assert_allclose(result.magnitude_db, 20.0 * np.log10(2.0), atol=1e-10)
+
+
+def test_coherent_sum_of_opposite_phase_sources_cancels() -> None:
+    result = sweep.coherent_sum_responses(
+        {"a": _analysis(0.0, 0.0), "b": _analysis(0.0, np.pi)},
+        frequency_min_hz=200.0, frequency_max_hz=8_000.0, points=128,
+    )
+    assert np.all(result.magnitude_db <= -150.0)
+
+
+def test_coherent_sum_rejects_non_overlapping_frequency_bands() -> None:
+    first = _analysis(0.0)
+    second = sweep.SweepAnalysis(
+        frequencies_hz=np.geomspace(20_000.0, 30_000.0, 100),
+        magnitude_db=np.zeros(100), phase_rad=np.zeros(100),
+        group_delay_ms=np.zeros(100), impulse_response=np.zeros(64),
+        impulse_time_seconds=np.arange(64) / 48_000,
+        arrival_delay_ms=0.0, clock_drift_ppm=0.0,
+        timing_markers=first.timing_markers,
+    )
+    with pytest.raises(ValueError, match="общего частотного диапазона"):
+        sweep.coherent_sum_responses({"a": first, "b": second})
