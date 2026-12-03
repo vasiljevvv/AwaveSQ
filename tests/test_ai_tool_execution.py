@@ -578,3 +578,38 @@ def test_approval_check_cannot_mutate_the_approved_handler_arguments() -> None:
         assert handler_arguments == [{"gain_db": -3.0}]
 
     asyncio.run(scenario())
+
+
+@pytest.mark.parametrize(
+    "tool_output",
+    [
+        {"value": float("nan")},
+        {"values": list(range(1_025))},
+        {"text": "x" * 65_537},
+    ],
+)
+def test_non_json_or_oversized_tool_output_is_rejected(
+    tool_output: Mapping[str, object],
+) -> None:
+    async def scenario() -> None:
+        async def handler(_: Mapping[str, object]) -> Mapping[str, object]:
+            return tool_output
+
+        registry = ToolRegistry()
+        registry.register(ApplicationTool(
+            "read_data",
+            "Read structured data",
+            {"type": "object", "properties": {}, "additionalProperties": False},
+            False,
+            handler,
+        ))
+        audit = RecordingAudit()
+        executor = ToolExecutor(registry, audit)
+        result = await executor.execute(
+            ModelToolCall("bad-output", "read_data", {})
+        )
+        assert result.status is ToolExecutionStatus.FAILED
+        assert result.error_code == "ValueError"
+        assert audit.events[-1].event_type == "tool_failed"
+
+    asyncio.run(scenario())
