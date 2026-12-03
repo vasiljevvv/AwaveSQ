@@ -47,7 +47,7 @@ def test_main_window_saves_and_reopens_project_archive(application, tmp_path) ->
         channel_count=1,
     )
     project = Project(name="UNI-S SQ", measurements=(measurement,))
-    arrays = {"measurement/e4f2c8a4-c64e-4e8d-a5a2-f1e7a9e3a1c8": np.zeros(32)}
+    arrays = {measurement.measurement_id: np.zeros(measurement.sample_count, dtype=np.float64)}
     path = tmp_path / "uni-s.awavesq"
 
     window._set_project(project, arrays, None)
@@ -60,8 +60,8 @@ def test_main_window_saves_and_reopens_project_archive(application, tmp_path) ->
     assert reopened.measurements_table.rowCount() == 1
     assert reopened.measurements_table.item(0, 0).text() == "Front left MMM"
     assert np.array_equal(
-        reopened._measurement_arrays["measurement/e4f2c8a4-c64e-4e8d-a5a2-f1e7a9e3a1c8"],
-        arrays["measurement/e4f2c8a4-c64e-4e8d-a5a2-f1e7a9e3a1c8"],
+        reopened._measurement_arrays[measurement.measurement_id],
+        arrays[measurement.measurement_id],
     )
 
     window.close()
