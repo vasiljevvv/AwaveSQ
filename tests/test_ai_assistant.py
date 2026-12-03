@@ -206,7 +206,7 @@ def test_assistant_turn_uses_explicit_yandex_or_gigachat_selection() -> None:
             "mode": AgentMode.OBSERVER,
         }
         yandex_result = await use_case.execute(**common, provider=CloudProvider.YANDEX)
-        giga_result = await use_case.execute(**common, provider=CloudProvider.GIGACHAT)
+        gigachat_result = await use_case.execute(**common, provider=CloudProvider.GIGACHAT)
 
         assert yandex_result.provider is CloudProvider.YANDEX
         assert yandex_result.response.model_id == "yandex-model"
