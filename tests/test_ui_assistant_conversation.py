@@ -37,12 +37,13 @@ class FakeConversationService:
         self.calls.append((messages, mode, allow_cloud))
         if self.failure is not None:
             raise self.failure
+        backend = ModelBackend.CLOUD if allow_cloud else ModelBackend.LOCAL
         return AssistantTurnResult(
             mode=mode,
-            backend=ModelBackend.CLOUD,
-            provider=CloudProvider.YANDEX,
+            backend=backend,
+            provider=CloudProvider.YANDEX if allow_cloud else None,
             response=ModelResponse(
-                backend=ModelBackend.CLOUD,
+                backend=backend,
                 model_id="test-model",
                 text="Ответ тестовой модели",
             ),
@@ -79,12 +80,14 @@ def test_assistant_chat_requires_explicit_cloud_consent(application) -> None:
     service = FakeConversationService()
     widget = AssistantConversationWidget(service)
 
+    assert widget.route_combo.currentData() == "local"
     assert widget.allow_cloud.isChecked() is False
     assert widget.send_button.isEnabled() is False
 
     widget.message_input.setText("Проверь настройки")
+    assert widget.send_button.isEnabled() is True
+    widget.route_combo.setCurrentIndex(1)
     assert widget.send_button.isEnabled() is False
-
     widget.allow_cloud.setChecked(True)
     assert widget.send_button.isEnabled() is True
     widget.mode_combo.setCurrentIndex(1)
@@ -97,6 +100,7 @@ def test_assistant_chat_requires_explicit_cloud_consent(application) -> None:
     assert mode is AgentMode.ADVISOR
     assert allow_cloud is True
     assert "Ответ тестовой модели" in widget.transcript.toPlainText()
+    assert widget.allow_cloud.isChecked() is False
 
     widget.clear_button.click()
     assert widget.transcript.toPlainText() == ""
@@ -107,6 +111,7 @@ def test_assistant_chat_requires_explicit_cloud_consent(application) -> None:
 def test_assistant_chat_does_not_display_exception_details(application) -> None:
     service = FakeConversationService(failure=RuntimeError("secret-token-should-not-leak"))
     widget = AssistantConversationWidget(service)
+    widget.route_combo.setCurrentIndex(1)
     widget.allow_cloud.setChecked(True)
     widget.message_input.setText("Hello")
     widget.send_button.click()
@@ -116,4 +121,20 @@ def test_assistant_chat_does_not_display_exception_details(application) -> None:
     assert "RuntimeError" in transcript
     assert "secret-token-should-not-leak" not in transcript
 
+    widget.close()
+
+
+
+def test_assistant_chat_uses_local_mode_without_cloud_consent(application) -> None:
+    service = FakeConversationService()
+    widget = AssistantConversationWidget(service)
+    widget.message_input.setText("Анализируй АЧХ")
+    assert widget.send_button.isEnabled()
+    widget.send_button.click()
+    _wait_for(widget, "Ответ тестовой модели")
+
+    assert len(service.calls) == 1
+    _, _, allow_cloud = service.calls[0]
+    assert allow_cloud is False
+    assert "Ответ тестовой модели" in widget.transcript.toPlainText()
     widget.close()
