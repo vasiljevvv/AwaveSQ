@@ -21,6 +21,8 @@ class MmmAnalysisResult:
     input_clipped_fraction: float
     reference_clipped_fraction: float
     quality_fft_bin_spacing_hz: float
+    response_fft_bin_spacing_hz: float
+    resolution_limited_below_hz: float
 
     def __post_init__(self) -> None:
         for name in ("frequencies_hz", "raw_response_db", "normalized_response_db", "temporal_coherence"):
@@ -77,4 +79,11 @@ class AnalyzeMmm:
             input_clipped_fraction=quality.input_clipped_fraction,
             reference_clipped_fraction=quality.reference_clipped_fraction,
             quality_fft_bin_spacing_hz=quality.fft_bin_spacing_hz,
+            response_fft_bin_spacing_hz=(
+                settings.acquisition.sample_rate_hz / settings.segment_length_samples
+            ),
+            resolution_limited_below_hz=(
+                (settings.acquisition.sample_rate_hz / settings.segment_length_samples)
+                / (2.0 ** (1.0 / 96.0) - 2.0 ** (-1.0 / 96.0))
+            ),
         )
