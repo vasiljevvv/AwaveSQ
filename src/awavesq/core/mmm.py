@@ -7,6 +7,7 @@ outside the core.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from numbers import Real
 
 import numpy as np
 
@@ -51,8 +52,12 @@ def generate_periodic_pink_noise(
         raise TypeError("sample_rate must be an integer.")
     if sample_rate < 8000:
         raise ValueError("Частота дискретизации должна быть не ниже 8 кГц.")
+    if isinstance(duration_seconds, (bool, np.bool_)) or not isinstance(duration_seconds, (Real, np.integer, np.floating)):
+        raise TypeError("duration_seconds must be a real numeric value.")
     if not np.isfinite(duration_seconds) or not 0 < duration_seconds <= 60.0:
         raise ValueError("Длительность розового шума должна быть в диапазоне (0; 60] секунд.")
+    if isinstance(level_dbfs, (bool, np.bool_)) or not isinstance(level_dbfs, (Real, np.integer, np.floating)):
+        raise TypeError("level_dbfs must be a real numeric value.")
     if not np.isfinite(level_dbfs) or not -30.0 <= level_dbfs <= -0.1:
         raise ValueError("Пиковый уровень шума должен быть от -30 до -0,1 dBFS.")
     if isinstance(seed, bool) or not isinstance(seed, (int, np.integer)):
@@ -77,7 +82,10 @@ def generate_periodic_pink_noise(
 
 def _as_mono_signal(values: np.ndarray, name: str) -> np.ndarray:
     """Accept mono vectors or N×1 captures; never flatten interleaved channels."""
-    signal = np.asarray(values, dtype=np.float64)
+    raw = np.asarray(values)
+    if raw.dtype.kind not in "iuf":
+        raise TypeError(f"{name} должен содержать вещественные числовые отсчёты.")
+    signal = np.asarray(raw, dtype=np.float64)
     if signal.ndim == 2 and signal.shape[1] == 1:
         signal = signal[:, 0]
     if signal.ndim != 1:
@@ -173,9 +181,15 @@ def analyze_mmm_recording(
     calibrated = response.copy()
     if calibration is not None:
         calibrated += calibration.correction_at(frequencies)
-    if len(reference_band_hz) != 2:
+    try:
+        reference_values = tuple(reference_band_hz)
+    except TypeError as exc:
+        raise TypeError("Опорная полоса должна быть парой вещественных частот.") from exc
+    if len(reference_values) != 2:
         raise ValueError("Опорная полоса должна содержать две частоты.")
-    reference_low, reference_high = map(float, reference_band_hz)
+    if any(isinstance(value, (bool, np.bool_)) or not isinstance(value, (Real, np.integer, np.floating)) for value in reference_values):
+        raise TypeError("Частоты опорной полосы должны быть вещественными числами.")
+    reference_low, reference_high = map(float, reference_values)
     if not (np.isfinite(reference_low) and np.isfinite(reference_high)
             and 0 < reference_low < reference_high):
         raise ValueError("Некорректная опорная полоса нормировки MMM.")
