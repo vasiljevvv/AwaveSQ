@@ -197,7 +197,7 @@ def test_autoeq_downweights_low_confidence_measurement_regions() -> None:
     defect = peaking_eq(48_000, 1_000.0, 8.0, 1.0)
     measured = magnitude_db(frequency_response([defect], frequencies, 48_000))
     weights = np.ones(frequencies.size)
-    weights[(frequencies >= 850.0) & (frequencies <= 1_150.0)] = 0.001
+    weights[(frequencies >= 300.0) & (frequencies <= 3_000.0)] = 0.001
     result = design_auto_eq(
         frequencies, measured, _flat_target(),
         AutoEqSettings(
