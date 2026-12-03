@@ -57,11 +57,15 @@ class FakeRuntimeFactory:
         self,
         *,
         selected_provider: CloudProvider | None = CloudProvider.YANDEX,
-        availability: BackendAvailability = BackendAvailability(cloud=True, local=True),
+        availability: BackendAvailability | None = None,
     ) -> None:
         self.runtime = FakeRuntime(
             selected_provider=selected_provider,
-            availability=availability,
+            availability=(
+                availability
+                if availability is not None
+                else BackendAvailability(cloud=True, local=True)
+            ),
         )
         self.build_count = 0
 
