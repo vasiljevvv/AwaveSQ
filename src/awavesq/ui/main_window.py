@@ -40,6 +40,7 @@ class AwaveSQMainWindow(QMainWindow):
         self._project: Project | None = None
         self._measurement_arrays: dict[str, np.ndarray] = {}
         self._project_path: Path | None = None
+        self._dirty = False
         self._provider_window: QWidget | None = None
 
         self.setWindowTitle("AwaveSQ")
@@ -245,13 +246,15 @@ class AwaveSQMainWindow(QMainWindow):
         if not name.strip():
             QMessageBox.warning(self, "AwaveSQ", "Название проекта не может быть пустым.")
             return
-        self._set_project(Project(name=name.strip()), {}, None)
+        if not self._confirm_discard_changes():
+            return
+        self._set_project(Project(name=name.strip()), {}, None, dirty=True)
 
     def _open_dialog(self) -> None:
         filename, _ = QFileDialog.getOpenFileName(
             self, "Открыть проект", "", "AwaveSQ project (*.awavesq)"
         )
-        if filename:
+        if filename and self._confirm_discard_changes():
             self._open_from_path(Path(filename))
 
     def _open_from_path(self, path: Path) -> bool:
@@ -260,7 +263,7 @@ class AwaveSQMainWindow(QMainWindow):
         except Exception as exc:
             QMessageBox.critical(self, "Не удалось открыть проект", str(exc))
             return False
-        self._set_project(project, arrays, path)
+        self._set_project(project, arrays, path, dirty=False)
         return True
 
     def _save_dialog(self) -> None:
@@ -292,15 +295,35 @@ class AwaveSQMainWindow(QMainWindow):
             QMessageBox.critical(self, "Не удалось сохранить проект", str(exc))
             return False
         self._project_path = path
+        self._dirty = False
+        self._refresh()
         return True
 
     def _set_project(
-        self, project: Project, arrays: dict[str, np.ndarray], path: Path | None
+        self,
+        project: Project,
+        arrays: dict[str, np.ndarray],
+        path: Path | None,
+        *,
+        dirty: bool = False,
     ) -> None:
         self._project = project
         self._measurement_arrays = arrays
         self._project_path = path
+        self._dirty = dirty
         self._refresh()
+
+    def _confirm_discard_changes(self) -> bool:
+        if not self._dirty:
+            return True
+        answer = QMessageBox.question(
+            self,
+            "Несохранённый проект",
+            "Текущий проект ещё не сохранён. Продолжить без сохранения?",
+            QMessageBox.StandardButton.Discard | QMessageBox.StandardButton.Cancel,
+            QMessageBox.StandardButton.Cancel,
+        )
+        return answer is QMessageBox.StandardButton.Discard
 
     def _refresh(self) -> None:
         project = self._project
@@ -369,9 +392,11 @@ class AwaveSQMainWindow(QMainWindow):
                 f"{min(curve.levels_db):g}–{max(curve.levels_db):g} dB",
             )
             self._set_table_row(self.targets_table, row, values)
+        state = " — есть несохранённые изменения" if self._dirty else ""
         self.status.setText(
             f"Открыт проект «{project.name}»"
             + (f" — {self._project_path}" if self._project_path else " — не сохранён")
+            + state
         )
 
     @staticmethod
@@ -398,5 +423,4 @@ class AwaveSQMainWindow(QMainWindow):
             self._provider_window.close()
         self._provider_window = CloudProviderSettingsWidget(service)
         self._provider_window.setWindowTitle("AwaveSQ — AI-провайдеры")
-        self._provider_window.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         self._provider_window.show()
