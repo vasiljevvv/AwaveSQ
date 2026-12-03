@@ -21,15 +21,17 @@ def main() -> int:
     application.setApplicationName("AwaveSQ")
     application.setOrganizationName("AwaveSQ")
     project_session = ActiveProjectSession()
-    assistant_factory = None
+    assistant_service_factory = None
     if sys.platform == "win32":
-        def assistant_factory():
+        def create_assistant_service():
             return build_windows_assistant_conversation_service(project_session)
+
+        assistant_service_factory = create_assistant_service
     window = AwaveSQMainWindow(
         storage=ProjectArchiveStorage(),
         project_session=project_session,
         provider_settings_factory=build_windows_cloud_provider_settings_service,
-        assistant_service_factory=assistant_factory,
+        assistant_service_factory=assistant_service_factory,
     )
     window.show()
     return application.exec()
