@@ -220,3 +220,41 @@ model context. It deliberately omits `confirmation_id`: that value is a
 short-lived UI/application capability and must never be copied into a
 `ModelMessage` or returned to the model. The raw `ToolExecutionResult` remains
 available to the UI for rendering and approval actions.
+
+
+## User-selected operating modes and least privilege
+
+The application requires the user to select one AI operating mode for every
+assistant turn. The mode is an application argument, not a model instruction or
+tool argument. The model cannot select, raise, or override it.
+
+| Mode | Read project and measurements | Generate proposal/diff | Write to connected DSP |
+|---|---:|---:|---:|
+| Observer (default) | Yes | No | No |
+| Advisor | Yes | Yes | No |
+| Executor | Yes | Yes | Yes, after explicit confirmation |
+
+Implementation contracts:
+
+- `agent/policy.py` defines `AgentMode`, `ToolAccess`, and the central
+  `mode_allows()` policy.
+- Every registered tool has a capability: `READ`, `PROPOSE`, or
+  `DEVICE_WRITE`. Existing read-only tools default to `READ`; mutating tools
+  default to `DEVICE_WRITE`. A `PROPOSE` tool must be non-mutating.
+- The registry filters tool schemas before a model request. Observer never
+  receives proposal or device-write tools; Advisor never receives device-write
+  tools.
+- The dispatcher and executor enforce the same policy again at invocation.
+  Hiding a schema is not treated as an authorization boundary.
+- A device-write request in Executor mode still creates a one-use confirmation
+  request. It is not executed until the user explicitly approves it.
+- Pending device-write approvals are bound to Executor mode. If the user changes
+  to Observer or Advisor before approval, the pending action is rejected.
+- `RunAssistantTurn.execute(..., mode=...)` requires an explicit
+  `AgentMode`; there is no implicit elevated mode. The UI must present the
+  three choices, default to Observer, and pass the user's selection on each turn.
+
+The current repository has no completed production UI selector or connected DSP
+write adapter yet. This change establishes and tests the application-level
+selection and enforcement contract; actual proposal generation and native A10D
+write tools are separate implementation steps. No FIR functionality is added.
