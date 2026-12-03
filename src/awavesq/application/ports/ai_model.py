@@ -44,6 +44,7 @@ class ModelTool:
     description: str
     input_schema: Mapping[str, object]
     requires_confirmation: bool = False
+    requires_local: bool = False
 
 
 @dataclass(frozen=True, slots=True)
