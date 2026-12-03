@@ -1,0 +1,185 @@
+"""Safe execution boundary for AI-requested application tools."""
+from __future__ import annotations
+
+import hashlib
+import json
+from collections.abc import Mapping
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from enum import StrEnum
+from typing import Protocol
+from uuid import uuid4
+
+from awavesq.application.agent.tool_registry import (
+    ApplicationTool,
+    ToolRegistry,
+    validate_tool_arguments,
+)
+from awavesq.application.ports.ai_model import ModelToolCall
+
+
+class ToolExecutionStatus(StrEnum):
+    COMPLETED = "completed"
+    CONFIRMATION_REQUIRED = "confirmation_required"
+    REJECTED = "rejected"
+    FAILED = "failed"
+
+
+@dataclass(frozen=True, slots=True)
+class ToolAuditEvent:
+    event_type: str
+    tool_name: str
+    call_id: str
+    arguments_sha256: str
+    occurred_at: datetime
+    details: str = ""
+
+
+class ToolAuditSink(Protocol):
+    async def append(self, event: ToolAuditEvent) -> None:
+        """Persist an audit event without storing raw potentially sensitive args."""
+        ...
+
+
+@dataclass(frozen=True, slots=True)
+class ToolExecutionResult:
+    call_id: str
+    tool_name: str
+    status: ToolExecutionStatus
+    output: Mapping[str, object] | None = None
+    confirmation_id: str | None = None
+    error_code: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class _PendingExecution:
+    tool: ApplicationTool
+    call: ModelToolCall
+    arguments_digest: str
+
+
+class ToolExecutor:
+    """Validates and executes tools; mutating operations require explicit approval.
+
+    Pending approvals are single-use, process-local capabilities. They are not
+    accepted from the model and are intended to be held by the UI/application.
+    """
+
+    def __init__(self, registry: ToolRegistry, audit_sink: ToolAuditSink) -> None:
+        self._registry = registry
+        self._audit_sink = audit_sink
+        self._pending: dict[str, _PendingExecution] = {}
+
+    async def execute(self, call: ModelToolCall) -> ToolExecutionResult:
+        tool = self._registry.get(call.name)
+        validate_tool_arguments(tool.input_schema, call.arguments)
+        digest = _digest_arguments(call.arguments)
+        await self._audit(
+            "tool_requested", tool.name, call.call_id, digest, "validated"
+        )
+        if tool.mutating:
+            confirmation_id = uuid4().hex
+            self._pending[confirmation_id] = _PendingExecution(tool, call, digest)
+            await self._audit(
+                "confirmation_requested",
+                tool.name,
+                call.call_id,
+                digest,
+                "awaiting_user",
+            )
+            return ToolExecutionResult(
+                call_id=call.call_id,
+                tool_name=tool.name,
+                status=ToolExecutionStatus.CONFIRMATION_REQUIRED,
+                confirmation_id=confirmation_id,
+            )
+        return await self._run(tool, call, digest)
+
+    async def resolve_confirmation(
+        self, confirmation_id: str, *, approved: bool
+    ) -> ToolExecutionResult:
+        if not isinstance(approved, bool):
+            raise TypeError("approved must be boolean.")
+        pending = self._pending.pop(confirmation_id, None)
+        if pending is None:
+            raise KeyError("Confirmation is unknown, expired, or already used.")
+        if not approved:
+            await self._audit(
+                "tool_rejected",
+                pending.tool.name,
+                pending.call.call_id,
+                pending.arguments_digest,
+                "user_declined",
+            )
+            return ToolExecutionResult(
+                call_id=pending.call.call_id,
+                tool_name=pending.tool.name,
+                status=ToolExecutionStatus.REJECTED,
+            )
+        await self._audit(
+            "tool_approved",
+            pending.tool.name,
+            pending.call.call_id,
+            pending.arguments_digest,
+            "user_confirmed",
+        )
+        return await self._run(
+            pending.tool, pending.call, pending.arguments_digest
+        )
+
+    async def _run(
+        self, tool: ApplicationTool, call: ModelToolCall, digest: str
+    ) -> ToolExecutionResult:
+        try:
+            output = await tool.handler(call.arguments)
+            if not isinstance(output, Mapping):
+                raise TypeError("Tool handler must return a mapping.")
+        except Exception as exc:
+            await self._audit(
+                "tool_failed",
+                tool.name,
+                call.call_id,
+                digest,
+                type(exc).__name__,
+            )
+            return ToolExecutionResult(
+                call_id=call.call_id,
+                tool_name=tool.name,
+                status=ToolExecutionStatus.FAILED,
+                error_code=type(exc).__name__,
+            )
+        await self._audit(
+            "tool_completed", tool.name, call.call_id, digest, "success"
+        )
+        return ToolExecutionResult(
+            call_id=call.call_id,
+            tool_name=tool.name,
+            status=ToolExecutionStatus.COMPLETED,
+            output=dict(output),
+        )
+
+    async def _audit(
+        self,
+        event_type: str,
+        tool_name: str,
+        call_id: str,
+        digest: str,
+        details: str,
+    ) -> None:
+        await self._audit_sink.append(
+            ToolAuditEvent(
+                event_type=event_type,
+                tool_name=tool_name,
+                call_id=call_id,
+                arguments_sha256=digest,
+                occurred_at=datetime.now(UTC),
+                details=details,
+            )
+        )
+
+
+def _digest_arguments(arguments: Mapping[str, object]) -> str:
+    canonical = json.dumps(
+        arguments, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+    )
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
