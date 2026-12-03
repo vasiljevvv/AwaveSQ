@@ -18,6 +18,17 @@ type ToolHandler = Callable[
 ]
 _NAME_PATTERN = re.compile(r"^[a-z][a-z0-9_]{1,63}$")
 _SUPPORTED_TYPES = {"object", "string", "number", "integer", "boolean", "array"}
+_MAX_SCHEMA_DEPTH = 16
+_MAX_ARGUMENT_DEPTH = 16
+_MAX_COLLECTION_ITEMS = 1_024
+_MAX_STRING_LENGTH = 65_536
+
+
+def _is_finite_number(value: object) -> bool:
+    try:
+        return math.isfinite(float(value))
+    except (OverflowError, TypeError, ValueError):
+        return False
 
 
 def _freeze_schema(value: object) -> object:
@@ -70,7 +81,11 @@ class ApplicationTool:
         object.__setattr__(self, "input_schema", frozen)
 
 
-def _validate_schema_definition(schema: object, path: str = "$") -> None:
+def _validate_schema_definition(
+    schema: object, path: str = "$", depth: int = 0
+) -> None:
+    if depth > _MAX_SCHEMA_DEPTH:
+        raise ValueError(f"Schema nesting exceeds {_MAX_SCHEMA_DEPTH} levels.")
     if not isinstance(schema, Mapping):
         raise TypeError(f"Schema at {path} must be an object.")
     schema_type = schema.get("type")
@@ -105,9 +120,9 @@ def _validate_schema_definition(schema: object, path: str = "$") -> None:
         if schema.get("additionalProperties") is not False:
             raise ValueError("Tool schemas must explicitly set additionalProperties to false.")
         for key, child in properties.items():
-            _validate_schema_definition(child, f"{path}.{key}")
+            _validate_schema_definition(child, f"{path}.{key}", depth + 1)
     elif schema_type == "array":
-        _validate_schema_definition(schema.get("items"), f"{path}[]")
+        _validate_schema_definition(schema.get("items"), f"{path}[]", depth + 1)
     if "enum" in schema:
         if not isinstance(schema["enum"], (list, tuple)) or not schema["enum"]:
             raise TypeError(f"enum at {path} must be a non-empty array.")
@@ -117,7 +132,7 @@ def _validate_schema_definition(schema: object, path: str = "$") -> None:
             if (
                 isinstance(candidate, bool)
                 or not isinstance(candidate, (int, float))
-                or not math.isfinite(float(candidate))
+                or not _is_finite_number(candidate)
             ):
                 raise ValueError(f"{bound} at {path} must be finite numeric.")
     if "minimum" in schema and "maximum" in schema:
@@ -137,7 +152,15 @@ def validate_tool_arguments(schema: Mapping[str, object], arguments: object) -> 
     _validate_value(schema, arguments, "$")
 
 
-def _validate_value(schema: Mapping[str, object], value: object, path: str) -> None:
+def _validate_value(
+    schema: Mapping[str, object], value: object, path: str, depth: int = 0
+) -> None:
+    if depth > _MAX_ARGUMENT_DEPTH:
+        raise ValueError(f"Tool argument nesting exceeds {_MAX_ARGUMENT_DEPTH} levels.")
+    if isinstance(value, (Mapping, list, tuple)) and len(value) > _MAX_COLLECTION_ITEMS:
+        raise ValueError(f"Tool argument {path} exceeds the collection size limit.")
+    if isinstance(value, str) and len(value) > _MAX_STRING_LENGTH:
+        raise ValueError(f"Tool argument {path} exceeds the string size limit.")
     schema_type = schema["type"]
     valid = {
         "object": isinstance(value, Mapping),
@@ -149,7 +172,7 @@ def _validate_value(schema: Mapping[str, object], value: object, path: str) -> N
     }[str(schema_type)]
     if not valid:
         raise ValueError(f"Invalid type for tool argument {path}; expected {schema_type}.")
-    if schema_type in {"number", "integer"} and not math.isfinite(float(value)):
+    if schema_type in {"number", "integer"} and not _is_finite_number(value):
         raise ValueError(f"Tool argument {path} must be finite.")
     if "enum" in schema and value not in schema["enum"]:
         raise ValueError(f"Value for tool argument {path} is not an allowed option.")
@@ -170,12 +193,12 @@ def _validate_value(schema: Mapping[str, object], value: object, path: str) -> N
         for key, child_schema in properties.items():
             if key in value:
                 assert isinstance(child_schema, Mapping)
-                _validate_value(child_schema, value[key], f"{path}.{key}")  # type: ignore[index]
+                _validate_value(child_schema, value[key], f"{path}.{key}", depth + 1)  # type: ignore[index]
     elif schema_type == "array":
         item_schema = schema.get("items")
         assert isinstance(item_schema, Mapping)
         for index, item in enumerate(value):  # type: ignore[union-attr]
-            _validate_value(item_schema, item, f"{path}[{index}]")
+            _validate_value(item_schema, item, f"{path}[{index}]", depth + 1)
     elif schema_type in {"number", "integer"}:
         numeric = float(value)  # type: ignore[arg-type]
         if "minimum" in schema and numeric < float(schema["minimum"]):
