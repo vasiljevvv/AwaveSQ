@@ -702,6 +702,16 @@ def phase_at_frequency(analysis: SweepAnalysis, frequency_hz: float) -> float:
     f, phase = f[order], phase[order]
     if np.any(np.diff(f) <= 0):
         raise ValueError("Частотная ось для интерполяции фазы содержит дубликаты.")
+    if analysis.phase_valid_mask is not None:
+        mask = np.asarray(analysis.phase_valid_mask, dtype=bool)[valid][order]
+        upper = int(np.searchsorted(f, frequency, side="left"))
+        lower = max(0, upper - 1)
+        upper = min(upper, f.size - 1)
+        if not (mask[lower] and mask[upper]):
+            raise ValueError(
+                f"Фаза на {frequency:.1f} Hz недостоверна: уровень сигнала "
+                "ниже оценённого шумового порога или находится в акустическом нуле."
+            )
     if frequency < f[0] or frequency > f[-1]:
         raise ValueError(
             f"Частота {frequency:.1f} Hz находится вне измеренного диапазона "
@@ -811,7 +821,10 @@ def coherent_sum_responses(
         f, m, p = f[valid][order], m[valid][order], p[valid][order]
         if np.any(np.diff(f) <= 0):
             raise ValueError(f"Частотная ось Sweep для {component_id} содержит дубликаты.")
-        cleaned[component_id] = (f, m, p)
+        phase_mask = analysis.phase_valid_mask
+        if phase_mask is not None:
+            phase_mask = np.asarray(phase_mask, dtype=bool)[valid][order]
+        cleaned[component_id] = (f, m, p, phase_mask)
     component_ids = set(cleaned)
     timing_identities = {
         (analysis.timing_reference_id, analysis.timing_session_id)
@@ -840,7 +853,16 @@ def coherent_sum_responses(
     delays_ms = delays_ms or {}
     polarity_inverted = polarity_inverted or {}
     phase_rotation_deg = phase_rotation_deg or {}
-    for component_id, (f, magnitude, phase) in cleaned.items():
+    for component_id, (f, magnitude, phase, phase_mask) in cleaned.items():
+        if phase_mask is not None:
+            upper_indices = np.searchsorted(f, grid, side="left")
+            lower_indices = np.clip(upper_indices - 1, 0, f.size - 1)
+            upper_indices = np.clip(upper_indices, 0, f.size - 1)
+            if not np.all(phase_mask[lower_indices] & phase_mask[upper_indices]):
+                raise ValueError(
+                    f"Когерентное суммирование запрещено: фаза Sweep для {component_id} "
+                    "недостоверна в части общего частотного диапазона."
+                )
         mag = np.interp(np.log(grid), np.log(f), magnitude)
         # Phase must be interpolated against linear Hz, not log frequency:
         # this preserves the linear phase slope of a pure propagation delay.
