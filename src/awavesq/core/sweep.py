@@ -8,6 +8,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 from fractions import Fraction
+from numbers import Real
 
 import numpy as np
 from scipy.signal import fftconvolve, resample_poly
@@ -36,6 +37,30 @@ class TimingMarkers:
     drift_ppm: float
     correlation_first: float
     correlation_second: float
+
+    def __post_init__(self) -> None:
+        indices = (
+            self.first_sample, self.second_sample,
+            self.expected_separation_samples, self.observed_separation_samples,
+        )
+        if any(isinstance(value, bool) or not isinstance(value, (int, np.integer)) for value in indices):
+            raise TypeError("Timing marker positions and separations must be integers.")
+        if self.first_sample < 0 or self.second_sample <= self.first_sample:
+            raise ValueError("Timing marker positions must be ordered and non-negative.")
+        if self.expected_separation_samples <= 0 or self.observed_separation_samples <= 0:
+            raise ValueError("Timing marker separations must be positive.")
+        if self.second_sample - self.first_sample != self.observed_separation_samples:
+            raise ValueError("Observed marker separation does not match marker positions.")
+        numeric = (self.drift_ppm, self.correlation_first, self.correlation_second)
+        if any(isinstance(value, (bool, np.bool_)) or not isinstance(value, (Real, np.integer, np.floating)) for value in numeric):
+            raise TypeError("Timing marker drift and correlations must be real numbers.")
+        if not all(math.isfinite(float(value)) for value in numeric):
+            raise ValueError("Timing marker drift and correlations must be finite.")
+        expected_drift = (self.observed_separation_samples / self.expected_separation_samples - 1.0) * 1_000_000.0
+        if not math.isclose(float(self.drift_ppm), expected_drift, rel_tol=1e-9, abs_tol=1e-6):
+            raise ValueError("Timing marker drift does not match the observed separation.")
+        if self.correlation_first < 0 or self.correlation_second < 0:
+            raise ValueError("Timing marker correlations must be non-negative.")
 
 
 @dataclass(frozen=True)
