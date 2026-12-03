@@ -1,4 +1,5 @@
 import numpy as np
+import pytest
 
 from awavesq.application.use_cases.mmm import AnalyzeMmm
 from awavesq.application.use_cases.sweep import CreateSweepStimulus
@@ -83,3 +84,19 @@ def test_build_dsp_profile_maps_autoeq_filters_and_headroom() -> None:
     assert channel.polarity_inverted
     assert len(channel.eq_bands) == 1
     assert channel.eq_bands[0].frequency_hz == 1_000.0
+
+
+
+def test_analyze_sweep_use_case_rejects_missing_acoustic_reference() -> None:
+    from awavesq.application.use_cases.sweep import AnalyzeSweep
+
+    stimulus = CreateSweepStimulus().execute(
+        SweepSettings(
+            sample_rate_hz=48_000,
+            duration_seconds=0.5,
+            start_frequency_hz=40.0,
+            end_frequency_hz=18_000.0,
+        )
+    )
+    with pytest.raises(ValueError, match="Недостаточная достоверность временных маркеров"):
+        AnalyzeSweep().execute(np.zeros(stimulus.audio.shape[0]), stimulus)
