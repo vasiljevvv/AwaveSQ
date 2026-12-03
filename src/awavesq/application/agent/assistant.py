@@ -58,13 +58,13 @@ class RunAssistantTurn:
         sensitivity: DataSensitivity,
         availability: BackendAvailability,
         mode: AgentMode,
-        provider: CloudProvider = CloudProvider.YANDEX,
+        provider: CloudProvider | None = None,
         response_token_limit: int = 2_000,
     ) -> AssistantTurnResult:
         if not isinstance(mode, AgentMode):
             raise TypeError("mode must be an AgentMode selected by the user.")
-        if not isinstance(provider, CloudProvider):
-            raise TypeError("provider must be a CloudProvider selected by the user.")
+        if provider is not None and not isinstance(provider, CloudProvider):
+            raise TypeError("provider must be a CloudProvider or None.")
         if not isinstance(messages, tuple) or not messages:
             raise ValueError("messages must be a non-empty tuple.")
         if not all(isinstance(message, ModelMessage) for message in messages):
@@ -78,6 +78,8 @@ class RunAssistantTurn:
 
         backend = select_backend(preference, sensitivity, availability)
         selected_provider = provider if backend is ModelBackend.CLOUD else None
+        if backend is ModelBackend.CLOUD and selected_provider is None:
+            raise RuntimeError("No cloud provider has been explicitly selected.")
         if selected_provider is not None:
             model = self._models.get(provider)
             has_provider_adapters = any(
