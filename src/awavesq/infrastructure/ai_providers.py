@@ -126,6 +126,14 @@ def _json_bytes(value: object) -> bytes:
     return json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
 
 
+def _plain_json(value: object) -> object:
+    if isinstance(value, Mapping):
+        return {str(key): _plain_json(child) for key, child in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_plain_json(child) for child in value]
+    return value
+
+
 def _tool_payload(request: ModelRequest) -> list[dict[str, object]]:
     return [
         {
@@ -133,7 +141,7 @@ def _tool_payload(request: ModelRequest) -> list[dict[str, object]]:
             "function": {
                 "name": tool.name,
                 "description": tool.description,
-                "parameters": dict(tool.input_schema),
+                "parameters": _plain_json(tool.input_schema),
             },
         }
         for tool in request.tools
@@ -156,6 +164,9 @@ def _parse_response(payload: bytes, backend: ModelBackend, fallback_model: str) 
         choice = data["choices"][0]
         message = choice["message"]
         raw_calls = message.get("tool_calls") or []
+        legacy_call = message.get("function_call")
+        if legacy_call and not raw_calls:
+            raw_calls = [{"id": str(uuid.uuid4()), "function": legacy_call}]
         calls: list[ModelToolCall] = []
         for call in raw_calls:
             function = call["function"]
