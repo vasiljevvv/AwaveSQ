@@ -190,3 +190,10 @@ The missing `_finite_real` helper identified by Ruff F821 was added at module sc
 ### Fractional-delay fixture correction
 
 CI run 242 exposed a defect in the newly added test fixture, not in the peak estimator: the FIR tap array was labeled from −32 to 32 while the array itself was causal and indexed from 0, unintentionally adding 32 samples to the intended delay. The fixture now uses causal indices 0…64 with the same 32.35-sample fractional delay. The implementation is unchanged. The corrected test is awaiting a fresh cross-platform run.
+
+
+### DC-invariant marker correlation
+
+The normalized marker detector now also removes the mean from the reference marker and each candidate recording window before computing the normalized correlation coefficient. This makes marker scoring robust to a constant DC offset in the captured signal, in addition to gain scaling and loud unrelated transients. Added a regression test that compares detection and score with/without a large DC offset.
+
+CI run 244 passed lint and tests on Ubuntu for the corrected fractional-delay fixture. Windows was still in progress at the last status check. The DC-offset-invariance changes were committed after run 244 and need a new cross-platform run.
