@@ -680,3 +680,42 @@ def test_coherent_sum_rejects_missing_or_mismatched_timing_identity() -> None:
     unknown = replace(first, timing_reference_id=None, timing_session_id=None)
     with pytest.raises(ValueError, match="отсутствует ID общей временной опоры"):
         sweep.coherent_sum_responses({"first": first, "second": unknown})
+
+
+def test_analyze_sweep_recording_recovers_synthetic_delayed_system_end_to_end() -> None:
+    stimulus = sweep.build_sweep_stimulus(
+        48_000,
+        sweep_duration_seconds=1.0,
+        start_frequency_hz=30.0,
+        end_frequency_hz=18_000.0,
+        sweep_level_dbfs=-18.0,
+        marker_level_dbfs=-12.0,
+        guard_seconds=0.2,
+        tail_seconds=0.5,
+    )
+    system_ir = np.zeros(512, dtype=np.float64)
+    system_ir[240] = 0.5  # 5 ms after playback start
+    reference_ir = np.zeros(512, dtype=np.float64)
+    reference_ir[480] = 0.4  # 10 ms timing-reference path
+    sweep_capture = np.convolve(stimulus.audio[:, 0], system_ir)
+    marker_capture = np.convolve(stimulus.audio[:, 1], reference_ir)
+    recording = np.zeros(max(sweep_capture.size, marker_capture.size))
+    recording[:sweep_capture.size] += sweep_capture
+    recording[:marker_capture.size] += marker_capture
+
+    result = sweep.analyze_sweep_recording(
+        recording,
+        stimulus,
+        timing_reference_id="right_cdt",
+        timing_session_id="synthetic-session",
+        ir_gate_post_ms=100.0,
+        ir_gate_fade_ms=10.0,
+    )
+    assert result.arrival_delay_ms == pytest.approx(-5.0, abs=0.05)
+    assert result.clock_drift_ppm == pytest.approx(0.0, abs=1.0)
+    band = (result.frequencies_hz >= 500.0) & (result.frequencies_hz <= 2_000.0)
+    assert np.median(result.magnitude_db[band]) == pytest.approx(
+        20.0 * np.log10(0.5), abs=1.0
+    )
+    assert result.timing_reference_id == "right_cdt"
+    assert result.timing_session_id == "synthetic-session"
