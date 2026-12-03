@@ -40,6 +40,8 @@ class ProjectMeasurement:
     sample_rate_hz: int
     sample_count: int
     channel_count: int
+    timing_reference_id: str | None = None
+    timing_session_id: str | None = None
 
     def __post_init__(self) -> None:
         try:
@@ -59,6 +61,14 @@ class ProjectMeasurement:
                 raise TypeError(f"{field_name} must be an integer.")
             if value < minimum:
                 raise ValueError(f"{field_name} must be at least {minimum}.")
+        for field_name, value in (("timing_reference_id", self.timing_reference_id),
+                                  ("timing_session_id", self.timing_session_id)):
+            if value is not None and (not isinstance(value, str) or not value.strip()):
+                raise ValueError(f"{field_name} must be a non-empty string when supplied.")
+        if (self.timing_reference_id is None) != (self.timing_session_id is None):
+            raise ValueError("Timing reference and timing session IDs must be supplied together.")
+        if self.kind != "sweep" and (self.timing_reference_id is not None or self.timing_session_id is not None):
+            raise ValueError("Timing reference identity is only valid for Sweep measurements.")
 
 
 @dataclass(frozen=True, slots=True)
