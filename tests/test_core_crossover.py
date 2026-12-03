@@ -135,3 +135,32 @@ def test_joint_bandpass_rejects_invalid_edges_and_orders(hp, lp, hp_order, lp_or
             frequencies, np.zeros_like(frequencies), 48_000,
             hp, hp_order, lp, lp_order,
         )
+
+
+@pytest.mark.parametrize("order", [2, 4, 6, 8])
+def test_linkwitz_riley_targets_are_minus_six_db_at_crossover(order: int) -> None:
+    target_lp = acoustic_crossover_target(
+        np.array([1_000.0]), 1_000.0, order, "lowpass", "LR"
+    )
+    target_hp = acoustic_crossover_target(
+        np.array([1_000.0]), 1_000.0, order, "highpass", "LR"
+    )
+    expected = 10.0 ** (-6.020599913279624 / 20.0)
+    assert target_lp[0] == pytest.approx(0.5, abs=1e-12)
+    assert target_hp[0] == pytest.approx(0.5, abs=1e-12)
+    assert 20.0 * np.log10(target_lp[0]) == pytest.approx(-6.0205999133, abs=1e-9)
+    assert expected == pytest.approx(0.5, abs=1e-12)
+
+
+def test_linkwitz_riley_lowpass_and_highpass_are_amplitude_complements() -> None:
+    frequencies = np.geomspace(20.0, 20_000.0, 500)
+    low = acoustic_crossover_target(frequencies, 1_000.0, 6, "lowpass", "LR")
+    high = acoustic_crossover_target(frequencies, 1_000.0, 6, "highpass", "LR")
+    np.testing.assert_allclose(low + high, np.ones_like(frequencies), rtol=1e-12, atol=1e-12)
+
+
+def test_acoustic_target_remains_finite_for_extreme_frequency_ratio() -> None:
+    target = acoustic_crossover_target(
+        np.array([1e-200, 1e200]), 1e-200, 8, "lowpass", "LR"
+    )
+    assert np.all(np.isfinite(target))
