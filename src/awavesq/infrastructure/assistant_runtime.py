@@ -62,7 +62,8 @@ class AssistantRuntimeFactory:
     """Compose the assistant from persisted preferences and available adapters.
 
     Only the explicitly selected cloud provider is instantiated. A missing
-    credential fails construction; no other provider is attempted as fallback.
+    credential marks cloud unavailable; a configured local adapter may still be
+    used under the privacy policy. No other cloud provider is attempted as fallback.
     """
 
     def __init__(
@@ -89,8 +90,9 @@ class AssistantRuntimeFactory:
             models[ModelBackend.LOCAL] = self._local_model
 
         provider = settings.selected_provider
-        cloud_available = provider is not None and self._credentials.is_configured(provider)
-        if cloud_available:
+        cloud_available = False
+        if provider is not None and self._credentials.is_configured(provider):
+            cloud_available = True
             factory = ConfiguredCloudModelFactory(
                 credentials=self._credentials,
                 yandex=YandexProviderSettings(
