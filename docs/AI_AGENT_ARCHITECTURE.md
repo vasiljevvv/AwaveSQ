@@ -484,3 +484,22 @@ This confirms the provider settings UI and application composition adapter at te
   currently configured in the Windows launcher; a user-facing model selector
   is future work.
 - Setup instructions and current limitations are in `docs/LOCAL_MODEL.md`.
+
+
+
+## Trusted assistant instructions
+
+- Added `application/agent/system_prompt.py` with the AwaveSQ technical-assistant
+  instructions: distinguish facts/calculations/assumptions, never invent
+  measurement data, never claim hardware access or completed DSP writes without
+  a successful application tool, and use AwaveSQ tools for authoritative
+  calculations.
+- The application conversation service prepends this trusted system message
+  and removes any caller-supplied system messages. The UI cannot override the
+  application-level instructions by inserting another system message.
+- The prompt documents the A10D capability boundary: IIR PEQ, shelves,
+  all-pass, polarity, delay, 6-degree phase rotation, and no FIR.
+- The prompt also reflects current delivery limits: Advisor diff generation
+  and native A10D writes are not yet available.
+- Tests verify the trusted prompt is always sent and untrusted system messages
+  supplied through the conversation port are discarded.
