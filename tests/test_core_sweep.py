@@ -1,5 +1,6 @@
 """Numerical and dependency-boundary tests for migrated Sweep core."""
 import ast
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -764,3 +765,27 @@ def test_sweep_analysis_reports_direct_onset_and_peak_separately() -> None:
     assert result.arrival_delay_ms == pytest.approx(-5.0, abs=0.1)
     assert result.peak_arrival_delay_ms == pytest.approx(0.0, abs=0.1)
     assert result.arrival_onset_confidence_db > 0.0
+
+
+def test_phase_interpolation_refuses_frequency_bins_below_noise_mask() -> None:
+    analysis = _analysis(0.0)
+    mask = np.ones(analysis.frequencies_hz.size, dtype=bool)
+    mask[(analysis.frequencies_hz >= 900.0) & (analysis.frequencies_hz <= 1_100.0)] = False
+    analysis = replace(analysis, phase_valid_mask=mask)
+    with pytest.raises(ValueError, match="Фаза на 1000.0 Hz недостоверна"):
+        sweep.phase_at_frequency(analysis, 1_000.0)
+
+
+def test_coherent_sum_refuses_invalid_phase_in_overlap_band() -> None:
+    first = _analysis(0.0)
+    second = _analysis(0.0)
+    mask = np.ones(second.frequencies_hz.size, dtype=bool)
+    mask[(second.frequencies_hz >= 900.0) & (second.frequencies_hz <= 1_100.0)] = False
+    second = replace(second, phase_valid_mask=mask)
+    with pytest.raises(ValueError, match="фаза Sweep"):
+        sweep.coherent_sum_responses(
+            {"first": first, "second": second},
+            frequency_min_hz=500.0,
+            frequency_max_hz=2_000.0,
+            points=256,
+        )
