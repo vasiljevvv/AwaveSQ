@@ -67,3 +67,25 @@ def test_response_rejects_frequency_above_nyquist() -> None:
 def test_biquad_rejects_unstable_poles() -> None:
     with pytest.raises(ValueError, match="not stable"):
         Biquad(1.0, 0.0, 0.0, -2.0, 1.0)
+
+
+
+@pytest.mark.parametrize("value", [True, "48000", float("nan"), float("inf")])
+def test_filter_design_rejects_non_numeric_or_non_finite_sample_rate(value) -> None:
+    with pytest.raises((TypeError, ValueError)):
+        peaking_eq(value, 1_000.0, 3.0, 1.0)
+
+
+def test_frequency_response_rejects_non_finite_frequency_axis() -> None:
+    with pytest.raises(ValueError, match="finite"):
+        frequency_response([], np.array([100.0, np.nan]), 48_000)
+
+
+def test_frequency_response_rejects_text_frequency_axis() -> None:
+    with pytest.raises(TypeError, match="numeric"):
+        frequency_response([], np.array(["100", "1000"]), 48_000)
+
+
+def test_magnitude_db_rejects_non_finite_complex_response() -> None:
+    with pytest.raises(ValueError, match="finite"):
+        magnitude_db(np.array([1.0 + 0.0j, complex(float("nan"), 0.0)]))
