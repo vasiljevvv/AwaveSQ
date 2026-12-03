@@ -618,3 +618,27 @@ def test_impulse_response_gate_rejects_invalid_gate_parameters() -> None:
         _impulse_response_gate(impulse, 4_800, 48_000, pre_ms=-1.0)
     with pytest.raises(ValueError, match="pre ≥ 0"):
         _impulse_response_gate(impulse, 4_800, 48_000, post_ms=10.0, fade_ms=20.0)
+
+
+
+def test_timing_marker_detection_rejects_low_confidence_noise() -> None:
+    marker = sweep._make_marker(48_000, 0.025, 1_500.0, 12_000.0, -12.0)
+    rng = np.random.default_rng(20261204)
+    recording = rng.normal(0.0, 0.01, 50_000)
+    with pytest.raises(ValueError, match="Недостаточная достоверность временных маркеров"):
+        sweep.detect_timing_markers(
+            recording,
+            marker,
+            expected_separation_samples=20_000,
+            first_search_samples=5_000,
+            sample_rate=48_000,
+            min_correlation=0.2,
+        )
+
+
+def test_timing_marker_detection_validates_confidence_threshold() -> None:
+    marker = sweep._make_marker(48_000, 0.025, 1_500.0, 12_000.0, -12.0)
+    with pytest.raises(ValueError, match="диапазоне 0..1"):
+        sweep.detect_timing_markers(
+            np.zeros(50_000), marker, 20_000, min_correlation=1.1
+        )
