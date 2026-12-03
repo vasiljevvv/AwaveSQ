@@ -47,3 +47,36 @@ class ConfiguredAssistantConversationService:
             sensitivity=DataSensitivity.STANDARD,
             mode=mode,
         )
+
+
+
+def build_windows_assistant_conversation_service(
+    project_context,
+) -> ConfiguredAssistantConversationService:
+    """Compose the cloud conversation service with Windows-only secure storage."""
+    from awavesq.application.agent.cloud_credentials import CloudProviderCredentials
+    from awavesq.application.agent.project_tools import create_project_summary_tool
+    from awavesq.application.agent.tool_dispatcher import ToolCallDispatcher
+    from awavesq.application.agent.tool_executor import ToolExecutor
+    from awavesq.application.agent.tool_registry import ToolRegistry
+    from awavesq.infrastructure.assistant_runtime import AssistantRuntimeFactory
+    from awavesq.infrastructure.provider_preferences_json import (
+        JsonCloudProviderPreferencesStore,
+    )
+    from awavesq.infrastructure.sqlite_tool_audit import (
+        SQLiteToolAuditSink,
+        default_tool_audit_path,
+    )
+    from awavesq.infrastructure.windows_credentials import WindowsCredentialStore
+
+    registry = ToolRegistry()
+    registry.register(create_project_summary_tool(project_context))
+    audit_sink = SQLiteToolAuditSink(default_tool_audit_path())
+    dispatcher = ToolCallDispatcher(ToolExecutor(registry, audit_sink))
+    runtime_factory = AssistantRuntimeFactory(
+        preferences=JsonCloudProviderPreferencesStore(),
+        credentials=CloudProviderCredentials(WindowsCredentialStore()),
+        registry=registry,
+        dispatcher=dispatcher,
+    )
+    return ConfiguredAssistantConversationService(runtime_factory)
