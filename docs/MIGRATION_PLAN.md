@@ -65,15 +65,17 @@ Initial versioned project storage is now present on the new architecture branch:
 - `.awavesq` archive with a versioned JSON manifest and separate NumPy `.npy` payloads.
 - Numeric arrays are stored without pickle and validated for dtype, dimensions, finite values and declared sample/channel counts.
 - Archive loading rejects unsupported versions, duplicate or unsafe paths, unexpected entries and oversized uncompressed archives.
+- NPY headers are inspected before NumPy allocation; dtype, dimensionality, metadata shape, element-count ceiling and exact payload length are checked first. Pickle loading is disabled.
+- Project timestamps must include a timezone and modification time cannot precede creation time.
 - Saves use a temporary file in the destination directory and replace the destination only after a complete archive is written.
 - Application save/load use cases depend on a storage protocol; the ZIP implementation is an infrastructure adapter.
 
-This is an initial persistence contract, not yet a final project format. Schema migration between future versions, larger real-world datasets, crash recovery, backup behavior and compatibility tests remain to be designed and audited. CI for this implementation is pending.
+This is an initial persistence contract, not yet a final project format. Schema migration between future versions, representative large real-world datasets, crash recovery, backup behavior and compatibility tests remain to be designed and audited. Malformed NPY header and truncated-payload regression tests have been added. CI for this implementation is pending; no run has been observed for the current branch head.
 
 ## Next implementation sequence
 
 1. Re-run CI for the DSP profile additions and fix any platform-specific issues.
-2. Extend and audit the initial project persistence with schema migration, recovery/backup behavior and representative large measurement datasets.
+2. Extend and audit project persistence with schema migration, recovery/backup behavior and representative large measurement datasets; run the new malformed-archive tests in cross-platform CI.
 3. Improve audio-device discovery and define a synchronized playback/capture port before implementing a concrete USB audio adapter.
 4. Implement measurement-session orchestration, calibration workflows and acquisition diagnostics.
 5. Integrate AutoEQ and crossover/phase alignment into saved projects.
