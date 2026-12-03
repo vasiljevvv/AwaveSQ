@@ -164,3 +164,12 @@ Regression tests were added for boolean, text and complex signal arrays, invalid
 ### Sweep timing-marker integrity
 
 TimingMarkers now validates its own invariant set at construction: integer and ordered sample positions, positive expected/observed separation, exact consistency between observed separation and marker positions, finite real drift/correlation values, and drift consistency with the measured separation. This prevents a caller-created or corrupted marker object from driving clock correction with internally contradictory metadata. Tests were updated to assert invalid marker objects fail at the model boundary.
+
+
+### Sweep matched-filter and scalar-input audit
+
+The timing-marker detector previously divided the matched-filter output only by reference-marker energy. This made the score depend on the amplitude of each recording window, allowing a louder unrelated transient to outrank a genuine but quieter marker. Detection now uses normalized cross-correlation with each window's local energy; scores are bounded to 0..1 and remain invariant to uniform recording gain. Regression tests include a louder unrelated transient and gain scaling.
+
+Sweep generation, phase-alignment and coherent-sum numeric parameters now reject booleans/text/complex values instead of silently coercing them. Coherent summation also rejects complex-valued frequency/response arrays rather than discarding imaginary components. These checks are covered by new negative tests.
+
+The matched-filter change passed the Ubuntu leg of CI run 234; Windows was still in progress at the last status check. The additional scalar/type-validation commits were pushed after that run started and require a fresh CI run on the latest head.
