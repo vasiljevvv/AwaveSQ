@@ -106,3 +106,43 @@ def test_autoeq_headroom_covers_dense_filter_cascade_peak() -> None:
     actual_peak = max(0.0, float(np.max(magnitude_db(cascade))))
     assert result.peak_boost_db + 1e-8 >= actual_peak
     assert result.recommended_preamp_db <= -actual_peak
+
+
+
+@pytest.mark.parametrize("field", [
+    "frequency_min_hz",
+    "frequency_max_hz",
+    "max_boost_db",
+    "max_cut_db",
+    "q_min",
+    "q_max",
+    "smoothing_octaves",
+    "min_improvement_db",
+    "stop_error_db",
+    "min_filter_spacing_octaves",
+])
+def test_autoeq_settings_reject_boolean_numeric_fields(field: str) -> None:
+    with pytest.raises(TypeError, match="real numbers"):
+        AutoEqSettings(**{field: True})
+
+
+def test_autoeq_rejects_boolean_custom_config_values() -> None:
+    frequencies = np.geomspace(20.0, 20_000.0, 300)
+
+    class BooleanBoostConfig:
+        sample_rate_hz = 48_000
+        frequency_min_hz = 100.0
+        frequency_max_hz = 10_000.0
+        max_filters = 3
+        max_boost_db = True
+        max_cut_db = 12.0
+        q_min = 0.5
+        q_max = 8.0
+        smoothing_octaves = 0.0
+        min_improvement_db = 0.02
+        stop_error_db = 0.5
+        min_filter_spacing_octaves = 1.0 / 12.0
+        max_nfev = 120
+
+    with pytest.raises(TypeError, match="real numeric"):
+        design_auto_eq(frequencies, np.zeros(300), _flat_target(), BooleanBoostConfig())
