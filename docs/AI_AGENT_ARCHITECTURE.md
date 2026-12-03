@@ -258,3 +258,45 @@ The current repository has no completed production UI selector or connected DSP
 write adapter yet. This change establishes and tests the application-level
 selection and enforcement contract; actual proposal generation and native A10D
 write tools are separate implementation steps. No FIR functionality is added.
+
+
+
+## Russian cloud provider adapters
+
+The infrastructure layer now contains two independent cloud adapters:
+
+- **Yandex AI Studio**: HTTPS Chat Completions endpoint, service-account API key,
+  folder ID, configured model URI, and native function/tool-call parsing.
+- **Sber GigaChat API**: OAuth access-token acquisition and in-memory refresh,
+  configurable personal/business scope, Chat Completions, and function-call
+  parsing. The adapter uses the current API host `api.giga.chat`.
+
+The application contract defines `CloudProvider.YANDEX` and
+`CloudProvider.GIGACHAT`. The user-selected provider is passed explicitly to
+`RunAssistantTurn.execute`; a missing selected adapter fails closed. It does
+not silently switch to the other provider. The older generic cloud adapter
+registration remains supported for compatibility with existing integrations.
+
+Provider credentials are injected into infrastructure configuration and are
+excluded from dataclass representations. The adapters do not read credentials
+from project files or environment variables. A production composition root
+must retrieve secrets from the operating-system credential store; that
+credential-store adapter and the production UI selector are not yet complete.
+
+The HTTP transport uses HTTPS with certificate verification enabled, bounded
+timeouts, and response-size limits. It does not disable TLS verification.
+GigaChat deployments may require the Russian National Certification Authority
+root certificates to be installed in the operating system trust store, as
+specified by Sber's quick-start documentation.
+
+Both providers support function calling, but their wire formats differ. The
+adapter translates provider responses into the same validated application
+contract; the registry, mode policy, dispatcher, and executor remain the
+security boundary. Tool arguments are still validated by AwaveSQ before any
+tool handler runs.
+
+The adapters have mock-transport tests for request construction, provider
+selection, OAuth, function-call parsing, and HTTPS endpoint validation.
+Live provider connectivity, account entitlement, quotas, billing, and the
+production UI/credential-store integration require separate end-to-end
+verification with user-owned credentials. No provider is assumed to be free.
