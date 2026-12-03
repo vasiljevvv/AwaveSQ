@@ -266,3 +266,15 @@ The pure filter core now provides RBJ low-shelf, high-shelf and second-order all
 The vendor-neutral DSP profile now has typed shelf bands, all-pass bands and per-channel phase rotation. The rotation is constrained to 0…360° in exact 6° steps. JSON serialization/deserialization preserves these controls; older profile documents without the new optional arrays or rotation field still load with neutral defaults. This is a data-model and mathematical-core capability only; it is not a claim that the generic JSON can be imported directly by Awave A10D.
 
 CI run 47163749073 passed Ruff and all 231 tests on Ubuntu and Windows with Python 3.12 for code commit `c749f66bd3662d4e9903e29d0149b8b13edeb6d2`.
+
+
+
+### Complete DSP channel response composition
+
+Added a pure-core complex-response composition layer for channel-level controls: preamp gain, physical delay, polarity inversion and the DSP's discrete 6-degree phase rotation. The application use case now translates a typed vendor-neutral DSP channel into an ordered IIR cascade (PEQ, low/high shelf and all-pass), evaluates its complex transfer function, and returns magnitude, unwrapped phase and numerically differentiated group delay.
+
+Group delay uses the standard definition `-d(phi)/d(omega)` on a strictly increasing frequency axis. The calculation rejects non-finite data, duplicate/non-monotonic bins and response zeros where phase derivative is undefined. Physical delay is applied as `exp(-j*2*pi*f*t)`; the constant phase rotation and polarity remain separate controls.
+
+Regression tests cover the complex effect of gain/delay/polarity/rotation, pure-delay group-delay recovery, invalid frequency grids, full filter-chain composition, and the all-pass invariant (phase changes while magnitude remains unchanged).
+
+**Verification status:** these three new source/test files are committed on the architecture branch. GitHub Actions has not yet returned a workflow run for the new head, so the new tests and Ruff status are pending. This layer is a vendor-neutral mathematical/application implementation, not a native Awave A10D file exporter. No FIR capability has been added.
