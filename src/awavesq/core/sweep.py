@@ -382,8 +382,23 @@ def deconvolve_sweep(
     impulse = convolution[impulse_start:]
     if impulse.size < 32 or not np.all(np.isfinite(impulse)):
         raise ValueError("Не удалось извлечь корректную импульсную характеристику.")
-    peak_index = int(np.argmax(np.abs(impulse)))
-    return impulse.astype(np.float32), float(peak_index)
+    peak_magnitude = np.abs(impulse)
+    peak_index = int(np.argmax(peak_magnitude))
+    fractional_offset = 0.0
+    if 0 < peak_index < peak_magnitude.size - 1:
+        # Three-point parabolic interpolation in log magnitude estimates a
+        # sub-sample peak location. This is materially finer than returning
+        # an integer sample when converting acoustic arrival into DSP delay.
+        tiny = np.finfo(np.float64).tiny
+        left, center, right = np.log(
+            np.maximum(peak_magnitude[peak_index - 1:peak_index + 2], tiny)
+        )
+        curvature = left - 2.0 * center + right
+        if curvature < -1e-12:
+            fractional_offset = float(
+                np.clip(0.5 * (left - right) / curvature, -0.5, 0.5)
+            )
+    return impulse.astype(np.float32), float(peak_index + fractional_offset)
 
 
 def analyze_sweep_recording(
