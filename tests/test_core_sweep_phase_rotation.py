@@ -1,3 +1,24 @@
+import numpy as np
+import pytest
+
+from awavesq.core import sweep
+
+
+def _analysis(magnitude_db: float, phase_rad: float = 0.0) -> sweep.SweepAnalysis:
+    frequencies = np.geomspace(100.0, 10_000.0, 300)
+    return sweep.SweepAnalysis(
+        frequencies_hz=frequencies,
+        magnitude_db=np.full(frequencies.size, magnitude_db),
+        phase_rad=np.full(frequencies.size, phase_rad),
+        group_delay_ms=np.zeros(frequencies.size),
+        impulse_response=np.zeros(64),
+        impulse_time_seconds=np.arange(64) / 48_000,
+        arrival_delay_ms=0.0,
+        clock_drift_ppm=0.0,
+        timing_markers=sweep.TimingMarkers(0, 1, 1, 1, 0.0, 1.0, 1.0),
+    )
+
+
 """Numerical and dependency-boundary tests for migrated Sweep core."""
 import ast
 from pathlib import Path
