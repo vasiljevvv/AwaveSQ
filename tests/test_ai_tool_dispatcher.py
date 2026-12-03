@@ -12,8 +12,11 @@ from awavesq.application.ports.ai_model import ModelBackend, ModelResponse, Mode
 
 
 class NullAudit:
+    def __init__(self) -> None:
+        self.events: list[ToolAuditEvent] = []
+
     async def append(self, event: ToolAuditEvent) -> None:
-        return None
+        self.events.append(event)
 
 
 def test_dispatcher_limits_calls_and_rejects_duplicate_ids_before_execution() -> None:
@@ -82,7 +85,8 @@ def test_dispatcher_rejects_unknown_tools_and_invalid_arguments_without_crashing
             },
             False, handler,
         ))
-        dispatcher = ToolCallDispatcher(ToolExecutor(registry, NullAudit()))
+        audit = NullAudit()
+        dispatcher = ToolCallDispatcher(ToolExecutor(registry, audit))
         response = ModelResponse(
             ModelBackend.CLOUD,
             "test",
@@ -93,6 +97,9 @@ def test_dispatcher_rejects_unknown_tools_and_invalid_arguments_without_crashing
         )
         results = await dispatcher.dispatch(response)
         assert [result.error_code for result in results] == [
+            "tool_not_allowlisted", "invalid_tool_arguments"
+        ]
+        assert [event.details for event in audit.events] == [
             "tool_not_allowlisted", "invalid_tool_arguments"
         ]
 
