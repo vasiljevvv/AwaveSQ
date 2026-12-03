@@ -31,9 +31,9 @@ def _load_measurement_array(raw: bytes, record: ProjectMeasurement) -> np.ndarra
     buffer = BytesIO(raw)
     version = np.lib.format.read_magic(buffer)
     if version == (1, 0):
-        shape, fortran_order, dtype = np.lib.format.read_array_header_1_0(buffer)
+        shape, _, dtype = np.lib.format.read_array_header_1_0(buffer)
     elif version == (2, 0):
-        shape, fortran_order, dtype = np.lib.format.read_array_header_2_0(buffer)
+        shape, _, dtype = np.lib.format.read_array_header_2_0(buffer)
     else:
         raise ValueError(f"Unsupported NPY format version: {version}")
 
@@ -168,6 +168,8 @@ def save_project(
     expected_ids = {item.measurement_id for item in project.measurements}
     if set(measurement_arrays) != expected_ids:
         raise ValueError("Measurement arrays must match project measurement IDs exactly.")
+    if len(project.measurements) + 1 > _MAX_ARCHIVE_ENTRIES:
+        raise ValueError("Project contains too many archive entries.")
     destination = Path(path)
     destination.parent.mkdir(parents=True, exist_ok=True)
     fd, temporary_name = tempfile.mkstemp(
@@ -180,6 +182,9 @@ def save_project(
             manifest = json.dumps(
                 _project_to_manifest(project), ensure_ascii=False, indent=2, allow_nan=False
             ).encode("utf-8")
+            if len(manifest) > _MAX_MANIFEST_BYTES:
+                raise ValueError("Project manifest exceeds the maximum size.")
+            total_uncompressed = len(manifest)
             archive.writestr("manifest.json", manifest)
             for record in project.measurements:
                 array = np.asarray(measurement_arrays[record.measurement_id])
@@ -192,7 +197,11 @@ def save_project(
                     raise ValueError("Measurement array shape does not match its project metadata.")
                 buffer = BytesIO()
                 np.save(buffer, np.asarray(array, dtype=np.float64), allow_pickle=False)
-                archive.writestr(f"arrays/{record.measurement_id}.npy", buffer.getvalue())
+                payload = buffer.getvalue()
+                total_uncompressed += len(payload)
+                if total_uncompressed > _MAX_ARCHIVE_BYTES:
+                    raise ValueError("Project archive exceeds the maximum uncompressed size.")
+                archive.writestr(f"arrays/{record.measurement_id}.npy", payload)
         temporary.replace(destination)
     except Exception:
         temporary.unlink(missing_ok=True)
