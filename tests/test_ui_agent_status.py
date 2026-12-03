@@ -47,7 +47,7 @@ def test_agent_status_shows_reported_download_progress(application, tmp_path) ->
     assert widget.label.text() == "Загрузка модели qwen3:8b — 42%"
     assert widget.progress.isHidden() is False
     assert widget.progress.value() == 42
-    assert widget.retry_button.isHidden() is False is False
+    assert widget.retry_button.isHidden()
 
     widget.close()
 
@@ -66,7 +66,7 @@ def test_agent_status_keeps_ready_icon_after_restart(application, tmp_path) -> N
     assert widget.state == "ready"
     assert widget.icon.text() == "✓"
     assert widget.label.text() == "AI-агент готов"
-    assert widget.progress.isHidden() is False is False
+    assert widget.progress.isHidden()
 
     widget.close()
 
