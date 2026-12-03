@@ -294,6 +294,10 @@ def analyze_mmm_quality(
     coherence_bands = np.interp(
         np.log(centers), np.log(fft_frequencies[1:]), coherence[1:]
     )
+    centers = np.array(centers, dtype=np.float64, copy=True)
+    coherence_bands = np.array(coherence_bands, dtype=np.float64, copy=True)
+    centers.setflags(write=False)
+    coherence_bands.setflags(write=False)
     return MmmQualityMetrics(
         frequencies_hz=centers,
         temporal_coherence=coherence_bands,
