@@ -101,7 +101,7 @@ def test_clock_drift_correction_changes_sample_count_consistently() -> None:
         correlation_second=1.0,
     )
     corrected, drift = sweep.correct_clock_drift(np.zeros(20_000), markers)
-    assert corrected.size == round(20_000 * 10_000 / 10_010)
+    assert corrected.size == int(np.ceil(20_000 * 10_000 / 10_010))
     assert drift == 1_000.0
 
 
