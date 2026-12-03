@@ -231,3 +231,14 @@ CI run 256 passed Ruff and all 178 tests on both Ubuntu and Windows (Python 3.12
 The legacy magnitude-domain acoustic crossover functionality is being moved into the pure numerical core as `core/crossover.py`. The first port includes ideal Linkwitz-Riley and Butterworth acoustic magnitude targets and single-edge IIR synthesis. It uses only cascaded biquad sections; no FIR representation or FIR processing is introduced. Linkwitz-Riley synthesis retains fixed-Q second-order sections sharing one optimized cutoff, while Butterworth fitting retains the bounded section-count search. The result explicitly describes a magnitude-domain fit and does not claim phase alignment or multi-way acoustic summation.
 
 Regression tests cover LR4's −6 dB crossover magnitude, Butterworth's −3 dB point, supported orders, invalid axes and scalar types, stable IIR section output, and preservation of the measured absolute passband level. This is the first migration increment; joint band-pass synthesis and numerical comparison against legacy fixtures remain outstanding. CI verification is pending for commits 1621a5f and 9a63725.
+
+
+### Joint acoustic band-pass synthesis and Linkwitz-Riley correction
+
+Added `acoustic_bandpass_target()` and `synthesize_acoustic_bandpass()` to the numerical core. HPF and LPF are optimized jointly against the measured response, with both transition windows included in one objective. The output is a cascade of IIR biquads only; it is not an FIR design and does not claim acoustic phase summation.
+
+The migration audit found a mathematical defect in the legacy Linkwitz-Riley target formula for orders other than LR4: LR2, LR6 and LR8 did not produce the defining −6.0206 dB magnitude at the crossover frequency. The new target uses the squared Butterworth N/2 prototype, so both low-pass and high-pass branches are −6.0206 dB at Fc and their ideal linear magnitudes sum to unity. The IIR realization is generated from two cascaded Butterworth N/2 sections, including correct first-/second-order section combinations, rather than repeating identical Q=0.707 biquads for every order.
+
+Regression tests now check the −6.0206 dB invariant for LR2/LR4/LR6/LR8, low/high magnitude complementarity, exact frequency-response agreement between synthesized IIR sections and ideal LR targets, extreme frequency-ratio stability, joint band-pass recovery, and absolute passband-level preservation.
+
+**Verification status:** code and tests are committed on the architecture branch. GitHub Actions has not returned a workflow run for the current PR head, and the repository cannot be cloned in this execution environment because DNS resolution for github.com is unavailable. These new tests are therefore not yet reported as passed; CI must run before merge.
