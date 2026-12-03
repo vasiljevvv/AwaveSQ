@@ -260,3 +260,16 @@ Add a capability-aware validation layer for all candidate and preview paths. For
 The current Sweep tests cover stimulus shape, marker detection, drift correction, isolated deconvolution, pure-delay phase interpolation and synthetic coherent sums. They do not run a full `analyze_sweep_recording` case from generated stereo stimulus through marker detection, drift correction, deconvolution, IR windowing, frequency response, phase and group delay against a known synthetic acoustic system. The phase-pair tests use ideal pure delays; the crossover tests primarily validate magnitude targets and stable IIR sections. MMM tests validate gain recovery on random signals but not a noisy/clipped microphone capture with known transfer function, reflections, microphone correction and coherence.
 
 Add a synthetic end-to-end acceptance suite with known ground truth: direct and fractional delays, independent clock drift, polarity, LR2/LR4/LR6 acoustic filters, PEQ, All-Pass, phase rotation, reflections, noise, clipping, low-frequency response, and repeated MMM positions. Assert both magnitude and phase errors, timing confidence, group delay, coherence/validity masks and expected coherent-sum behavior. Add golden recordings from REW with matching settings before claiming numerical parity.
+
+
+### H-16 — AutoEQ does not consume measurement-validity masks
+
+`design_auto_eq` accepts only frequency and dB arrays. It has no way to receive MMM coherence, noise-floor, clipping or Sweep timing/gating confidence masks. Consequently, it cannot distinguish a valid acoustic feature from a region where the measurement is unreliable. The conservative +3 dB per-filter boost limit reduces, but does not eliminate, the risk of fitting bad data.
+
+Before AutoEQ, add explicit validity/confidence masks and refuse or down-weight invalid regions. Also detect narrow/deep acoustic cancellations and report them as non-correctable rather than treating them as ordinary target error.
+
+### H-17 — AutoEQ headroom limits are inconsistent across layers
+
+The numerical optimizer can calculate a recommended preamp below −24 dB if the combined PEQ cascade has a high peak, while `ProjectAutoEqResult` accepts only −24…0 dB. The recommendation is derived from the PEQ cascade alone and does not include existing channel gain, crossover/shelf contribution, DSP input headroom or other active processing.
+
+Use a single explicit headroom model across optimizer, domain, project persistence and DSP capability profiles. Reject or re-optimize a result that cannot fit the actual device's gain range; never clamp the preamp recommendation and silently leave a positive peak unprotected.
