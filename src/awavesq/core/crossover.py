@@ -138,7 +138,11 @@ def synthesize_acoustic_crossover(
         raise ValueError("Frequency axis cannot exceed Nyquist.")
     if alignment not in ("lowpass", "highpass"):
         raise ValueError("Alignment must be 'lowpass' or 'highpass'.")
-    if isinstance(acoustic_order, (bool, np.bool_)) or acoustic_order not in (2, 4, 6, 8):
+    if isinstance(acoustic_order, (bool, np.bool_)) or not isinstance(
+        acoustic_order, (int, np.integer)
+    ):
+        raise TypeError("Acoustic order must be an integer.")
+    if int(acoustic_order) not in (2, 4, 6, 8):
         raise ValueError("Acoustic order must be 2, 4, 6 or 8.")
     if not 0.30 < q_limit <= 15.0:
         raise ValueError("max_q must be greater than 0.30 and at most 15.")
