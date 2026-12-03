@@ -126,3 +126,36 @@ def test_dispatcher_rejects_malformed_tool_call_envelopes() -> None:
             ))
 
     asyncio.run(scenario())
+
+
+def test_rejection_audit_handles_recursive_untrusted_arguments() -> None:
+    async def scenario() -> None:
+        async def handler(_: Mapping[str, object]) -> Mapping[str, object]:
+            return {"ok": True}
+
+        registry = ToolRegistry()
+        registry.register(ApplicationTool(
+            "read_item", "Read an item",
+            {
+                "type": "object",
+                "properties": {"name": {"type": "string"}},
+                "required": ["name"],
+                "additionalProperties": False,
+            },
+            False, handler,
+        ))
+        audit = NullAudit()
+        dispatcher = ToolCallDispatcher(ToolExecutor(registry, audit))
+        cyclic: dict[str, object] = {}
+        cyclic["self"] = cyclic
+        result = await dispatcher.dispatch(ModelResponse(
+            ModelBackend.LOCAL,
+            "test",
+            tool_calls=(
+                ModelToolCall("cyclic", "read_item", {"name": cyclic}),
+            ),
+        ))
+        assert result[0].status.value == "rejected"
+        assert audit.events[-1].event_type == "tool_rejected"
+
+    asyncio.run(scenario())
