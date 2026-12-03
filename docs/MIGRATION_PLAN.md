@@ -88,3 +88,8 @@ This is an initial persistence contract, not yet a final project format. Schema 
 ## Project archive streaming update
 
 The project writer now streams each NPY array directly into its ZIP member instead of first building a full in-memory BytesIO copy. This reduces peak memory pressure during save for large measurement arrays while retaining float64 normalization, finite-value and shape validation, the per-array value ceiling, the total uncompressed archive limit and temporary-file atomic replacement. Cross-platform CI verification for this change is pending.
+
+
+## Project archive streaming read update
+
+Project loading now opens each NPY member as a seekable ZIP stream, validates its header and declared uncompressed size before allocating the numeric array, then lets NumPy read from that stream. It no longer calls ZipFile.read() to materialize a second full copy of each measurement array. The existing byte-based private loader path remains available for focused malformed-payload tests. Peak memory still includes the final in-memory NumPy arrays because the current public load API returns all measurements as a dictionary; a lazy/chunked project API is a separate future design decision. Cross-platform CI verification is pending.
