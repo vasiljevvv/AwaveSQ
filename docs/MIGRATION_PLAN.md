@@ -57,10 +57,23 @@ The last completed cross-platform run (commit `eba8e1e89c62295bfd6d4aa262cea4e23
 
 This interchange document is not a native Awave A10D preset. A vendor-specific adapter must be based on the actual device format and validated before claiming direct import compatibility.
 
+## Project persistence implementation
+
+Initial versioned project storage is now present on the new architecture branch:
+
+- Immutable project aggregate with UUID identity, timezone-aware timestamps, typed MMM/Sweep/AutoEQ settings, measurement descriptors and DSP profiles.
+- `.awavesq` archive with a versioned JSON manifest and separate NumPy `.npy` payloads.
+- Numeric arrays are stored without pickle and validated for dtype, dimensions, finite values and declared sample/channel counts.
+- Archive loading rejects unsupported versions, duplicate or unsafe paths, unexpected entries and oversized uncompressed archives.
+- Saves use a temporary file in the destination directory and replace the destination only after a complete archive is written.
+- Application save/load use cases depend on a storage protocol; the ZIP implementation is an infrastructure adapter.
+
+This is an initial persistence contract, not yet a final project format. Schema migration between future versions, larger real-world datasets, crash recovery, backup behavior and compatibility tests remain to be designed and audited. CI for this implementation is pending.
+
 ## Next implementation sequence
 
 1. Re-run CI for the DSP profile additions and fix any platform-specific issues.
-2. Add versioned project persistence with schema migration and safe handling of measurement arrays.
+2. Extend and audit the initial project persistence with schema migration, recovery/backup behavior and representative large measurement datasets.
 3. Improve audio-device discovery and define a synchronized playback/capture port before implementing a concrete USB audio adapter.
 4. Implement measurement-session orchestration, calibration workflows and acquisition diagnostics.
 5. Integrate AutoEQ and crossover/phase alignment into saved projects.
