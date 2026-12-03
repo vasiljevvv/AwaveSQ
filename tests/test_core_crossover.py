@@ -71,3 +71,67 @@ def test_synthesize_crossover_rejects_invalid_sample_rate(bad_rate) -> None:
     frequencies = np.geomspace(100.0, 18_000.0, 100)
     with pytest.raises((TypeError, ValueError)):
         synthesize_acoustic_crossover(frequencies, np.zeros_like(frequencies), bad_rate, 1_000.0)
+
+from awavesq.core.crossover import acoustic_bandpass_target, synthesize_acoustic_bandpass
+from awavesq.core.filters import low_pass
+
+
+def test_bandpass_target_is_product_of_highpass_and_lowpass_targets() -> None:
+    frequencies = np.geomspace(100.0, 10_000.0, 300)
+    combined = acoustic_bandpass_target(frequencies, 500.0, 4, 4_000.0, 4, "LR")
+    high = acoustic_crossover_target(frequencies, 500.0, 4, "highpass", "LR")
+    low = acoustic_crossover_target(frequencies, 4_000.0, 4, "lowpass", "LR")
+    np.testing.assert_allclose(combined, high * low, rtol=1e-13, atol=1e-13)
+
+
+def test_joint_lr_bandpass_synthesis_recovers_both_edges() -> None:
+    sample_rate = 48_000
+    frequencies = np.geomspace(100.0, 18_000.0, 900)
+    source = (
+        high_pass(sample_rate, 500.0),
+        high_pass(sample_rate, 500.0),
+        low_pass(sample_rate, 4_000.0),
+        low_pass(sample_rate, 4_000.0),
+    )
+    measured = magnitude_db(frequency_response(source, frequencies, sample_rate))
+    result = synthesize_acoustic_bandpass(
+        frequencies, measured, sample_rate, 500.0, 4, 4_000.0, 4,
+        family="Linkwitz-Riley", reference_band_hz=(1_000.0, 2_500.0),
+    )
+    assert result.success
+    assert len(result.filters) == 4
+    assert result.error_rms_db < 0.5
+    assert np.all(np.isfinite(result.predicted_db))
+
+
+def test_joint_bandpass_preserves_absolute_passband_level() -> None:
+    sample_rate = 48_000
+    frequencies = np.geomspace(100.0, 18_000.0, 700)
+    source = (
+        high_pass(sample_rate, 500.0),
+        high_pass(sample_rate, 500.0),
+        low_pass(sample_rate, 4_000.0),
+        low_pass(sample_rate, 4_000.0),
+    )
+    measured = 6.0 + magnitude_db(frequency_response(source, frequencies, sample_rate))
+    result = synthesize_acoustic_bandpass(
+        frequencies, measured, sample_rate, 500.0, 4, 4_000.0, 4,
+        reference_band_hz=(1_000.0, 2_500.0),
+    )
+    midband = (frequencies >= 1_500.0) & (frequencies <= 2_000.0)
+    assert np.median(result.predicted_db[midband]) == pytest.approx(
+        np.median(measured[midband]), abs=0.1
+    )
+
+
+@pytest.mark.parametrize(
+    "hp,lp,hp_order,lp_order",
+    [(4_000.0, 500.0, 4, 4), (500.0, 4_000.0, 3, 4)],
+)
+def test_joint_bandpass_rejects_invalid_edges_and_orders(hp, lp, hp_order, lp_order) -> None:
+    frequencies = np.geomspace(100.0, 18_000.0, 100)
+    with pytest.raises(ValueError):
+        synthesize_acoustic_bandpass(
+            frequencies, np.zeros_like(frequencies), 48_000,
+            hp, hp_order, lp, lp_order,
+        )
