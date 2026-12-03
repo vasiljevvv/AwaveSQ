@@ -12,6 +12,7 @@ from time import monotonic
 from typing import Protocol
 from uuid import uuid4
 
+from awavesq.application.agent.policy import AgentMode, ToolAccess, mode_allows
 from awavesq.application.agent.tool_registry import (
     ApplicationTool,
     ToolRegistry,
@@ -62,6 +63,7 @@ class _PendingExecution:
     call: ModelToolCall
     arguments_digest: str
     expires_at_monotonic: float
+    mode: AgentMode
 
 
 class ToolExecutor:
@@ -94,13 +96,25 @@ class ToolExecutor:
         self._pending: dict[str, _PendingExecution] = {}
 
     async def execute(
-        self, call: ModelToolCall, *, backend: ModelBackend | None = None
+        self,
+        call: ModelToolCall,
+        *,
+        backend: ModelBackend | None = None,
+        mode: AgentMode = AgentMode.OBSERVER,
     ) -> ToolExecutionResult:
+        if not isinstance(mode, AgentMode):
+            raise TypeError("mode must be an AgentMode.")
         if backend is not None and not isinstance(backend, ModelBackend):
             raise TypeError("backend must be a ModelBackend or None.")
         tool = self._registry.get(call.name)
+        if not mode_allows(mode, tool.access):
+            required_mode = {
+                ToolAccess.PROPOSE: AgentMode.ADVISOR.value,
+                ToolAccess.DEVICE_WRITE: AgentMode.EXECUTOR.value,
+            }[tool.access]
+            raise PermissionError(f"agent_mode_required:{required_mode}")
         if tool.local_only and backend is not ModelBackend.LOCAL:
-            raise PermissionError("This tool is restricted to the local model backend.")
+            raise PermissionError("local_backend_required")
         validate_tool_arguments(tool.input_schema, call.arguments)
         # Snapshot before the first await: model-owned mappings may otherwise
         # be mutated while audit persistence is in progress (TOCTOU).
@@ -126,6 +140,7 @@ class ToolExecutor:
                 safe_call,
                 digest,
                 monotonic() + self._confirmation_ttl_seconds,
+                mode,
             )
             return ToolExecutionResult(
                 call_id=call.call_id,
@@ -143,8 +158,14 @@ class ToolExecutor:
         )
 
     async def resolve_confirmation(
-        self, confirmation_id: str, *, approved: bool
+        self,
+        confirmation_id: str,
+        *,
+        approved: bool,
+        mode: AgentMode = AgentMode.OBSERVER,
     ) -> ToolExecutionResult:
+        if not isinstance(mode, AgentMode):
+            raise TypeError("mode must be an AgentMode.")
         if not isinstance(approved, bool):
             raise TypeError("approved must be boolean.")
         if (
@@ -156,6 +177,20 @@ class ToolExecutor:
         pending = self._pending.pop(confirmation_id, None)
         if pending is None:
             raise KeyError("Confirmation is unknown, expired, or already used.")
+        if pending.mode is not AgentMode.EXECUTOR or mode is not AgentMode.EXECUTOR:
+            await self._audit(
+                "tool_rejected",
+                pending.tool.name,
+                pending.call.call_id,
+                pending.arguments_digest,
+                "executor_mode_not_active",
+            )
+            return ToolExecutionResult(
+                call_id=pending.call.call_id,
+                tool_name=pending.tool.name,
+                status=ToolExecutionStatus.REJECTED,
+                error_code="agent_mode_changed",
+            )
         if monotonic() >= pending.expires_at_monotonic:
             await self._audit(
                 "confirmation_expired",
