@@ -39,6 +39,7 @@ class ToolCallDispatcher:
             try:
                 result = await self._executor.execute(call)
             except KeyError:
+                await self._executor.record_rejection(call, "tool_not_allowlisted")
                 result = ToolExecutionResult(
                     call_id=call.call_id,
                     tool_name=call.name,
@@ -46,6 +47,7 @@ class ToolCallDispatcher:
                     error_code="tool_not_allowlisted",
                 )
             except (TypeError, ValueError):
+                await self._executor.record_rejection(call, "invalid_tool_arguments")
                 result = ToolExecutionResult(
                     call_id=call.call_id,
                     tool_name=call.name,
