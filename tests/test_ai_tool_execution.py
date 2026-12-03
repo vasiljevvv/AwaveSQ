@@ -10,6 +10,7 @@ from awavesq.application.agent.tool_executor import (
     ToolAuditEvent,
     ToolExecutionStatus,
     ToolExecutor,
+    model_safe_tool_result,
 )
 from awavesq.application.agent.tool_registry import (
     ApplicationTool,
@@ -611,5 +612,32 @@ def test_non_json_or_oversized_tool_output_is_rejected(
         assert result.status is ToolExecutionStatus.COMPLETED_OUTPUT_INVALID
         assert result.error_code == "ValueError"
         assert audit.events[-1].event_type == "tool_completed_output_invalid"
+
+    asyncio.run(scenario())
+
+
+def test_model_safe_tool_result_never_exposes_confirmation_id() -> None:
+    async def scenario() -> None:
+        async def handler(_: Mapping[str, object]) -> Mapping[str, object]:
+            return {"updated": True}
+
+        registry = ToolRegistry()
+        registry.register(ApplicationTool(
+            "update_profile",
+            "Update DSP profile",
+            {"type": "object", "properties": {}, "additionalProperties": False},
+            True,
+            handler,
+            _approval_current,
+        ))
+        executor = ToolExecutor(registry, RecordingAudit())
+        pending = await executor.execute(
+            ModelToolCall("approval-token", "update_profile", {})
+        )
+        assert pending.confirmation_id is not None
+        payload = model_safe_tool_result(pending)
+        assert payload["status"] == "confirmation_required"
+        assert "confirmation_id" not in payload
+        assert pending.confirmation_id not in str(payload)
 
     asyncio.run(scenario())
