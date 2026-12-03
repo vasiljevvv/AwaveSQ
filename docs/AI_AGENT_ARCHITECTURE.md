@@ -113,3 +113,8 @@ ephemeral. Persistence, expiry policy, and UI approval presentation are future
 work. No real DSP mutation tool is registered yet; the current stage provides
 the guarded execution mechanism only. Tests cover validation, routing, bounded
 dispatch, approval gating, single-use approvals, and audit event sequencing.
+
+- `agent/assistant.py`: a one-turn orchestration use case selects the
+  permitted backend, supplies only registered tool schemas, verifies that the
+  adapter responds as the selected backend, and dispatches structured calls.
+  It intentionally does not auto-loop or auto-approve after tool execution.
