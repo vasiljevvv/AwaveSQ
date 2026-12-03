@@ -608,8 +608,8 @@ def test_non_json_or_oversized_tool_output_is_rejected(
         result = await executor.execute(
             ModelToolCall("bad-output", "read_data", {})
         )
-        assert result.status is ToolExecutionStatus.FAILED
+        assert result.status is ToolExecutionStatus.COMPLETED_OUTPUT_INVALID
         assert result.error_code == "ValueError"
-        assert audit.events[-1].event_type == "tool_failed"
+        assert audit.events[-1].event_type == "tool_completed_output_invalid"
 
     asyncio.run(scenario())
