@@ -247,10 +247,25 @@ def build_sweep_stimulus(
         / float(sweep_duration_seconds)
     )
     convolution = fftconvolve(sweep.astype(np.float64), inverse, mode="full")
-    peak = float(np.max(np.abs(convolution)))
-    if not np.isfinite(peak) or peak <= 1e-12:
+    # Normalize the inverse by the median magnitude of the sweep/inverse
+    # convolution in its reliable central passband. Peak-normalizing the
+    # impulse alone does not guarantee a unity transfer magnitude and caused
+    # a measurable broadband gain error in end-to-end synthetic tests.
+    fft_size = 1 << int(np.ceil(np.log2(convolution.size)))
+    kernel_spectrum = np.abs(np.fft.rfft(convolution, n=fft_size))
+    kernel_frequencies = np.fft.rfftfreq(fft_size, 1.0 / rate)
+    reference_low = max(100.0, float(start_frequency_hz) * 2.0)
+    reference_high = float(end_frequency_hz) * 0.8
+    reference_mask = (
+        (kernel_frequencies >= reference_low)
+        & (kernel_frequencies <= reference_high)
+    )
+    if not np.any(reference_mask):
+        raise RuntimeError("Нет надёжной полосы для нормировки обратного фильтра Sweep.")
+    reference_gain = float(np.median(kernel_spectrum[reference_mask]))
+    if not np.isfinite(reference_gain) or reference_gain <= 1e-12:
         raise RuntimeError("Не удалось нормировать обратный фильтр Sweep.")
-    inverse /= peak
+    inverse /= reference_gain
     return SweepStimulus(
         audio=audio,
         sweep=sweep,
