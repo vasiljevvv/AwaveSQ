@@ -6,13 +6,24 @@ import json
 from pathlib import Path
 from typing import Any
 
-from awavesq.domain.dsp import DspChannelConfig, DspEqBand, DspProfile
+from awavesq.domain.dsp import (
+    DspAllPassBand,
+    DspChannelConfig,
+    DspEqBand,
+    DspProfile,
+    DspShelfBand,
+)
 
 
 def profile_to_dict(profile: DspProfile) -> dict[str, Any]:
     payload = asdict(profile)
     payload["channels"] = [
-        {**channel, "eq_bands": list(channel["eq_bands"])}
+        {
+            **channel,
+            "eq_bands": list(channel["eq_bands"]),
+            "shelf_bands": list(channel["shelf_bands"]),
+            "all_pass_bands": list(channel["all_pass_bands"]),
+        }
         for channel in payload["channels"]
     ]
     return payload
@@ -63,6 +74,40 @@ def profile_from_dict(payload: dict[str, Any]) -> DspProfile:
                         q=_require_number(band["q"], "q"),
                     )
                 )
+            raw_shelves = channel.get("shelf_bands", [])
+            if not isinstance(raw_shelves, list):
+                raise ValueError(f"channels[{index}].shelf_bands must be a JSON array.")
+            shelves: list[DspShelfBand] = []
+            for shelf_index, raw_shelf in enumerate(raw_shelves):
+                shelf = _require_object(
+                    raw_shelf, f"channels[{index}].shelf_bands[{shelf_index}]"
+                )
+                shelves.append(
+                    DspShelfBand(
+                        filter_type=_require_string(shelf["filter_type"], "filter_type"),
+                        frequency_hz=_require_number(shelf["frequency_hz"], "frequency_hz"),
+                        gain_db=_require_number(shelf["gain_db"], "gain_db"),
+                        slope=_require_number(shelf.get("slope", 1.0), "slope"),
+                    )
+                )
+
+            raw_all_pass = channel.get("all_pass_bands", [])
+            if not isinstance(raw_all_pass, list):
+                raise ValueError(f"channels[{index}].all_pass_bands must be a JSON array.")
+            all_pass_bands: list[DspAllPassBand] = []
+            for all_pass_index, raw_filter in enumerate(raw_all_pass):
+                all_pass = _require_object(
+                    raw_filter, f"channels[{index}].all_pass_bands[{all_pass_index}]"
+                )
+                all_pass_bands.append(
+                    DspAllPassBand(
+                        frequency_hz=_require_number(
+                            all_pass["frequency_hz"], "frequency_hz"
+                        ),
+                        q=_require_number(all_pass["q"], "q"),
+                    )
+                )
+
             polarity = channel.get("polarity_inverted", False)
             if not isinstance(polarity, bool):
                 raise ValueError("polarity_inverted must be a JSON boolean.")
@@ -73,6 +118,8 @@ def profile_from_dict(payload: dict[str, Any]) -> DspProfile:
                     delay_ms=_require_number(channel.get("delay_ms", 0.0), "delay_ms"),
                     polarity_inverted=polarity,
                     eq_bands=tuple(bands),
+                    shelf_bands=tuple(shelves),
+                    all_pass_bands=tuple(all_pass_bands),
                 )
             )
 
