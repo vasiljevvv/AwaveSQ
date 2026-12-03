@@ -1,0 +1,96 @@
+from __future__ import annotations
+
+import asyncio
+from collections.abc import Mapping
+
+import pytest
+
+from awavesq.application.agent.tool_dispatcher import ToolCallDispatcher
+from awavesq.application.agent.tool_executor import ToolAuditEvent, ToolExecutor
+from awavesq.application.agent.tool_registry import ApplicationTool, ToolRegistry
+from awavesq.application.ports.ai_model import ModelBackend, ModelResponse, ModelToolCall
+
+
+class NullAudit:
+    async def append(self, event: ToolAuditEvent) -> None:
+        return None
+
+
+def test_dispatcher_limits_calls_and_rejects_duplicate_ids_before_execution() -> None:
+    async def scenario() -> None:
+        invoked: list[str] = []
+
+        async def handler(args: Mapping[str, object]) -> Mapping[str, object]:
+            invoked.append(str(args["name"]))
+            return {"ok": True}
+
+        registry = ToolRegistry()
+        registry.register(ApplicationTool(
+            "read_item", "Read an item",
+            {
+                "type": "object",
+                "properties": {"name": {"type": "string"}},
+                "required": ["name"],
+                "additionalProperties": False,
+            },
+            False, handler,
+        ))
+        dispatcher = ToolCallDispatcher(ToolExecutor(registry, NullAudit()), max_calls_per_response=1)
+        duplicate = ModelResponse(
+            ModelBackend.LOCAL,
+            "test",
+            tool_calls=(
+                ModelToolCall("same", "read_item", {"name": "a"}),
+                ModelToolCall("same", "read_item", {"name": "b"}),
+            ),
+        )
+        with pytest.raises(ValueError, match="per-turn"):
+            await dispatcher.dispatch(duplicate)
+        assert invoked == []
+
+        one = ModelResponse(
+            ModelBackend.LOCAL,
+            "test",
+            tool_calls=(
+                ModelToolCall("one", "read_item", {"name": "a"}),
+                ModelToolCall("two", "read_item", {"name": "b"}),
+            ),
+        )
+        with pytest.raises(ValueError, match="per-turn"):
+            await dispatcher.dispatch(one)
+        assert invoked == []
+
+    asyncio.run(scenario())
+
+
+def test_dispatcher_rejects_unknown_tools_and_invalid_arguments_without_crashing() -> None:
+    async def scenario() -> None:
+        async def handler(_: Mapping[str, object]) -> Mapping[str, object]:
+            return {"ok": True}
+
+        registry = ToolRegistry()
+        registry.register(ApplicationTool(
+            "read_item", "Read an item",
+            {
+                "type": "object",
+                "properties": {"name": {"type": "string"}},
+                "required": ["name"],
+                "additionalProperties": False,
+            },
+            False, handler,
+        ))
+        dispatcher = ToolCallDispatcher(ToolExecutor(registry, NullAudit()))
+        response = ModelResponse(
+            ModelBackend.CLOUD,
+            "test",
+            tool_calls=(
+                ModelToolCall("unknown", "exec_shell", {}),
+                ModelToolCall("invalid", "read_item", {"name": "x", "extra": True}),
+            ),
+        )
+        results = await dispatcher.dispatch(response)
+        assert [result.error_code for result in results] == [
+            "tool_not_allowlisted", "invalid_tool_arguments"
+        ]
+
+    asyncio.run(scenario())
