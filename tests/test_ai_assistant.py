@@ -169,6 +169,7 @@ def test_cloud_model_does_not_receive_local_only_tool_schemas() -> None:
             sensitivity=DataSensitivity.STANDARD,
             availability=BackendAvailability(cloud=True, local=False),
             mode=AgentMode.OBSERVER,
+            provider=CloudProvider.DEEPSEEK,
         )
         assert result.backend is ModelBackend.CLOUD
         assert cloud.requests[0].tools == ()
@@ -289,5 +290,32 @@ def test_assistant_does_not_substitute_an_unconfigured_cloud_provider() -> None:
             )
         assert yandex.requests == []
         assert generic_cloud.requests == []
+
+    asyncio.run(scenario())
+
+
+def test_assistant_requires_explicit_provider_when_cloud_is_selected() -> None:
+    async def scenario() -> None:
+        registry = ToolRegistry()
+        cloud = FakeModel(
+            ModelBackend.CLOUD,
+            ModelResponse(ModelBackend.CLOUD, "cloud-test", text="cloud"),
+        )
+        use_case = RunAssistantTurn(
+            models={ModelBackend.CLOUD: cloud},
+            registry=registry,
+            dispatcher=ToolCallDispatcher(
+                ToolExecutor(registry, RecordingAudit())
+            ),
+        )
+        with pytest.raises(RuntimeError, match="explicitly selected"):
+            await use_case.execute(
+                (ModelMessage("user", "Hello."),),
+                preference=RoutePreference.CLOUD_PREFERRED,
+                sensitivity=DataSensitivity.STANDARD,
+                availability=BackendAvailability(cloud=True, local=False),
+                mode=AgentMode.OBSERVER,
+            )
+        assert cloud.requests == []
 
     asyncio.run(scenario())
