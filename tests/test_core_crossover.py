@@ -1,7 +1,15 @@
 import numpy as np
 import pytest
 
-from awavesq.core.filters import frequency_response, high_pass, magnitude_db
+from awavesq.core.crossover import (
+    _design_lr_sections,
+    acoustic_bandpass_target,
+    acoustic_crossover_target,
+    synthesize_acoustic_bandpass,
+    synthesize_acoustic_crossover,
+)
+from awavesq.core.filters import frequency_response, high_pass, low_pass, magnitude_db
+
 
 
 def test_linkwitz_riley_fourth_order_is_minus_six_db_at_crossover() -> None:
