@@ -2,7 +2,8 @@
 
 Audit snapshot: 2026-12-04  
 Reviewed branch: `foundation/architecture-skeleton`  
-Reviewed HEAD: `2d576fab5b734d042930850575c81def02e2cc47`
+Reviewed code HEAD: `76998b2562dc1209546d4ec05c317a24a8c370a8`
+Audit documentation latest commit: `9a5455ba9745f124ceef6e05bbf114c619211005`
 
 ## Executive conclusion
 
@@ -14,12 +15,15 @@ CI success confirms the tested code paths, not acoustic validity or hardware ope
 
 ## Verification actually observed
 
-- Commit `2d576fab5b734d042930850575c81def02e2cc47`.
-- Main CI run `47215118626`: Ubuntu and Windows jobs completed successfully.
+- Code verification commit `76998b2562dc1209546d4ec05c317a24a8c370a8`; subsequent commits through `9a5455ba9745f124ceef6e05bbf114c619211005` changed the audit documentation only.
+- Main CI run `47216831484`: Ubuntu and Windows jobs completed successfully.
+- Ubuntu tests: **381 passed, 5 skipped**.
+- Windows tests: **381 passed, 5 skipped**.
 - Windows UI smoke suite: **14 passed**.
-- Windows main test job: **378 passed, 5 skipped** (4 Qt-dependent tests skipped in the non-desktop job and one platform-guarded test).
-- Separate Windows UI job ran the Qt tests, including the four new agent-status tests.
-- Installer run `47215118630`: PowerShell syntax validation, application build, Inno Setup compilation and artifact upload all completed successfully.
+- Ruff completed successfully in all applicable jobs.
+- Installer run `47216831748`: PowerShell syntax validation, PyInstaller application build, Inno Setup compilation and artifact upload all completed successfully.
+- Installer artifact `AwaveSQ-Setup-2.0.0.exe`: 69,619,178 bytes; SHA-256 `b1ffe3b9dc8b8a2ec80189a9337792c95624519c6973ba0b0b721d80868f6b7e`.
+- The artifact ZIP and PE header were inspected. The installer was **not** executed on a clean Windows machine.
 - No physical audio interface/microphone test, no Awave A10D hardware test, no live Ollama inference test, and no live cloud-provider API test was performed.
 
 ## Critical blockers
