@@ -1,4 +1,5 @@
 import json
+from io import BytesIO
 import uuid
 import zipfile
 
@@ -7,7 +8,11 @@ import pytest
 
 from awavesq.domain.dsp import DspChannelConfig, DspEqBand, DspProfile
 from awavesq.domain.project import Project, ProjectMeasurement
-from awavesq.infrastructure.project_archive import load_project, save_project
+from awavesq.infrastructure.project_archive import (
+    _load_measurement_array,
+    load_project,
+    save_project,
+)
 
 
 def _project() -> tuple[Project, dict[str, np.ndarray]]:
@@ -106,3 +111,39 @@ def test_project_archive_rejects_unsafe_paths(tmp_path) -> None:
         archive.writestr("../escape.npy", b"no")
     with pytest.raises(ValueError, match="unsafe path"):
         load_project(path)
+
+
+
+def test_project_archive_rejects_oversized_npy_header_before_allocation() -> None:
+    measurement = ProjectMeasurement(
+        str(uuid.uuid4()), "oversized", "recording", 48_000, 100_000_001, 1
+    )
+    buffer = BytesIO()
+    np.lib.format.write_array_header_1_0(
+        buffer,
+        {
+            "descr": np.dtype(np.float64).str,
+            "fortran_order": False,
+            "shape": (100_000_001,),
+        },
+    )
+    with pytest.raises(ValueError, match="maximum value count"):
+        _load_measurement_array(buffer.getvalue(), measurement)
+
+
+def test_project_archive_rejects_npy_payload_length_mismatch() -> None:
+    measurement = ProjectMeasurement(
+        str(uuid.uuid4()), "truncated", "recording", 48_000, 4, 1
+    )
+    buffer = BytesIO()
+    np.lib.format.write_array_header_1_0(
+        buffer,
+        {
+            "descr": np.dtype(np.float64).str,
+            "fortran_order": False,
+            "shape": (4,),
+        },
+    )
+    buffer.write(np.zeros(2, dtype=np.float64).tobytes())
+    with pytest.raises(ValueError, match="payload length"):
+        _load_measurement_array(buffer.getvalue(), measurement)
