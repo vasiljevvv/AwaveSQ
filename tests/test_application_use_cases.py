@@ -30,3 +30,20 @@ def test_create_sweep_stimulus_use_case_returns_metadata() -> None:
     )
     assert stimulus.sample_rate == 48_000
     assert stimulus.audio.shape[1] == 2
+
+
+def test_autoeq_use_case_returns_bounded_filter_recommendations() -> None:
+    from awavesq.application.use_cases.autoeq import AnalyzeAutoEq
+    from awavesq.core.target_curves import TargetCurve
+    from awavesq.domain.autoeq import AutoEqSettings
+
+    frequencies = np.geomspace(20.0, 20_000.0, 300)
+    target = TargetCurve(np.geomspace(20.0, 20_000.0, 100), np.zeros(100))
+    measured = np.zeros(300)
+    measured += 4.0 * np.exp(-0.5 * (np.log2(frequencies / 1_000.0) / 0.25) ** 2)
+    result = AnalyzeAutoEq().execute(
+        frequencies, measured, target,
+        AutoEqSettings(max_filters=2, smoothing_octaves=0.0),
+    )
+    assert len(result.filters) <= 2
+    assert result.final_rms_error_db <= result.initial_rms_error_db
