@@ -273,3 +273,10 @@ Before AutoEQ, add explicit validity/confidence masks and refuse or down-weight 
 The numerical optimizer can calculate a recommended preamp below −24 dB if the combined PEQ cascade has a high peak, while `ProjectAutoEqResult` accepts only −24…0 dB. The recommendation is derived from the PEQ cascade alone and does not include existing channel gain, crossover/shelf contribution, DSP input headroom or other active processing.
 
 Use a single explicit headroom model across optimizer, domain, project persistence and DSP capability profiles. Reject or re-optimize a result that cannot fit the actual device's gain range; never clamp the preamp recommendation and silently leave a positive peak unprotected.
+
+
+### H-18 — Sweep phase and group delay have no frequency-dependent confidence mask
+
+The Sweep path unwraps phase and differentiates it to obtain group delay, but does not suppress bins where the measured response is near the noise floor or otherwise unreliable. Numerical differentiation amplifies phase noise; those spikes can then influence phase interpolation, plots and crossover decisions. There is no per-frequency coherence/SNR/validity mask attached to `SweepAnalysis`.
+
+Carry a validity/confidence array alongside magnitude, phase and group delay. Use a documented phase-smoothing or robust derivative method only inside valid regions, preserve raw phase for inspection, and refuse alignment calculations when the crossover band lacks adequate valid coverage.
