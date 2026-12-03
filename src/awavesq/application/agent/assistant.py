@@ -11,6 +11,7 @@ from awavesq.application.agent.tool_registry import ToolRegistry
 from awavesq.application.ports.ai_model import (
     AIModelPort,
     BackendAvailability,
+    CloudProvider,
     DataSensitivity,
     ModelBackend,
     ModelMessage,
@@ -25,6 +26,7 @@ from awavesq.application.ports.ai_model import (
 class AssistantTurnResult:
     mode: AgentMode
     backend: ModelBackend
+    provider: CloudProvider | None
     response: ModelResponse
     tool_results: tuple[ToolExecutionResult, ...]
 
@@ -40,7 +42,7 @@ class RunAssistantTurn:
     def __init__(
         self,
         *,
-        models: Mapping[ModelBackend, AIModelPort],
+        models: Mapping[ModelBackend | CloudProvider, AIModelPort],
         registry: ToolRegistry,
         dispatcher: ToolCallDispatcher,
     ) -> None:
@@ -56,10 +58,13 @@ class RunAssistantTurn:
         sensitivity: DataSensitivity,
         availability: BackendAvailability,
         mode: AgentMode,
+        provider: CloudProvider = CloudProvider.YANDEX,
         response_token_limit: int = 2_000,
     ) -> AssistantTurnResult:
         if not isinstance(mode, AgentMode):
             raise TypeError("mode must be an AgentMode selected by the user.")
+        if not isinstance(provider, CloudProvider):
+            raise TypeError("provider must be a CloudProvider selected by the user.")
         if not isinstance(messages, tuple) or not messages:
             raise ValueError("messages must be a non-empty tuple.")
         if not all(isinstance(message, ModelMessage) for message in messages):
@@ -72,9 +77,15 @@ class RunAssistantTurn:
             raise ValueError("response_token_limit must be an integer in 1..16384.")
 
         backend = select_backend(preference, sensitivity, availability)
-        model = self._models.get(backend)
+        selected_provider = provider if backend is ModelBackend.CLOUD else None
+        model = (
+            self._models.get(provider)
+            if selected_provider is not None
+            else self._models.get(ModelBackend.LOCAL)
+        )
         if model is None:
-            raise RuntimeError(f"The selected {backend.value} model adapter is not configured.")
+            provider_name = selected_provider.value if selected_provider else backend.value
+            raise RuntimeError(f"The selected {provider_name} model adapter is not configured.")
 
         request = ModelRequest(
             messages=messages,
@@ -91,6 +102,7 @@ class RunAssistantTurn:
         return AssistantTurnResult(
             mode=mode,
             backend=backend,
+            provider=selected_provider,
             response=response,
             tool_results=tool_results,
         )
