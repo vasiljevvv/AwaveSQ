@@ -44,7 +44,10 @@ class CalculateDspChannelResponse:
         if sample_rate_hz < 8_000:
             raise ValueError("sample_rate_hz must be at least 8000 Hz.")
 
-        frequencies = np.asarray(frequencies_hz, dtype=np.float64)
+        raw_frequencies = np.asarray(frequencies_hz)
+        if raw_frequencies.dtype.kind not in "iuf":
+            raise TypeError("Frequency axis must contain real numeric values.")
+        frequencies = np.asarray(raw_frequencies, dtype=np.float64)
         if frequencies.ndim != 1 or frequencies.size < 3:
             raise ValueError("At least three one-dimensional frequency samples are required.")
         if not np.all(np.isfinite(frequencies)) or np.any(frequencies < 0.0):
