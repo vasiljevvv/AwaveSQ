@@ -172,4 +172,4 @@ The timing-marker detector previously divided the matched-filter output only by 
 
 Sweep generation, phase-alignment and coherent-sum numeric parameters now reject booleans/text/complex values instead of silently coercing them. Coherent summation also rejects complex-valued frequency/response arrays rather than discarding imaginary components. These checks are covered by new negative tests.
 
-The matched-filter change passed the Ubuntu leg of CI run 234; Windows was still in progress at the last status check. The additional scalar/type-validation commits were pushed after that run started and require a fresh CI run on the latest head.
+The matched-filter change passed lint and tests on both Ubuntu and Windows in CI run 234. The additional scalar/type-validation commits were pushed after that run started and require a fresh CI run on the latest head.
