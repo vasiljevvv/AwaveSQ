@@ -129,6 +129,8 @@ def test_mutating_tool_never_runs_before_explicit_confirmation() -> None:
         assert pending.status is ToolExecutionStatus.CONFIRMATION_REQUIRED
         assert pending.confirmation_id is not None
         assert invoked == []
+        with pytest.raises(KeyError, match="unknown"):
+            await executor.resolve_confirmation("invalid-token", approved=True)
         completed = await executor.resolve_confirmation(
             pending.confirmation_id, approved=True
         )
