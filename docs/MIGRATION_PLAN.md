@@ -118,3 +118,18 @@ A focused robustness audit added the following checks:
 - New negative tests cover these input-validation cases.
 
 The audit is continuing. Remaining validation gates include a complete numerical comparison against pinned legacy fixtures, real interface/microphone timing validation, stress testing with representative long recordings, and a review of project format evolution and crash-recovery requirements. A passing unit-test workflow does not replace these gates.
+
+
+## Deep numerical audit — Sweep and filter/AutoEQ paths
+
+Additional review on 2026-12-03 identified and addressed several silent-input hazards:
+
+- Sweep recording entry points previously flattened arbitrary arrays. A two-channel capture could therefore be interleaved into a false mono signal. Processing now accepts a mono vector or an N×1 capture and rejects multi-channel arrays explicitly.
+- Sample-rate and sample-index parameters no longer silently truncate fractional values or accept booleans as integers.
+- Sweep phase interpolation and coherent summation now validate matching one-dimensional frequency/magnitude/phase shapes; phase interpolation rejects duplicate bins and non-finite data instead of silently sorting malformed input.
+- Filter design and response evaluation now reject booleans/text/non-finite numeric inputs instead of relying on permissive Python/NumPy coercion.
+- AutoEQ headroom estimation now evaluates the full cascade on a dense 65,536-point logarithmic grid and explicitly includes each filter center. This reduces the risk that a narrow peak between optimizer grid points is missed when calculating recommended preamp attenuation.
+
+New regression tests were added for stereo flattening, mono-column captures, fractional sample rates/indices, malformed Sweep vector shapes, duplicate phase bins, invalid filter inputs and dense-grid AutoEQ headroom.
+
+**Verification status:** the latest fully completed CI run (run 200) passed both Windows and Ubuntu, but it predates these additional deep-audit commits. The GitHub Actions run lookup has not yet returned a run for the current head; the new changes must not be described as CI-verified until a fresh run completes. The next verification pass must also include legacy numerical fixtures and measured hardware loopback data; synthetic unit tests alone cannot establish acoustic timing accuracy.
