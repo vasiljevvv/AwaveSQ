@@ -2,7 +2,11 @@ import numpy as np
 import pytest
 
 from awavesq.application.use_cases.dsp_response import CalculateDspChannelResponse
-from awavesq.core.channel_response import apply_channel_controls, group_delay_ms
+from awavesq.core.channel_response import (
+    apply_channel_controls,
+    cascade_group_delay_ms,
+    group_delay_ms,
+)
 from awavesq.domain.dsp import (
     DspAllPassBand,
     DspChannelConfig,
@@ -132,3 +136,26 @@ def test_calculated_channel_response_arrays_are_immutable() -> None:
         result.magnitude_db[0] = 1.0
     with pytest.raises(ValueError):
         result.complex_response[0] = 0.0
+
+
+def test_analytic_group_delay_recovers_15ms_on_log_frequency_grid() -> None:
+    frequencies = np.geomspace(20.0, 20_000.0, 2048)
+    actual = cascade_group_delay_ms(
+        (), frequencies, 48_000, delay_ms=15.0
+    )
+    np.testing.assert_allclose(actual, 15.0, atol=1e-12)
+
+
+def test_calculated_channel_group_delay_is_not_phase_unwrap_limited() -> None:
+    frequencies = np.geomspace(20.0, 20_000.0, 2048)
+    result = CalculateDspChannelResponse().execute(
+        DspChannelConfig(channel_id="front_left", delay_ms=15.0),
+        frequencies,
+        48_000,
+    )
+    np.testing.assert_allclose(result.group_delay_ms, 15.0, atol=1e-12)
+    # Returned phase is intentionally wrapped; it must not pretend to be a
+    # correctly unwrapped phase on a grid too sparse for a 15 ms delay.
+    np.testing.assert_allclose(
+        result.phase_rad, np.angle(result.complex_response), atol=1e-12
+    )
