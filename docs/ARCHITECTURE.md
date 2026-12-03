@@ -23,4 +23,4 @@
 
 ## Current implementation boundary
 
-The first skeleton introduces immutable measurement settings and an audio-capture protocol. It does not yet implement audio recording, MMM analysis, Sweep, AutoEQ or a graphical interface.
+The initial foundation includes immutable measurement settings, an audio-capture protocol, the pure MMM stimulus/analysis functions, and the numerical calibration-curve model. Audio recording, calibration-file loading, Sweep, AutoEQ and the graphical interface are not implemented yet. MMM numerical characterization tests have been added, but CI has not yet reported a run for this branch.
