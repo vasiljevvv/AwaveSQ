@@ -1,6 +1,12 @@
 import pytest
 
-from awavesq.domain.dsp import DspChannelConfig, DspEqBand, DspProfile
+from awavesq.domain.dsp import (
+    DspAllPassBand,
+    DspChannelConfig,
+    DspEqBand,
+    DspProfile,
+    DspShelfBand,
+)
 from awavesq.infrastructure.dsp_json import (
     profile_from_dict,
     profile_to_dict,
@@ -19,6 +25,11 @@ def _profile() -> DspProfile:
                 preamp_db=-3.0,
                 delay_ms=4.2,
                 eq_bands=(DspEqBand(1_000.0, -2.5, 1.2),),
+                shelf_bands=(
+                    DspShelfBand("low_shelf", 120.0, 2.0, 0.8),
+                    DspShelfBand("high_shelf", 12_000.0, 1.5, 1.0),
+                ),
+                all_pass_bands=(DspAllPassBand(700.0, 0.8),),
             ),
             DspChannelConfig(channel_id="front_right"),
         ),
@@ -93,3 +104,36 @@ def test_dsp_profile_rejects_more_than_31_eq_bands() -> None:
     bands = tuple(DspEqBand(100.0 + index * 100, 0.0, 1.0) for index in range(32))
     with pytest.raises(ValueError, match="31 EQ bands"):
         DspChannelConfig("left", eq_bands=bands)
+
+
+def test_dsp_profile_rejects_invalid_shelf_and_all_pass_types() -> None:
+    with pytest.raises(ValueError, match="low_shelf or high_shelf"):
+        DspShelfBand("peaking", 1_000.0, 3.0)
+    with pytest.raises(TypeError, match="shelf_bands"):
+        DspChannelConfig("left", shelf_bands=[DspShelfBand("low_shelf", 100.0, 2.0)])
+    with pytest.raises(ValueError, match="all-pass"):
+        DspAllPassBand(1_000.0, 0.0)
+
+
+def test_dsp_profile_reader_accepts_legacy_channels_without_new_filter_arrays() -> None:
+    payload = profile_to_dict(_profile())
+    for channel in payload["channels"]:
+        channel.pop("shelf_bands")
+        channel.pop("all_pass_bands")
+    profile = profile_from_dict(payload)
+    assert all(not channel.shelf_bands for channel in profile.channels)
+    assert all(not channel.all_pass_bands for channel in profile.channels)
+
+
+def test_dsp_profile_reader_rejects_non_numeric_shelf_values() -> None:
+    payload = profile_to_dict(_profile())
+    payload["channels"][0]["shelf_bands"][0]["slope"] = True
+    with pytest.raises(ValueError, match="Invalid DSP profile"):
+        profile_from_dict(payload)
+
+
+def test_dsp_profile_reader_rejects_invalid_all_pass_q() -> None:
+    payload = profile_to_dict(_profile())
+    payload["channels"][0]["all_pass_bands"][0]["q"] = 0.0
+    with pytest.raises(ValueError, match="Invalid DSP profile"):
+        profile_from_dict(payload)
