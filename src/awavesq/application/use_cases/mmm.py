@@ -14,6 +14,7 @@ from awavesq.domain.measurement import MmmSettings
 class MmmAnalysisResult:
     frequencies_hz: np.ndarray
     valid_mask: np.ndarray
+    resolution_confidence: np.ndarray
     raw_response_db: np.ndarray
     normalized_response_db: np.ndarray
     segments_averaged: int
@@ -35,6 +36,16 @@ class MmmAnalysisResult:
             raise ValueError("MMM validity mask must match the frequency axis.")
         mask.setflags(write=False)
         object.__setattr__(self, "valid_mask", mask)
+        resolution = np.array(self.resolution_confidence, dtype=np.float64, copy=True)
+        if (
+            resolution.shape != self.frequencies_hz.shape
+            or not np.all(np.isfinite(resolution))
+            or np.any(resolution < 0.0)
+            or np.any(resolution > 1.0)
+        ):
+            raise ValueError("MMM resolution confidence must match the frequency axis and be in 0..1.")
+        resolution.setflags(write=False)
+        object.__setattr__(self, "resolution_confidence", resolution)
 
 
 class AnalyzeMmm:
@@ -75,6 +86,13 @@ class AnalyzeMmm:
         return MmmAnalysisResult(
             frequencies_hz=frequencies,
             valid_mask=np.isfinite(raw),
+            resolution_confidence=np.clip(
+                frequencies
+                * (2.0 ** (1.0 / 96.0) - 2.0 ** (-1.0 / 96.0))
+                / (settings.acquisition.sample_rate_hz / settings.segment_length_samples),
+                0.0,
+                1.0,
+            ),
             raw_response_db=raw,
             normalized_response_db=normalized,
             segments_averaged=segments,
