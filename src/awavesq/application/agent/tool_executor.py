@@ -75,13 +75,19 @@ class ToolExecutor:
     async def execute(self, call: ModelToolCall) -> ToolExecutionResult:
         tool = self._registry.get(call.name)
         validate_tool_arguments(tool.input_schema, call.arguments)
-        digest = _digest_arguments(call.arguments)
+        # Snapshot before the first await: model-owned mappings may otherwise
+        # be mutated while audit persistence is in progress (TOCTOU).
+        arguments = _json_compatible(call.arguments)
+        if not isinstance(arguments, dict):
+            raise TypeError("Tool arguments must be a JSON object.")
+        safe_call = ModelToolCall(call.call_id, call.name, arguments)
+        digest = _digest_arguments(arguments)
         await self._audit(
-            "tool_requested", tool.name, call.call_id, digest, "validated"
+            "tool_requested", tool.name, safe_call.call_id, digest, "validated"
         )
         if tool.mutating:
             confirmation_id = uuid4().hex
-            self._pending[confirmation_id] = _PendingExecution(tool, call, digest)
+            self._pending[confirmation_id] = _PendingExecution(tool, safe_call, digest)
             await self._audit(
                 "confirmation_requested",
                 tool.name,
@@ -95,7 +101,7 @@ class ToolExecutor:
                 status=ToolExecutionStatus.CONFIRMATION_REQUIRED,
                 confirmation_id=confirmation_id,
             )
-        return await self._run(tool, call, digest)
+        return await self._run(tool, safe_call, digest)
 
     async def record_rejection(self, call: ModelToolCall, reason: str) -> None:
         """Audit a rejected untrusted model call without storing its raw arguments."""
@@ -213,9 +219,24 @@ class ToolExecutor:
         )
 
 
+def _json_compatible(value: object) -> object:
+    """Copy supported argument values into detached JSON-compatible objects."""
+    if isinstance(value, Mapping):
+        if any(not isinstance(key, str) for key in value):
+            raise TypeError("Tool argument object keys must be strings.")
+        return {key: _json_compatible(child) for key, child in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_json_compatible(child) for child in value]
+    if value is None or isinstance(value, (str, bool, int)):
+        return value
+    if isinstance(value, float) and math.isfinite(value):
+        return value
+    raise TypeError(f"Unsupported tool argument value: {type(value).__name__}.")
+
+
 def _digest_arguments(arguments: Mapping[str, object]) -> str:
     canonical = json.dumps(
-        arguments,
+        _json_compatible(arguments),
         sort_keys=True,
         separators=(",", ":"),
         ensure_ascii=False,
@@ -227,7 +248,7 @@ def _digest_arguments(arguments: Mapping[str, object]) -> str:
 def _safe_digest_arguments(arguments: object) -> str:
     try:
         canonical = json.dumps(
-            arguments,
+            _json_compatible(arguments),
             sort_keys=True,
             separators=(",", ":"),
             ensure_ascii=False,
