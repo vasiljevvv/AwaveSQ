@@ -12,6 +12,7 @@ from awavesq.infrastructure.assistant_conversation import (
 from awavesq.infrastructure.cloud_provider_settings_service import (
     build_windows_cloud_provider_settings_service,
 )
+from awavesq.infrastructure.ollama_local_model import OllamaLocalConfig, OllamaLocalModel
 from awavesq.infrastructure.project_storage import ProjectArchiveStorage
 from awavesq.ui.main_window import AwaveSQMainWindow
 
@@ -24,7 +25,11 @@ def main() -> int:
     assistant_service_factory = None
     if sys.platform == "win32":
         def create_assistant_service():
-            return build_windows_assistant_conversation_service(project_session)
+            local_model = OllamaLocalModel(OllamaLocalConfig(model="qwen3:8b"))
+            return build_windows_assistant_conversation_service(
+                project_session,
+                local_model=local_model,
+            )
 
         assistant_service_factory = create_assistant_service
     window = AwaveSQMainWindow(
