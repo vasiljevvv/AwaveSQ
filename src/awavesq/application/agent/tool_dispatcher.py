@@ -64,7 +64,6 @@ class ToolCallDispatcher:
                 )
             except PermissionError as exc:
                 reason = str(exc)
-                await self._executor.record_rejection(call, reason)
                 result = ToolExecutionResult(
                     call_id=call.call_id,
                     tool_name=call.name,
