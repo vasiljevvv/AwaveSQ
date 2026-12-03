@@ -119,7 +119,7 @@ class AssistantConversationWidget(QWidget):
         self.status.setWordWrap(True)
         root.addWidget(self.status)
 
-        self.allow_cloud.toggled.connect(self._update_send_state)
+        self.allow_cloud.toggled.connect(self._consent_changed)
         self.message_input.textChanged.connect(self._update_send_state)
         self.message_input.returnPressed.connect(self._send)
         self.send_button.clicked.connect(self._send)
@@ -143,6 +143,18 @@ class AssistantConversationWidget(QWidget):
         }
         self.mode_info.setText(descriptions[mode])
 
+    def _consent_changed(self, allowed: bool) -> None:
+        self._update_send_state()
+        if allowed:
+            self.status.setText(
+                "Облачная отправка разрешена. Текст переписки будет передаваться "
+                "выбранному провайдеру до отключения этого флажка."
+            )
+        else:
+            self.status.setText(
+                "Облачная отправка выключена. Локальная модель пока не подключена."
+            )
+
     def _update_send_state(self) -> None:
         enabled = (
             self.allow_cloud.isChecked()
@@ -153,12 +165,6 @@ class AssistantConversationWidget(QWidget):
         self.message_input.setEnabled(
             not (self._worker is not None and self._worker.isRunning())
         )
-        if not self.allow_cloud.isChecked():
-            self.status.setText(
-                "Облачная отправка выключена. Локальная модель пока не подключена."
-            )
-        elif not (self._worker is not None and self._worker.isRunning()):
-            self.status.setText("Сообщение будет отправлено выбранному облачному провайдеру.")
 
     def _send(self) -> None:
         if not self.allow_cloud.isChecked():
