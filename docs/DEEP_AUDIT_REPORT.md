@@ -214,3 +214,20 @@ This prevents robust reproducibility and makes it difficult for an AI agent to d
 `DspProfile` validated the sample rate but did not check PEQ, shelf or All-Pass center frequencies against that profile's Nyquist frequency. Invalid profiles could therefore be saved and only fail later when a response calculation attempted to design the filters.
 
 **Correction committed:** `DspProfile` now rejects all PEQ, shelf and All-Pass frequencies at or above Nyquist; parameterized tests cover all three filter types.
+
+
+### H-11 — Frozen result objects still expose mutable NumPy buffers
+
+Several result dataclasses are declared frozen but retain writable NumPy arrays. This includes `SweepAnalysis`, `SweepSumResponse`, crossover solution values and `MmmAnalysisResult`. A caller can mutate the arrays after analysis, changing later plots/sums or invalidating the relationship between a stored result and its source.
+
+Copy result arrays at the application/core boundary and mark them read-only, as already done by `AutoEqResult`, `CalibrationCurve` and `DspChannelResponse`. Add tests that attempted writes fail and that caller-owned input arrays cannot mutate stored results.
+
+### H-12 — A10D phase-rotation transfer model still needs hardware characterization
+
+`apply_channel_controls` currently models phase rotation as a frequency-independent complex multiplier `exp(j·theta)`, with no change in group delay. That is internally consistent with a pure constant phase offset, but no A10D hardware measurement or vendor response characterization has confirmed that this is the exact transfer behavior of the processor's phase-rotation control.
+
+Before using phase rotation as an optimizer variable, compare measured A10D responses at several settings (including 0°, 90°, 180°, 270° and 360°) and verify magnitude, phase and group delay across frequency. Keep the model marked as an assumption until this acceptance test passes.
+
+### H-13 — Ollama download percentage is not a guaranteed whole-model percentage
+
+The bootstrap parses any percentage printed by `ollama pull` and places it directly in one progress bar. The CLI can report progress for individual layers, so the percentage may reset or describe only the currently transferred layer rather than aggregate model completion. A future implementation should use Ollama's structured pull progress and aggregate `completed/total` bytes across layers, or label the display explicitly as per-layer progress.
