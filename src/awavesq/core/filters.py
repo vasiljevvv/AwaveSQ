@@ -5,8 +5,10 @@ b0,b1,b2,a1,a2 ordering. This module has no DSP hardware or UI dependencies.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from __future__ import annotations
+
 import math
+from dataclasses import dataclass
 
 import numpy as np
 
