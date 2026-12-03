@@ -167,15 +167,18 @@ class CloudProviderSettingsWidget(QWidget):
         )
 
     def _provider(self) -> CloudProvider:
-        provider = self.provider_combo.currentData()
-        if not isinstance(provider, CloudProvider):
+        value = self.provider_combo.currentData()
+        if value is None:
             raise RuntimeError("Не выбран AI-провайдер.")
-        return provider
+        try:
+            return CloudProvider(str(value))
+        except ValueError as exc:
+            raise RuntimeError("Выбран неизвестный AI-провайдер.") from exc
 
     def _load(self) -> None:
         preferences = self._service.load_preferences()
         provider = preferences.selected_provider
-        index = self.provider_combo.findData(provider)
+        index = self.provider_combo.findData(provider.value if provider is not None else None)
         if index >= 0:
             self.provider_combo.setCurrentIndex(index)
         self._yandex_folder.setText(preferences.yandex_folder_id)
@@ -195,8 +198,8 @@ class CloudProviderSettingsWidget(QWidget):
     def _provider_changed(self) -> None:
         index = self.provider_combo.currentIndex()
         self.pages.setCurrentIndex(max(0, index))
-        provider = self.provider_combo.currentData()
-        selected = isinstance(provider, CloudProvider)
+        provider_value = self.provider_combo.currentData()
+        selected = provider_value is not None
         self._delete.setEnabled(selected)
         self._test.setEnabled(selected)
         self._save.setEnabled(selected)
@@ -205,6 +208,7 @@ class CloudProviderSettingsWidget(QWidget):
             self._credential.clear()
             self._status.clear()
             return
+        provider = CloudProvider(str(provider_value))
         configured = self._service.credential_is_configured(provider)
         self._credential_status.setText(
             "Ключ сохранён в Windows Credential Manager."
