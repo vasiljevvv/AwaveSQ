@@ -27,6 +27,10 @@ class RecordingAudit:
         self.events.append(event)
 
 
+async def _approval_current(_: Mapping[str, object]) -> bool:
+    return True
+
+
 def _schema() -> Mapping[str, object]:
     return {
         "type": "object",
@@ -113,7 +117,7 @@ def test_mutating_tool_never_runs_before_explicit_confirmation() -> None:
         registry = ToolRegistry()
         registry.register(ApplicationTool(
             "update_profile", "Update DSP profile",
-            _schema(), True, handler,
+            _schema(), True, handler, _approval_current,
         ))
         audit = RecordingAudit()
         executor = ToolExecutor(registry, audit)
@@ -149,7 +153,7 @@ def test_declined_mutation_is_single_use_and_never_invoked() -> None:
         registry.register(ApplicationTool(
             "delete_measurement", "Delete a measurement",
             {"type": "object", "properties": {}, "additionalProperties": False},
-            True, handler,
+            True, handler, _approval_current,
         ))
         audit = RecordingAudit()
         executor = ToolExecutor(registry, audit)
@@ -188,7 +192,7 @@ def test_registered_schema_is_deeply_detached_and_immutable() -> None:
         "additionalProperties": False,
     }
     tool = ApplicationTool(
-        "set_gain", "Set a bounded gain", source_schema, True, handler
+        "set_gain", "Set a bounded gain", source_schema, True, handler, _approval_current
     )
     registry = ToolRegistry()
     registry.register(tool)
@@ -292,7 +296,7 @@ def test_completed_tool_is_not_misreported_as_failed_if_completion_audit_fails()
         registry.register(ApplicationTool(
             "update_profile", "Update DSP profile",
             {"type": "object", "properties": {}, "additionalProperties": False},
-            True, handler,
+            True, handler, _approval_current,
         ))
         executor = ToolExecutor(registry, FailingAudit("tool_completed"))
         pending = await executor.execute(
@@ -319,7 +323,7 @@ def test_handler_failure_and_audit_failure_are_reported_as_ambiguous() -> None:
         registry.register(ApplicationTool(
             "write_project", "Write project",
             {"type": "object", "properties": {}, "additionalProperties": False},
-            True, handler,
+            True, handler, _approval_current,
         ))
         executor = ToolExecutor(registry, FailingAudit("tool_failed"))
         pending = await executor.execute(
@@ -407,7 +411,7 @@ def test_confirmation_audit_failure_does_not_leave_an_orphaned_pending_action() 
         registry.register(ApplicationTool(
             "update_profile", "Update DSP profile",
             {"type": "object", "properties": {}, "additionalProperties": False},
-            True, handler,
+            True, handler, _approval_current,
         ))
         executor = ToolExecutor(registry, FailingAudit("confirmation_requested"))
         with pytest.raises(OSError, match="simulated audit storage failure"):
