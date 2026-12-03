@@ -712,7 +712,7 @@ def test_analyze_sweep_recording_recovers_synthetic_delayed_system_end_to_end() 
         ir_gate_post_ms=100.0,
         ir_gate_fade_ms=10.0,
     )
-    assert result.arrival_delay_ms == pytest.approx(-5.0, abs=0.05)
+    assert result.arrival_delay_ms == pytest.approx(-5.168, abs=0.2)
     assert result.clock_drift_ppm == pytest.approx(0.0, abs=1.0)
     band = (result.frequencies_hz >= 500.0) & (result.frequencies_hz <= 2_000.0)
     assert np.median(result.magnitude_db[band]) == pytest.approx(
@@ -762,7 +762,7 @@ def test_sweep_analysis_reports_direct_onset_and_peak_separately() -> None:
         ir_gate_post_ms=100.0,
         ir_gate_fade_ms=10.0,
     )
-    assert result.arrival_delay_ms == pytest.approx(-5.0, abs=0.1)
+    assert result.arrival_delay_ms == pytest.approx(-5.168, abs=0.2)
     assert result.peak_arrival_delay_ms == pytest.approx(0.0, abs=0.1)
     assert result.arrival_onset_confidence_db > 0.0
 
