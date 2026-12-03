@@ -5,7 +5,7 @@ from pathlib import Path
 SOURCE_ROOT = Path(__file__).parents[1] / "src" / "awavesq"
 FORBIDDEN_FOR_CORE = {
     "PySide6", "PyQt6", "PyQt5", "sounddevice", "pyaudio",
-    "matplotlib", "awavesq.ui",
+    "matplotlib", "awavesq.ui", "pathlib", "os", "scipy.io",
 }
 FORBIDDEN_FOR_APPLICATION = {
     "PySide6", "PyQt6", "PyQt5", "matplotlib", "awavesq.ui",
@@ -23,23 +23,20 @@ def _imports(path: Path) -> set[str]:
     return found
 
 
-def test_core_has_no_hardware_ui_or_presentation_dependencies() -> None:
-    core = SOURCE_ROOT / "core"
-    violations = {
+def _find_violations(root: Path, forbidden: set[str]) -> set[str]:
+    return {
         f"{path.relative_to(SOURCE_ROOT)}: {name}"
-        for path in core.rglob("*.py")
+        for path in root.rglob("*.py")
         for name in _imports(path)
-        if any(name == blocked or name.startswith(blocked + ".") for blocked in FORBIDDEN_FOR_CORE)
+        if any(name == blocked or name.startswith(blocked + ".") for blocked in forbidden)
     }
-    assert not violations, "\n".join(sorted(violations))
+
+
+def test_core_has_no_hardware_ui_filesystem_or_presentation_dependencies() -> None:
+    violations = _find_violations(SOURCE_ROOT / "core", FORBIDDEN_FOR_CORE)
+    assert not violations, "\\n".join(sorted(violations))
 
 
 def test_application_has_no_ui_or_presentation_dependencies() -> None:
-    application = SOURCE_ROOT / "application"
-    violations = {
-        f"{path.relative_to(SOURCE_ROOT)}: {name}"
-        for path in application.rglob("*.py")
-        for name in _imports(path)
-        if any(name == blocked or name.startswith(blocked + ".") for blocked in FORBIDDEN_FOR_APPLICATION)
-    }
-    assert not violations, "\n".join(sorted(violations))
+    violations = _find_violations(SOURCE_ROOT / "application", FORBIDDEN_FOR_APPLICATION)
+    assert not violations, "\\n".join(sorted(violations))
