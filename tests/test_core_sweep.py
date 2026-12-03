@@ -345,3 +345,18 @@ def test_coherent_sum_rejects_mismatched_frequency_magnitude_phase_shapes() -> N
     )
     with pytest.raises(ValueError, match="одинаковую 1D-форму"):
         sweep.coherent_sum_responses({"a": base, "b": malformed})
+
+
+
+def test_sweep_rejects_boolean_channel_index() -> None:
+    with pytest.raises(TypeError, match="целым индексом"):
+        sweep.build_sweep_stimulus(sweep_channel=True)
+
+
+def test_timing_marker_detection_rejects_fractional_search_window() -> None:
+    marker = sweep._make_marker(48_000, 0.025, 1_500.0, 12_000.0, -12.0)
+    recording = np.zeros(30_000, dtype=np.float64)
+    with pytest.raises(TypeError, match="целым числом отсчётов"):
+        sweep.detect_timing_markers(
+            recording, marker, 15_000, first_search_samples=1_000.5
+        )
