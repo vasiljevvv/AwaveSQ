@@ -485,7 +485,13 @@ class PhaseAlignment:
 
 
 def phase_at_frequency(analysis: SweepAnalysis, frequency_hz: float) -> float:
-    """Interpolate unwrapped phase on a logarithmic frequency axis."""
+    """Interpolate unwrapped phase linearly on the physical (Hz) frequency axis.
+
+    Magnitude is commonly interpolated on a logarithmic frequency axis, but
+    phase is a function of linear frequency: a pure time delay has
+    phi(f) = -2*pi*f*t. Interpolating phase against log(f) biases delay and
+    crossover phase estimates between measured FFT bins.
+    """
     frequency = _finite_real(frequency_hz, "Частота анализа фазы")
     if frequency <= 0:
         raise ValueError("Частота для анализа фазы должна быть положительной.")
@@ -510,7 +516,7 @@ def phase_at_frequency(analysis: SweepAnalysis, frequency_hz: float) -> float:
             f"Частота {frequency:.1f} Hz находится вне измеренного диапазона "
             f"{f[0]:.1f}…{f[-1]:.1f} Hz."
         )
-    return float(np.interp(np.log(frequency), np.log(f), phase))
+    return float(np.interp(frequency, f, phase))
 
 
 def calculate_phase_alignment(
@@ -631,7 +637,9 @@ def coherent_sum_responses(
     phase_rotation_deg = phase_rotation_deg or {}
     for component_id, (f, magnitude, phase) in cleaned.items():
         mag = np.interp(np.log(grid), np.log(f), magnitude)
-        ph = np.interp(np.log(grid), np.log(f), phase)
+        # Phase must be interpolated against linear Hz, not log frequency:
+        # this preserves the linear phase slope of a pure propagation delay.
+        ph = np.interp(grid, f, phase)
         gain = _finite_real(gains_db.get(component_id, 0.0), f"{component_id}: Gain")
         delay = _finite_real(delays_ms.get(component_id, 0.0), f"{component_id}: Delay")
         rotation = _finite_real(phase_rotation_deg.get(component_id, 0.0), f"{component_id}: Phase Rotation")
