@@ -5,9 +5,9 @@ contains no audio-device access, UI or project-file I/O.
 """
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from fractions import Fraction
-import math
 
 import numpy as np
 from scipy.signal import fftconvolve, resample_poly
