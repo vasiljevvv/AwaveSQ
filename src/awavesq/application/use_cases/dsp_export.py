@@ -2,7 +2,13 @@
 from __future__ import annotations
 
 from awavesq.core.autoeq import AutoEqResult
-from awavesq.domain.dsp import DspChannelConfig, DspEqBand, DspProfile
+from awavesq.domain.dsp import (
+    DspAllPassBand,
+    DspChannelConfig,
+    DspEqBand,
+    DspProfile,
+    DspShelfBand,
+)
 
 
 class BuildDspProfile:
@@ -17,6 +23,9 @@ class BuildDspProfile:
         autoeq: AutoEqResult,
         delay_ms: float = 0.0,
         polarity_inverted: bool = False,
+        shelf_bands: tuple[DspShelfBand, ...] = (),
+        all_pass_bands: tuple[DspAllPassBand, ...] = (),
+        phase_rotation_deg: float = 0.0,
     ) -> DspProfile:
         bands = tuple(
             DspEqBand(
@@ -32,6 +41,9 @@ class BuildDspProfile:
             delay_ms=delay_ms,
             polarity_inverted=polarity_inverted,
             eq_bands=bands,
+            shelf_bands=shelf_bands,
+            all_pass_bands=all_pass_bands,
+            phase_rotation_deg=phase_rotation_deg,
         )
         return DspProfile(
             name=profile_name,
