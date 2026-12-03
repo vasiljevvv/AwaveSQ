@@ -1,0 +1,107 @@
+import numpy as np
+import pytest
+
+from awavesq.application.use_cases.dsp_response import CalculateDspChannelResponse
+from awavesq.core.channel_response import apply_channel_controls, group_delay_ms
+from awavesq.domain.dsp import (
+    DspAllPassBand,
+    DspChannelConfig,
+    DspEqBand,
+    DspShelfBand,
+)
+
+
+def test_channel_controls_apply_gain_delay_polarity_and_rotation() -> None:
+    frequencies = np.array([0.0, 100.0, 1_000.0, 5_000.0])
+    response = np.ones(frequencies.size, dtype=np.complex128)
+    actual = apply_channel_controls(
+        response,
+        frequencies,
+        sample_rate_hz=48_000,
+        preamp_db=6.0,
+        delay_ms=1.0,
+        polarity_inverted=True,
+        phase_rotation_deg=30.0,
+    )
+    expected = -(10.0 ** (6.0 / 20.0)) * np.exp(
+        -2j * np.pi * frequencies * 0.001
+    ) * np.exp(1j * np.deg2rad(30.0))
+    np.testing.assert_allclose(actual, expected, rtol=1e-12, atol=1e-12)
+
+
+def test_channel_controls_reject_phase_rotation_off_hardware_grid() -> None:
+    with pytest.raises(ValueError, match="6-degree"):
+        apply_channel_controls(
+            np.ones(3), np.array([100.0, 200.0, 300.0]),
+            sample_rate_hz=48_000, phase_rotation_deg=5.999,
+        )
+
+
+def test_group_delay_recovers_known_pure_delay() -> None:
+    frequencies = np.linspace(20.0, 20_000.0, 4096)
+    delay_seconds = 0.0025
+    response = np.exp(-2j * np.pi * frequencies * delay_seconds)
+    actual = group_delay_ms(response, frequencies)
+    np.testing.assert_allclose(actual[2:-2], delay_seconds * 1000.0, atol=1e-9)
+
+
+def test_group_delay_rejects_non_monotonic_axis_and_response_zeros() -> None:
+    with pytest.raises(ValueError, match="strictly increasing"):
+        group_delay_ms(np.ones(3), np.array([100.0, 300.0, 200.0]))
+    with pytest.raises(ValueError, match="zeros"):
+        group_delay_ms(np.array([1.0, 0.0, 1.0]), np.array([100.0, 200.0, 300.0]))
+
+
+def test_calculate_channel_response_combines_all_supported_iir_filters() -> None:
+    channel = DspChannelConfig(
+        channel_id="front_left",
+        preamp_db=-2.0,
+        delay_ms=1.25,
+        polarity_inverted=True,
+        eq_bands=(DspEqBand(1_000.0, -3.0, 1.1),),
+        shelf_bands=(
+            DspShelfBand("low_shelf", 100.0, 2.0),
+            DspShelfBand("high_shelf", 10_000.0, 1.5),
+        ),
+        all_pass_bands=(DspAllPassBand(700.0, 0.8),),
+        phase_rotation_deg=24.0,
+    )
+    frequencies = np.geomspace(20.0, 20_000.0, 2048)
+    result = CalculateDspChannelResponse().execute(channel, frequencies, 48_000)
+    assert result.complex_response.shape == frequencies.shape
+    assert result.magnitude_db.shape == frequencies.shape
+    assert result.phase_rad.shape == frequencies.shape
+    assert result.group_delay_ms.shape == frequencies.shape
+    assert np.all(np.isfinite(result.complex_response))
+    assert np.all(np.isfinite(result.group_delay_ms))
+    np.testing.assert_array_equal(result.frequencies_hz, frequencies)
+
+
+def test_all_pass_changes_phase_without_changing_magnitude() -> None:
+    plain = DspChannelConfig(channel_id="plain")
+    with_allpass = DspChannelConfig(
+        channel_id="ap", all_pass_bands=(DspAllPassBand(1_000.0, 0.7),)
+    )
+    frequencies = np.geomspace(20.0, 20_000.0, 2048)
+    use_case = CalculateDspChannelResponse()
+    base = use_case.execute(plain, frequencies, 48_000)
+    changed = use_case.execute(with_allpass, frequencies, 48_000)
+    np.testing.assert_allclose(changed.magnitude_db, base.magnitude_db, atol=1e-10)
+    assert np.max(np.abs(changed.phase_rad - base.phase_rad)) > 0.1
+
+
+@pytest.mark.parametrize(
+    ("frequencies", "sample_rate"),
+    [
+        (np.array([100.0, 200.0, 150.0]), 48_000),
+        (np.array([100.0, 200.0, 30_000.0]), 48_000),
+        (np.array([100.0, np.nan, 300.0]), 48_000),
+    ],
+)
+def test_calculate_channel_response_rejects_invalid_frequency_axis(
+    frequencies: np.ndarray, sample_rate: int
+) -> None:
+    with pytest.raises(ValueError):
+        CalculateDspChannelResponse().execute(
+            DspChannelConfig(channel_id="left"), frequencies, sample_rate
+        )
