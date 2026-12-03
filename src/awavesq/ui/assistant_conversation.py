@@ -156,9 +156,9 @@ class AssistantConversationWidget(QWidget):
         self._worker.completed.connect(self._turn_completed)
         self._worker.failed.connect(self._turn_failed)
         self._worker.finished.connect(self._update_send_state)
+        self._worker.start()
         self.status.setText("Ожидание ответа…")
         self._update_send_state()
-        self._worker.start()
 
     def _turn_completed(self, result: object) -> None:
         if not isinstance(result, AssistantTurnResult):
