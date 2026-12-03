@@ -59,8 +59,14 @@ def acoustic_crossover_target(
     order: int = 4,
     alignment: str = "lowpass",
     family: str = "Linkwitz-Riley",
+    sample_rate_hz: float | None = None,
 ) -> np.ndarray:
-    """Return ideal LR or Butterworth acoustic magnitude (linear amplitude)."""
+    """Return ideal LR or Butterworth acoustic magnitude (linear amplitude).
+
+    When a sample rate is supplied, use the bilinear-transform prewarped
+    frequency ratio so the target matches the digital IIR realization.
+    Without it, return the analog-prototype target.
+    """
     frequencies = _axis(frequencies_hz)
     fc = _real(frequency_hz, "Crossover frequency")
     if fc <= 0.0:
@@ -74,7 +80,19 @@ def acoustic_crossover_target(
     if not isinstance(family, str):
         raise TypeError("Filter family must be a string.")
     key = family.strip().lower().replace("-", "").replace(" ", "")
-    log_ratio = np.log(frequencies) - math.log(fc)
+    if sample_rate_hz is None:
+        log_ratio = np.log(frequencies) - math.log(fc)
+    else:
+        sample_rate = _real(sample_rate_hz, "Sample rate")
+        if sample_rate < 8_000.0 or fc >= sample_rate / 2.0:
+            raise ValueError("Sample rate must be >=8000 Hz and Fc below Nyquist.")
+        if frequencies[-1] > sample_rate / 2.0:
+            raise ValueError("Frequency axis cannot exceed Nyquist.")
+        warped = np.tan(np.pi * frequencies / sample_rate)
+        warped_cutoff = math.tan(math.pi * fc / sample_rate)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            log_ratio = np.log(warped) - math.log(warped_cutoff)
+        log_ratio = np.where(frequencies >= sample_rate / 2.0, np.inf, log_ratio)
     if key in ("linkwitzriley", "lr"):
         # A true LR-N target is the squared magnitude of a Butterworth N/2
         # prototype. Both branches are therefore -6.0206 dB at Fc.
@@ -88,6 +106,24 @@ def acoustic_crossover_target(
             return np.exp(-0.5 * np.logaddexp(0.0, exponent))
         return np.exp(-0.5 * np.logaddexp(0.0, -exponent))
     raise ValueError("Supported acoustic target families are Linkwitz-Riley and Butterworth.")
+
+
+def _log_frequency_weights(frequencies_hz: np.ndarray) -> np.ndarray:
+    """Equalize local log-frequency density without weighting gaps between windows."""
+    log_f = np.log(frequencies_hz)
+    if log_f.size < 2:
+        return np.ones(log_f.size, dtype=np.float64)
+    differences = np.diff(log_f)
+    typical_spacing = float(np.median(differences))
+    boundaries = np.flatnonzero(differences > 3.0 * typical_spacing) + 1
+    weights = np.empty(log_f.size, dtype=np.float64)
+    for indices in np.split(np.arange(log_f.size), boundaries):
+        if indices.size == 1:
+            weights[indices] = 1.0
+            continue
+        local_spacing = np.gradient(log_f[indices])
+        weights[indices] = np.sqrt(local_spacing / np.mean(local_spacing))
+    return weights
 
 
 def _design_lr_sections(
@@ -146,7 +182,9 @@ def synthesize_acoustic_crossover(
         raise ValueError("Acoustic order must be 2, 4, 6 or 8.")
     if not 0.30 < q_limit <= 15.0:
         raise ValueError("max_q must be greater than 0.30 and at most 15.")
-    target_amp = acoustic_crossover_target(frequencies, fc, acoustic_order, alignment, family)
+    target_amp = acoustic_crossover_target(
+        frequencies, fc, acoustic_order, alignment, family, sample_rate
+    )
     target_db = 20.0 * np.log10(np.maximum(target_amp, 1e-9))
 
     if reference_band_hz is not None:
@@ -180,9 +218,7 @@ def synthesize_acoustic_crossover(
     if fit_f.size < 24:
         raise ValueError("At least 24 points are required around the crossover transition.")
     fit_measured, fit_target = normalized_measured[mask], target_db[mask]
-    log_f = np.log(fit_f)
-    spacing = np.gradient(log_f)
-    weights = np.sqrt(spacing / np.mean(spacing))
+    weights = _log_frequency_weights(fit_f)
     kind = high_pass if alignment == "highpass" else low_pass
     section_count = acoustic_order // 2
     key = family.strip().lower().replace("-", "").replace(" ", "")
@@ -278,13 +314,16 @@ def acoustic_bandpass_target(
     lowpass_frequency_hz: float,
     lowpass_order: int,
     family: str = "Linkwitz-Riley",
+    sample_rate_hz: float | None = None,
 ) -> np.ndarray:
     """Return the product of ideal acoustic HPF and LPF magnitude targets."""
     high = acoustic_crossover_target(
-        frequencies_hz, highpass_frequency_hz, highpass_order, "highpass", family
+        frequencies_hz, highpass_frequency_hz, highpass_order, "highpass", family,
+        sample_rate_hz,
     )
     low = acoustic_crossover_target(
-        frequencies_hz, lowpass_frequency_hz, lowpass_order, "lowpass", family
+        frequencies_hz, lowpass_frequency_hz, lowpass_order, "lowpass", family,
+        sample_rate_hz,
     )
     return high * low
 
@@ -337,7 +376,8 @@ def synthesize_acoustic_bandpass(
         raise ValueError("Supported families are Linkwitz-Riley and Butterworth.")
 
     target_amp = acoustic_bandpass_target(
-        frequencies, hp_fc, int(highpass_order), lp_fc, int(lowpass_order), family
+        frequencies, hp_fc, int(highpass_order), lp_fc, int(lowpass_order), family,
+        sample_rate,
     )
     target_db = 20.0 * np.log10(np.maximum(target_amp, 1e-9))
     if reference_band_hz is None:
@@ -375,9 +415,7 @@ def synthesize_acoustic_bandpass(
     if fit_f.size < 32:
         raise ValueError("At least 32 points are required across the two transition regions.")
     fit_measured, fit_target = normalized_measured[fit_mask], target_db[fit_mask]
-    log_f = np.log(fit_f)
-    spacing = np.gradient(log_f)
-    weights = np.sqrt(spacing / np.mean(spacing))
+    weights = _log_frequency_weights(fit_f)
     hp_sections, lp_sections = int(highpass_order) // 2, int(lowpass_order) // 2
 
     def build_lr(parameters: np.ndarray) -> tuple[Biquad, ...]:
