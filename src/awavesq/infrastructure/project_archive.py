@@ -16,7 +16,12 @@ import numpy as np
 from awavesq.domain.autoeq import AutoEqSettings
 from awavesq.domain.dsp import DspChannelConfig, DspEqBand, DspProfile
 from awavesq.domain.measurement import MmmSettings, MeasurementSettings, SweepSettings
-from awavesq.domain.project import Project, ProjectMeasurement, ProjectTargetCurve
+from awavesq.domain.project import (
+    Project,
+    ProjectAutoEqResult,
+    ProjectMeasurement,
+    ProjectTargetCurve,
+)
 
 _FORMAT = "awavesq-project"
 _VERSION = 1
@@ -105,6 +110,13 @@ def _project_to_manifest(project: Project) -> dict[str, Any]:
             "measurements": [asdict(item) for item in project.measurements],
             "dsp_profiles": [_dsp_to_dict(item) for item in project.dsp_profiles],
             "target_curves": [asdict(item) for item in project.target_curves],
+            "autoeq_results": [
+                {
+                    **asdict(item),
+                    "filters": [asdict(band) for band in item.filters],
+                }
+                for item in project.autoeq_results
+            ],
         },
     }
 
@@ -129,12 +141,14 @@ def _project_from_manifest(manifest: dict[str, Any]) -> Project:
     measurements = data.get("measurements", [])
     profiles = data.get("dsp_profiles", [])
     target_curves = data.get("target_curves", [])
+    autoeq_results = data.get("autoeq_results", [])
     if (
         not isinstance(measurements, list)
         or not isinstance(profiles, list)
         or not isinstance(target_curves, list)
+        or not isinstance(autoeq_results, list)
     ):
-        raise ValueError("Measurements, DSP profiles and target curves must be arrays.")
+        raise ValueError("Measurements, DSP profiles, target curves and AutoEQ results must be arrays.")
     return Project(
         name=data["name"],
         project_id=data["project_id"],
@@ -155,6 +169,24 @@ def _project_from_manifest(manifest: dict[str, Any]) -> Project:
                 levels_db=tuple(item["levels_db"]),
             )
             for item in target_curves
+        ),
+        autoeq_results=tuple(
+            ProjectAutoEqResult(
+                result_id=item["result_id"],
+                name=item["name"],
+                source_measurement_id=item["source_measurement_id"],
+                target_curve_id=item["target_curve_id"],
+                response_measurement_id=item["response_measurement_id"],
+                sample_rate_hz=item["sample_rate_hz"],
+                filters=tuple(DspEqBand(**band) for band in item["filters"]),
+                initial_rms_error_db=item["initial_rms_error_db"],
+                final_rms_error_db=item["final_rms_error_db"],
+                peak_boost_db=item["peak_boost_db"],
+                recommended_preamp_db=item["recommended_preamp_db"],
+                converged=item["converged"],
+                optimizer_evaluations=item["optimizer_evaluations"],
+            )
+            for item in autoeq_results
         ),
     )
 
