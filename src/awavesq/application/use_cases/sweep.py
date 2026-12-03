@@ -42,10 +42,14 @@ class AnalyzeSweep:
         *,
         max_drift_ppm: float = 5_000.0,
         min_marker_correlation: float = 0.2,
+        timing_reference_id: str | None = None,
+        timing_session_id: str | None = None,
     ) -> SweepAnalysis:
         return analyze_sweep_recording(
             recording,
             stimulus,
             max_drift_ppm=max_drift_ppm,
             min_marker_correlation=min_marker_correlation,
+            timing_reference_id=timing_reference_id,
+            timing_session_id=timing_session_id,
         )
