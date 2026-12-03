@@ -192,3 +192,30 @@ def test_project_target_curve_rejects_unrepresentably_large_integer() -> None:
         ProjectTargetCurve(
             str(uuid.uuid4()), "invalid", (20.0, 10**1000), (1.0, 0.0)
         )
+
+
+def test_project_archive_failed_save_preserves_existing_file(tmp_path) -> None:
+    measurement_id = str(uuid.uuid4())
+    project = Project(
+        "atomic save",
+        measurements=(
+            ProjectMeasurement(measurement_id, "invalid", "recording", 48_000, 4, 1),
+        ),
+    )
+    destination = tmp_path / "existing.awavesq"
+    destination.write_bytes(b"previous valid content")
+
+    with pytest.raises(ValueError, match="shape"):
+        save_project(project, {measurement_id: np.zeros(3)}, destination)
+
+    assert destination.read_bytes() == b"previous valid content"
+    assert list(tmp_path.glob("existing.awavesq.*.tmp")) == []
+
+
+def test_project_archive_rejects_duplicate_zip_entries(tmp_path) -> None:
+    path = tmp_path / "duplicate.awavesq"
+    with zipfile.ZipFile(path, "w") as archive:
+        archive.writestr("manifest.json", "{}")
+        archive.writestr("manifest.json", "{}")
+    with pytest.raises(ValueError, match="duplicate entries"):
+        load_project(path)
