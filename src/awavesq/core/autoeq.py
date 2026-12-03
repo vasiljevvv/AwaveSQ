@@ -72,6 +72,7 @@ class AutoEqResult:
     converged: bool
     optimizer_evaluations: int
     valid_mask: np.ndarray | None = None
+    confidence_weights: np.ndarray | None = None
 
     def __post_init__(self) -> None:
         for name in (
@@ -85,6 +86,10 @@ class AutoEqResult:
             mask = np.array(self.valid_mask, dtype=bool, copy=True)
             mask.setflags(write=False)
             object.__setattr__(self, "valid_mask", mask)
+        if self.confidence_weights is not None:
+            weights = np.array(self.confidence_weights, dtype=np.float64, copy=True)
+            weights.setflags(write=False)
+            object.__setattr__(self, "confidence_weights", weights)
 
 
 def _rms(values: np.ndarray) -> float:
@@ -386,4 +391,5 @@ def design_auto_eq(
         converged=converged,
         optimizer_evaluations=total_evaluations,
         valid_mask=grid_valid,
+        confidence_weights=grid_weights,
     )
