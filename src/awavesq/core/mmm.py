@@ -1,0 +1,166 @@
+"""Pure MMM signal generation and response analysis.
+
+This module is migrated from legacy commit fc2cb15a9acb2e4042d4faf5aeba28998ffe6782.
+Numerical behavior is intentionally preserved; hardware capture and file I/O remain
+outside the core.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import numpy as np
+
+from .calibration import CalibrationCurve
+
+
+@dataclass(frozen=True)
+class MmmResult:
+    frequencies_hz: np.ndarray
+    raw_response_db: np.ndarray
+    calibrated_response_db: np.ndarray
+    normalized_response_db: np.ndarray
+    input_recording: np.ndarray
+    output_reference: np.ndarray
+    sample_rate: int
+    duration_seconds: float
+    segments_averaged: int
+    output_peak: float
+    input_peak: float
+    input_rms: float
+    callback_warnings: tuple[str, ...]
+    normalization_band_hz: tuple[float, float] = (500.0, 1000.0)
+
+
+def reference_band_for_speaker(speaker_id: str | None) -> tuple[float, float]:
+    """Choose a sensible MMM shape reference band inside typical driver passbands."""
+    if str(speaker_id or "").startswith("mid_"):
+        return (150.0, 300.0)
+    if str(speaker_id or "") == "sub":
+        return (30.0, 60.0)
+    return (500.0, 1000.0)
+
+
+def generate_periodic_pink_noise(
+    sample_rate: int,
+    duration_seconds: float = 65536 / 48000,
+    level_dbfs: float = -3.0,
+    seed: int = 20261202,
+) -> np.ndarray:
+    """Create a 64k periodic pink-noise loop with a controlled peak dBFS level."""
+    if sample_rate < 8000:
+        raise ValueError("Частота дискретизации должна быть не ниже 8 кГц.")
+    if not -30.0 <= level_dbfs <= -0.1:
+        raise ValueError("Пиковый уровень шума должен быть от -30 до -0,1 dBFS.")
+    count = 65536
+    rng = np.random.default_rng(seed)
+    spectrum = np.fft.rfft(rng.standard_normal(count))
+    frequencies = np.fft.rfftfreq(count, 1.0 / sample_rate)
+    weights = np.zeros_like(frequencies)
+    weights[1:] = 1.0 / np.sqrt(frequencies[1:])
+    spectrum *= weights
+    noise = np.fft.irfft(spectrum, n=count)
+    noise -= np.mean(noise)
+    peak = float(np.max(np.abs(noise)))
+    if peak <= 0 or not np.isfinite(peak):
+        raise RuntimeError("Не удалось сформировать тестовый сигнал.")
+    noise *= (10.0 ** (level_dbfs / 20.0)) / peak
+    return np.asarray(noise, dtype=np.float32)
+
+
+def analyze_mmm_recording(
+    input_signal: np.ndarray,
+    output_reference: np.ndarray,
+    sample_rate: int,
+    calibration: CalibrationCurve | None = None,
+    segment_length: int = 65536,
+    hop_length: int = 4096,
+    reference_band_hz: tuple[float, float] = (500.0, 1000.0),
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, int]:
+    """Estimate spatially averaged magnitude response from paired input/output blocks.
+
+    This is a power-spectrum ratio. It is magnitude-only and intentionally does
+    not calculate phase, impulse response or arrival time.
+    """
+    incoming = np.asarray(input_signal, dtype=np.float64).reshape(-1)
+    outgoing = np.asarray(output_reference, dtype=np.float64).reshape(-1)
+    if sample_rate < 8000:
+        raise ValueError("Частота дискретизации должна быть не ниже 8 кГц.")
+    if incoming.size != outgoing.size:
+        raise ValueError("Входная запись и опорный сигнал имеют разную длину.")
+    if incoming.size < segment_length:
+        raise ValueError("Запись слишком короткая для спектрального анализа.")
+    if not (np.all(np.isfinite(incoming)) and np.all(np.isfinite(outgoing))):
+        raise ValueError("Запись содержит NaN или бесконечные значения; измерение недействительно.")
+    if segment_length < 1024 or hop_length < 1 or hop_length > segment_length:
+        raise ValueError("Некорректные параметры спектрального усреднения.")
+
+    window = np.ones(segment_length, dtype=np.float64)
+    scale = float(segment_length ** 2)
+    input_power = None
+    output_power = None
+    segments = 0
+    for start in range(0, incoming.size - segment_length + 1, hop_length):
+        x = incoming[start:start + segment_length]
+        y = outgoing[start:start + segment_length]
+        if not (np.all(np.isfinite(x)) and np.all(np.isfinite(y))):
+            continue
+        px = np.abs(np.fft.rfft(x * window)) ** 2 / scale
+        py = np.abs(np.fft.rfft(y * window)) ** 2 / scale
+        input_power = px if input_power is None else input_power + px
+        output_power = py if output_power is None else output_power + py
+        segments += 1
+
+    if segments < 2 or input_power is None or output_power is None:
+        raise ValueError("Недостаточно пригодных спектральных сегментов для MMM.")
+    input_power /= segments
+    output_power /= segments
+    fft_frequencies = np.fft.rfftfreq(segment_length, 1.0 / sample_rate)
+
+    # REW RTA 1/48-octave frequency resolution. Average power inside each
+    # logarithmic band; if a narrow low-frequency band contains no FFT bin,
+    # use its nearest FFT bin rather than inventing/interpolating energy.
+    centers = 1000.0 * (2.0 ** (np.arange(-300, 240, dtype=float) / 48.0))
+    centers = centers[(centers >= max(20.0, fft_frequencies[1])) &
+                      (centers <= min(20000.0, sample_rate / 2.0))]
+    band_input = np.empty(centers.size, dtype=float)
+    band_output = np.empty(centers.size, dtype=float)
+    half_ratio = 2.0 ** (1.0 / 96.0)
+    for index, center in enumerate(centers):
+        mask = (fft_frequencies >= center / half_ratio) & (fft_frequencies < center * half_ratio)
+        if np.any(mask):
+            band_input[index] = float(np.mean(input_power[mask]))
+            band_output[index] = float(np.mean(output_power[mask]))
+        else:
+            nearest = int(np.argmin(np.abs(fft_frequencies - center)))
+            band_input[index] = input_power[nearest]
+            band_output[index] = output_power[nearest]
+    frequencies = centers
+    valid = band_output > np.max(band_output) * 1e-12
+    response = np.full_like(frequencies, np.nan, dtype=float)
+    response[valid] = 10.0 * np.log10(
+        np.maximum(band_input[valid], 1e-30) / band_output[valid]
+    )
+    finite = np.isfinite(response)
+    if np.count_nonzero(finite) < 10:
+        raise ValueError("Недостаточная энергия тестового сигнала для расчёта АЧХ.")
+    response[~finite] = np.interp(
+        frequencies[~finite], frequencies[finite], response[finite]
+    )
+    calibrated = response.copy()
+    if calibration is not None:
+        calibrated += calibration.correction_at(frequencies)
+    reference_low, reference_high = map(float, reference_band_hz)
+    if not (np.isfinite(reference_low) and np.isfinite(reference_high)
+            and 0 < reference_low < reference_high):
+        raise ValueError("Некорректная опорная полоса нормировки MMM.")
+    reference_mask = (
+        (frequencies >= reference_low) & (frequencies <= reference_high)
+    )
+    if np.count_nonzero(reference_mask) < 3:
+        raise ValueError(
+            f"В опорной полосе {reference_low:.0f}–{reference_high:.0f} Hz "
+            "недостаточно точек для нормировки MMM."
+        )
+    reference_level = float(np.median(calibrated[reference_mask]))
+    normalized = calibrated - reference_level
+    return frequencies, response, normalized, segments
