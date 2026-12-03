@@ -216,7 +216,7 @@ def test_registered_schema_is_deeply_detached_and_immutable() -> None:
 
     # The provider-facing schema is a detached JSON-compatible copy. Mutating
     # it cannot affect the trusted validation schema used by the executor.
-    provider_schema = registry.model_tools()[0].input_schema
+    provider_schema = registry.model_tools(backend=ModelBackend.LOCAL)[0].input_schema
     provider_schema["properties"]["gain_db"]["maximum"] = 5000
     with pytest.raises(ValueError, match="exceeds its maximum"):
         validate_tool_arguments(tool.input_schema, {"gain_db": 7})
