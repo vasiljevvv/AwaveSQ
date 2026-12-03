@@ -121,7 +121,6 @@ def test_project_archive_rejects_unsafe_paths(tmp_path) -> None:
         load_project(path)
 
 
-
 def test_project_archive_rejects_oversized_npy_header_before_allocation() -> None:
     measurement = ProjectMeasurement(
         str(uuid.uuid4()), "oversized", "recording", 48_000, 100_000_001, 1
@@ -157,7 +156,6 @@ def test_project_archive_rejects_npy_payload_length_mismatch() -> None:
         _load_measurement_array(buffer.getvalue(), measurement)
 
 
-
 def test_project_rejects_modified_timestamp_before_creation() -> None:
     with pytest.raises(ValueError, match="earlier than created_at"):
         Project(
@@ -165,7 +163,6 @@ def test_project_rejects_modified_timestamp_before_creation() -> None:
             created_at="2026-01-02T00:00:00+00:00",
             modified_at="2026-01-01T23:59:59+00:00",
         )
-
 
 
 def test_project_target_curve_rejects_non_monotonic_frequency() -> None:
@@ -182,10 +179,16 @@ def test_project_target_curve_rejects_mismatched_points() -> None:
         )
 
 
-
 def test_project_archive_rejects_oversized_manifest_before_json_parse(tmp_path) -> None:
     path = tmp_path / "oversized-manifest.awavesq"
     with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
         archive.writestr("manifest.json", b" " * (16 * 1024**2 + 1))
     with pytest.raises(ValueError, match="manifest exceeds"):
         load_project(path)
+
+
+def test_project_target_curve_rejects_unrepresentably_large_integer() -> None:
+    with pytest.raises(ValueError, match="Target frequencies"):
+        ProjectTargetCurve(
+            str(uuid.uuid4()), "invalid", (20.0, 10**1000), (1.0, 0.0)
+        )
