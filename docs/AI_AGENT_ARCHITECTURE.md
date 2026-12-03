@@ -328,3 +328,26 @@ Mock transport tests cover request URL, Bearer authentication, tool-call
 translation, thinking-mode behavior, invalid HTTPS configuration, and
 application-level provider selection. Live connectivity and CI verification
 are separate gates; no live account or billing status is assumed.
+
+
+## Secure cloud credential storage
+
+- `application/ports/credentials.py` defines a provider-neutral secret-store
+  port. `CloudProviderCredentials` maps each `CloudProvider` to an isolated
+  account entry under the fixed service name `AwaveSQ.CloudAI`.
+- `infrastructure/windows_credentials.py` implements the port directly with
+  the native Windows Credential Manager generic-credential API. It does not
+  add a third-party package and does not fall back to plaintext files,
+  environment variables, or project archives.
+- Credentials are stored per provider, persist for the current Windows user,
+  and are limited to the native 2,560-byte credential-blob maximum.
+- On non-Windows systems the Windows adapter refuses to initialize. A
+  platform-specific secure adapter must be supplied rather than silently
+  weakening storage.
+- The application credential service validates provider identity, rejects
+  empty/oversized secrets, and supports save/load/delete/status operations.
+- Automated tests use an in-memory fake port; they do not read or write the
+  developer's real Windows credential vault.
+- A production composition root must instantiate the Windows adapter and
+  inject it. The provider-selection UI and model-connection check are still
+  separate delivery items.
