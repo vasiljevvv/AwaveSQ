@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -87,14 +88,14 @@ class ToolExecutor:
         )
         if tool.mutating:
             confirmation_id = uuid4().hex
-            self._pending[confirmation_id] = _PendingExecution(tool, safe_call, digest)
             await self._audit(
                 "confirmation_requested",
                 tool.name,
-                call.call_id,
+                safe_call.call_id,
                 digest,
                 "awaiting_user",
             )
+            self._pending[confirmation_id] = _PendingExecution(tool, safe_call, digest)
             return ToolExecutionResult(
                 call_id=call.call_id,
                 tool_name=tool.name,
