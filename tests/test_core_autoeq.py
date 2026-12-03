@@ -146,3 +146,47 @@ def test_autoeq_rejects_boolean_custom_config_values() -> None:
 
     with pytest.raises(TypeError, match="real numeric"):
         design_auto_eq(frequencies, np.zeros(300), _flat_target(), BooleanBoostConfig())
+
+
+def test_autoeq_excludes_invalid_frequency_regions_from_fit() -> None:
+    frequencies = np.geomspace(20.0, 20_000.0, 800)
+    defect = peaking_eq(48_000, 1_000.0, 5.0, 1.2)
+    measured = magnitude_db(frequency_response([defect], frequencies, 48_000))
+    valid = np.ones(frequencies.size, dtype=bool)
+    valid[(frequencies >= 700.0) & (frequencies <= 1_300.0)] = False
+    measured[~valid] = 120.0  # Invalid values must not steer the optimizer.
+    result = design_auto_eq(
+        frequencies, measured, _flat_target(),
+        AutoEqSettings(
+            frequency_min_hz=100.0,
+            frequency_max_hz=10_000.0,
+            max_filters=3,
+            smoothing_octaves=0.0,
+            max_nfev=100,
+        ),
+        valid_mask=valid,
+    )
+    assert result.valid_mask is not None
+    assert np.count_nonzero(~result.valid_mask) > 0
+    assert np.isnan(result.measured_smoothed_db[~result.valid_mask]).all()
+    assert np.isnan(result.residual_db[~result.valid_mask]).all()
+    assert np.isfinite(result.final_rms_error_db)
+
+
+def test_autoeq_rejects_insufficient_valid_measurement_points() -> None:
+    frequencies = np.geomspace(20.0, 20_000.0, 300)
+    valid = np.zeros(frequencies.size, dtype=bool)
+    valid[:15] = True
+    with pytest.raises(ValueError, match="at least 16 valid"):
+        design_auto_eq(
+            frequencies, np.zeros(300), _flat_target(), valid_mask=valid
+        )
+
+
+def test_autoeq_rejects_non_boolean_validity_mask() -> None:
+    frequencies = np.geomspace(20.0, 20_000.0, 300)
+    with pytest.raises(ValueError, match="boolean array"):
+        design_auto_eq(
+            frequencies, np.zeros(300), _flat_target(),
+            valid_mask=np.ones(300, dtype=float),
+        )
