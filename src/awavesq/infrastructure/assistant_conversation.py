@@ -5,6 +5,7 @@ from awavesq.application.agent.assistant import AssistantTurnResult
 from awavesq.application.agent.policy import AgentMode
 from awavesq.application.ports.project_context import ProjectContextPort
 from awavesq.application.ports.ai_model import (
+    AIModelPort,
     DataSensitivity,
     ModelBackend,
     ModelMessage,
@@ -61,7 +62,7 @@ class ConfiguredAssistantConversationService:
 def build_windows_assistant_conversation_service(
     project_context: ProjectContextPort,
     *,
-    local_model=None,
+    local_model: AIModelPort | None = None,
 ) -> ConfiguredAssistantConversationService:
     """Compose the cloud conversation service with Windows-only secure storage."""
     from awavesq.application.agent.cloud_credentials import CloudProviderCredentials
