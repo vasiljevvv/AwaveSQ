@@ -205,8 +205,9 @@ def design_auto_eq(
         initial_gain = float(np.clip(
             candidate_error, -settings.max_cut_db, settings.max_boost_db
         ))
+        initial_q = float(np.clip(1.0, settings.q_min, settings.q_max))
         seed = np.array(
-            [math.log10(center), initial_gain, math.log(1.0)],
+            [math.log10(center), initial_gain, math.log(initial_q)],
             dtype=np.float64,
         )
         trial = np.concatenate((current_params, seed))
