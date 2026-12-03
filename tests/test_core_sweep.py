@@ -674,7 +674,7 @@ def test_coherent_sum_rejects_missing_or_mismatched_timing_identity() -> None:
 
     first = _analysis(0.0)
     different_reference = replace(first, timing_reference_id="other_reference")
-    with pytest.raises(ValueError, match="разные временными опорами"):
+    with pytest.raises(ValueError, match="разными временными опорами"):
         sweep.coherent_sum_responses({"first": first, "second": different_reference})
 
     unknown = replace(first, timing_reference_id=None, timing_session_id=None)
