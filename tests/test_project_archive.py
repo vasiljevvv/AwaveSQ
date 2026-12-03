@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 
 from awavesq.domain.dsp import DspChannelConfig, DspEqBand, DspProfile
-from awavesq.domain.project import Project, ProjectMeasurement
+from awavesq.domain.project import Project, ProjectMeasurement, ProjectTargetCurve
 from awavesq.infrastructure.project_archive import (
     _load_measurement_array,
     load_project,
@@ -30,6 +30,14 @@ def _project() -> tuple[Project, dict[str, np.ndarray]]:
                 "Front stage",
                 48_000,
                 (DspChannelConfig("left", eq_bands=(DspEqBand(1_000.0, -2.0, 1.2),)),),
+            ),
+        ),
+        target_curves=(
+            ProjectTargetCurve(
+                str(uuid.uuid4()),
+                "Velvet Presence",
+                (20.0, 70.0, 400.0, 1_000.0, 10_000.0, 20_000.0),
+                (17.0, 6.0, 1.0, 0.0, 2.0, 3.0),
             ),
         ),
     )
@@ -156,4 +164,19 @@ def test_project_rejects_modified_timestamp_before_creation() -> None:
             "invalid chronology",
             created_at="2026-01-02T00:00:00+00:00",
             modified_at="2026-01-01T23:59:59+00:00",
+        )
+
+
+
+def test_project_target_curve_rejects_non_monotonic_frequency() -> None:
+    with pytest.raises(ValueError, match="strictly increasing"):
+        ProjectTargetCurve(
+            str(uuid.uuid4()), "invalid", (20.0, 100.0, 80.0), (1.0, 0.0, -1.0)
+        )
+
+
+def test_project_target_curve_rejects_mismatched_points() -> None:
+    with pytest.raises(ValueError, match="paired points"):
+        ProjectTargetCurve(
+            str(uuid.uuid4()), "invalid", (20.0, 100.0), (1.0,)
         )
