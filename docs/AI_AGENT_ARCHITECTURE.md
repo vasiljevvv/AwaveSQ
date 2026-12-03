@@ -444,3 +444,15 @@ For source head `87891ff9a57c4c389b40b589a538b7eac857daf3`:
 - All three jobs completed successfully.
 
 This confirms the provider settings UI and application composition adapter at test level. It does not verify live Yandex/GigaChat/DeepSeek API connectivity or the full AwaveSQ measurement UI.
+
+
+## Desktop conversation UI and audit persistence — 2026-12-04
+
+- Added a PySide6 text-conversation page wired through the `AssistantConversationPort`; the UI does not call provider SDKs or infrastructure adapters directly.
+- Cloud sending is disabled by default. The user must explicitly enable cloud transmission before sending; the consent control explains that the current message and this conversation history are sent to the selected provider.
+- The application service rejects a turn without explicit consent. It sends only the conversation messages supplied by the UI. Project state, raw measurement arrays and project notes are not appended automatically.
+- The active-project summary tool is registered as local-only and is filtered out of cloud tool schemas. No project data is currently passed to cloud models by this UI.
+- The tool audit sink persists only event metadata and SHA-256 argument digests in a bounded SQLite database under the user's LocalAppData directory. Raw tool arguments and prompts are not written to this audit store.
+- Observer / Advisor / Executor are selectable in the conversation page. The UI explicitly states that proposal generation and DSP write operations are not yet implemented; no DSP write tool is registered.
+- Conversation history is held in memory only and can be cleared. It is not stored in `.awavesq` projects.
+- A local AI model adapter is not yet implemented. On the current Windows build, conversation requests require a configured cloud provider and explicit user consent.
