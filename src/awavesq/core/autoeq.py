@@ -159,17 +159,10 @@ def design_auto_eq(
         raise ValueError("Frequency axis and measured response must be paired one-dimensional arrays.")
     if frequencies.size < 16:
         raise ValueError("AutoEQ requires at least 16 measured frequency points.")
-    if not np.all(np.isfinite(frequencies)) or not np.all(np.isfinite(measured)):
-        raise ValueError("AutoEQ input contains NaN or Inf.")
+    if not np.all(np.isfinite(frequencies)):
+        raise ValueError("AutoEQ frequency axis contains NaN or Inf.")
     if np.any(frequencies <= 0) or np.any(np.diff(frequencies) <= 0):
         raise ValueError("AutoEQ frequencies must be positive and strictly increasing.")
-    if np.any(np.abs(measured) > 160):
-        raise ValueError("Measured response exceeds the supported ±160 dB range.")
-
-    low = max(settings.frequency_min_hz, float(frequencies[0]))
-    high = min(settings.frequency_max_hz, float(frequencies[-1]))
-    if high <= low:
-        raise ValueError("Measured response does not overlap the AutoEQ frequency range.")
     if valid_mask is None:
         source_valid = np.ones(frequencies.size, dtype=bool)
     else:
@@ -177,6 +170,17 @@ def design_auto_eq(
         if raw_mask.dtype.kind != "b" or raw_mask.ndim != 1 or raw_mask.shape != frequencies.shape:
             raise ValueError("AutoEQ valid_mask must be a boolean array matching the frequency axis.")
         source_valid = raw_mask.astype(bool, copy=True)
+    if not np.all(np.isfinite(measured[source_valid])):
+        raise ValueError("AutoEQ valid measured response contains NaN or Inf.")
+    measured = measured.copy()
+    measured[~source_valid] = 0.0
+    if np.any(np.abs(measured[source_valid]) > 160):
+        raise ValueError("Measured response exceeds the supported ±160 dB range.")
+
+    low = max(settings.frequency_min_hz, float(frequencies[0]))
+    high = min(settings.frequency_max_hz, float(frequencies[-1]))
+    if high <= low:
+        raise ValueError("Measured response does not overlap the AutoEQ frequency range.")
     if np.count_nonzero(source_valid) < 16:
         raise ValueError("AutoEQ requires at least 16 valid measured frequency points.")
     if confidence_weights is None:
