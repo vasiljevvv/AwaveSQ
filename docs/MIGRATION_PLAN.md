@@ -150,3 +150,12 @@ These changes are committed but, like the other deep-audit changes above, await 
 - Added parameterized regression coverage for all numeric settings and for custom configuration objects passed directly to the optimizer.
 
 The full current-head suite remains unverified until the CI workflow runs on this revision.
+
+
+### Numeric type-safety audit — continuation
+
+A second pass found that MMM and Sweep signal adapters still converted arbitrary arrays to float64 before checking their dtype. This could silently accept boolean/text input and discard the imaginary component of complex recordings. Both cores now accept only real numeric array dtypes (integer or floating point), while retaining the explicit mono / N×1 channel policy. MMM duration, level and normalization-band values also receive explicit real-number checks. Biquad now validates coefficient types before the stability calculation, rejecting booleans and text rather than treating booleans as numeric coefficients.
+
+Regression tests were added for boolean, text and complex signal arrays, invalid MMM scalar types, boolean normalization-band values, and invalid Biquad coefficients.
+
+**Verification:** these changes are committed on the architecture branch. GitHub Actions currently returns no workflow run for the current PR head for either pull_request or push; therefore no test-pass claim is made. Local execution is not available in this repository session. The last confirmed cross-platform CI run remains run 200, which predates the deep-audit series.
