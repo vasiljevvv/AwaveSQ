@@ -78,6 +78,8 @@ class SweepSettings:
             raise TypeError("sample_rate_hz must be an integer.")
         if self.sample_rate_hz < 8_000:
             raise ValueError("sample_rate_hz must be at least 8000.")
+        if isinstance(self.sweep_channel, bool) or not isinstance(self.sweep_channel, int):
+            raise TypeError("sweep_channel must be an integer.")
         if self.sweep_channel not in (0, 1):
             raise ValueError("sweep_channel must be 0 (left) or 1 (right).")
         finite_values = (
@@ -100,5 +102,7 @@ class SweepSettings:
             raise ValueError("Marker frequencies must be ordered and below Nyquist.")
         if not -40.0 <= self.marker_level_dbfs <= -1.0:
             raise ValueError("Marker level must be in the range -40..-1 dBFS.")
-        if self.guard_seconds < 0.02 or self.tail_seconds < 0.1:
-            raise ValueError("Guard must be at least 20 ms and tail at least 100 ms.")
+        if not 0.02 <= self.guard_seconds <= 10.0:
+            raise ValueError("Guard must be in the range 20 ms..10 seconds.")
+        if not 0.1 <= self.tail_seconds <= 30.0:
+            raise ValueError("Tail must be in the range 100 ms..30 seconds.")
