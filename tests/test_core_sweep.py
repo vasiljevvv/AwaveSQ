@@ -746,7 +746,7 @@ def test_sweep_analysis_reports_direct_onset_and_peak_separately() -> None:
         tail_seconds=0.5,
     )
     system_ir = np.zeros(512)
-    system_ir[240] = 0.1
+    system_ir[240] = 0.12
     system_ir[480] = 1.0  # Later reflection is stronger than the direct wave.
     reference_ir = np.zeros(512)
     reference_ir[480] = 0.4
