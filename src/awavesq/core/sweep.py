@@ -94,9 +94,29 @@ class SweepAnalysis:
     phase_valid_mask: np.ndarray | None = None
 
     def __post_init__(self) -> None:
+        array_names = (
+            "frequencies_hz", "magnitude_db", "phase_rad", "group_delay_ms",
+            "impulse_response", "impulse_time_seconds",
+        )
+        for name in array_names:
+            values = np.array(getattr(self, name), dtype=np.float64, copy=True)
+            if values.ndim != 1 or not np.all(np.isfinite(values)):
+                raise ValueError(f"SweepAnalysis.{name} must be a finite one-dimensional array.")
+            values.setflags(write=False)
+            object.__setattr__(self, name, values)
+        if not (
+            self.frequencies_hz.shape == self.magnitude_db.shape
+            == self.phase_rad.shape == self.group_delay_ms.shape
+        ):
+            raise ValueError("Sweep frequency, magnitude, phase and group-delay arrays must match.")
+        if self.impulse_response.shape != self.impulse_time_seconds.shape:
+            raise ValueError("Sweep impulse response and time axis must match.")
         if self.phase_valid_mask is not None:
-            mask = np.array(self.phase_valid_mask, dtype=bool, copy=True)
-            if mask.ndim != 1 or mask.shape != np.asarray(self.frequencies_hz).shape:
+            raw_mask = np.asarray(self.phase_valid_mask)
+            if raw_mask.dtype.kind != "b":
+                raise TypeError("Sweep phase validity mask must be boolean.")
+            mask = np.array(raw_mask, dtype=bool, copy=True)
+            if mask.ndim != 1 or mask.shape != self.frequencies_hz.shape:
                 raise ValueError("Маска достоверности фазы должна совпадать с частотной осью.")
             mask.setflags(write=False)
             object.__setattr__(self, "phase_valid_mask", mask)
@@ -823,6 +843,18 @@ class SweepSumResponse:
     magnitude_db: np.ndarray
     phase_rad: np.ndarray
     component_ids: tuple[str, ...]
+
+    def __post_init__(self) -> None:
+        for name in ("frequencies_hz", "magnitude_db", "phase_rad"):
+            values = np.array(getattr(self, name), dtype=np.float64, copy=True)
+            if values.ndim != 1 or not np.all(np.isfinite(values)):
+                raise ValueError(f"SweepSumResponse.{name} must be finite and one-dimensional.")
+            values.setflags(write=False)
+            object.__setattr__(self, name, values)
+        if not (
+            self.frequencies_hz.shape == self.magnitude_db.shape == self.phase_rad.shape
+        ):
+            raise ValueError("Sweep sum frequency, magnitude and phase arrays must match.")
 
 
 def coherent_sum_responses(
