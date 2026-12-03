@@ -171,3 +171,46 @@ def test_unknown_tool_is_rejected_before_handler_execution() -> None:
             await executor.execute(ModelToolCall("c4", "run_shell", {}))
 
     asyncio.run(scenario())
+
+
+def test_registered_schema_is_deeply_detached_and_immutable() -> None:
+    async def handler(_: Mapping[str, object]) -> Mapping[str, object]:
+        return {"ok": True}
+
+    source_schema = {
+        "type": "object",
+        "properties": {
+            "gain_db": {"type": "number", "minimum": -6, "maximum": 6},
+            "mode": {"type": "string", "enum": ["safe", "review"]},
+        },
+        "required": ["gain_db"],
+        "additionalProperties": False,
+    }
+    tool = ApplicationTool(
+        "set_gain", "Set a bounded gain", source_schema, True, handler
+    )
+    registry = ToolRegistry()
+    registry.register(tool)
+
+    # Mutating the caller's original nested dictionaries/lists cannot widen
+    # the allowlist after registration.
+    source_schema["properties"]["gain_db"]["maximum"] = 1000
+    source_schema["properties"]["mode"]["enum"].append("unsafe")
+    source_schema["required"].append("mode")
+
+    validate_tool_arguments(tool.input_schema, {"gain_db": 6})
+    with pytest.raises(ValueError, match="exceeds its maximum"):
+        validate_tool_arguments(tool.input_schema, {"gain_db": 7})
+    with pytest.raises(ValueError, match="allowed option"):
+        validate_tool_arguments(
+            tool.input_schema, {"gain_db": 0, "mode": "unsafe"}
+        )
+
+    # The provider-facing schema is a detached JSON-compatible copy. Mutating
+    # it cannot affect the trusted validation schema used by the executor.
+    provider_schema = registry.model_tools()[0].input_schema
+    provider_schema["properties"]["gain_db"]["maximum"] = 5000
+    with pytest.raises(ValueError, match="exceeds its maximum"):
+        validate_tool_arguments(tool.input_schema, {"gain_db": 7})
+    with pytest.raises(TypeError):
+        tool.input_schema["properties"]["gain_db"]["maximum"] = 5000
