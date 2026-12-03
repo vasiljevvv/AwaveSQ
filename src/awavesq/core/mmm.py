@@ -83,8 +83,14 @@ def analyze_mmm_recording(
     """
     incoming = np.asarray(input_signal, dtype=np.float64).reshape(-1)
     outgoing = np.asarray(output_reference, dtype=np.float64).reshape(-1)
+    if isinstance(sample_rate, bool) or not isinstance(sample_rate, (int, np.integer)):
+        raise TypeError("sample_rate must be an integer.")
     if sample_rate < 8000:
         raise ValueError("Частота дискретизации должна быть не ниже 8 кГц.")
+    if isinstance(segment_length, bool) or not isinstance(segment_length, (int, np.integer)):
+        raise TypeError("segment_length must be an integer.")
+    if isinstance(hop_length, bool) or not isinstance(hop_length, (int, np.integer)):
+        raise TypeError("hop_length must be an integer.")
     if incoming.size != outgoing.size:
         raise ValueError("Входная запись и опорный сигнал имеют разную длину.")
     if incoming.size < segment_length:
@@ -149,6 +155,8 @@ def analyze_mmm_recording(
     calibrated = response.copy()
     if calibration is not None:
         calibrated += calibration.correction_at(frequencies)
+    if len(reference_band_hz) != 2:
+        raise ValueError("Опорная полоса должна содержать две частоты.")
     reference_low, reference_high = map(float, reference_band_hz)
     if not (np.isfinite(reference_low) and np.isfinite(reference_high)
             and 0 < reference_low < reference_high):
