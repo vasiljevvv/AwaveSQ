@@ -246,3 +246,10 @@ The application cannot yet perform a complete A10D alignment search across delay
 
 **Required**
 Build a bounded candidate evaluator over the actual A10D control grid. Evaluate the full complex transfer of each driver, including crossover filters and existing PEQ/shelves/All-Pass, then search feasible delay/polarity/phase-rotation/All-Pass candidates. Rank by a documented, frequency-weighted overlap-band objective and report predicted magnitude sum, residual phase, group delay, headroom and uncertainty. Every candidate must be verified by a new acoustic measurement before being treated as achieved.
+
+
+### H-14 — Coherent-sum preview accepts physically impossible delay/gain values
+
+`coherent_sum_responses` validates that additional delay and gain are finite, but does not constrain delay to non-negative realizable values or to the selected DSP capability range. It also permits arbitrarily large finite gain values. The lower-level channel-control evaluator has tighter bounds, so the two prediction paths are inconsistent.
+
+Add a capability-aware validation layer for all candidate and preview paths. For A10D, reject negative delay, delay above 15 ms and gain outside the supported channel range. Keep unconstrained mathematical phase-advance experiments separate from DSP-feasible recommendations.
