@@ -16,6 +16,11 @@ class ModelBackend(StrEnum):
     LOCAL = "local"
 
 
+class CloudProvider(StrEnum):
+    YANDEX = "yandex"
+    GIGACHAT = "gigachat"
+
+
 class RoutePreference(StrEnum):
     AUTO = "auto"
     LOCAL_ONLY = "local_only"
