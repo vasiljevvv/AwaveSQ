@@ -1,4 +1,4 @@
-"""Provider-neutral application service backed by the configured assistant runtime."""
+"""Provider-neutral application service for local-first and consented cloud turns."""
 from __future__ import annotations
 
 from awavesq.application.agent.assistant import AssistantTurnResult
@@ -7,7 +7,6 @@ from awavesq.application.ports.project_context import ProjectContextPort
 from awavesq.application.ports.ai_model import (
     AIModelPort,
     DataSensitivity,
-    ModelBackend,
     ModelMessage,
     RoutePreference,
 )
@@ -15,7 +14,7 @@ from awavesq.infrastructure.assistant_runtime import AssistantRuntimeFactory
 
 
 class ConfiguredAssistantConversationService:
-    """Execute one cloud conversation turn with explicit per-turn consent.
+    """Execute one local turn or one cloud turn with explicit per-turn consent.
 
     Only the messages supplied by the conversation UI are sent. Project state is
     not appended automatically. Project summary tools are local-only and are
