@@ -421,3 +421,40 @@ def test_timing_marker_detection_correlation_is_amplitude_scale_invariant() -> N
     assert (scaled.first_sample, scaled.second_sample) == (first, second)
     assert scaled.correlation_first == pytest.approx(baseline.correlation_first, abs=1e-9)
     assert scaled.correlation_second == pytest.approx(baseline.correlation_second, abs=1e-9)
+
+
+@pytest.mark.parametrize("bad_value", [True, "48000", complex(48_000, 1)])
+def test_sweep_stimulus_rejects_non_real_guard_and_tail(bad_value) -> None:
+    with pytest.raises((TypeError, ValueError)):
+        sweep.build_sweep_stimulus(guard_seconds=bad_value)
+    with pytest.raises((TypeError, ValueError)):
+        sweep.build_sweep_stimulus(tail_seconds=bad_value)
+
+
+def test_phase_alignment_rejects_boolean_and_text_inputs() -> None:
+    with pytest.raises(TypeError):
+        sweep.calculate_phase_alignment(True, 0.0, 500.0)
+    with pytest.raises(TypeError):
+        sweep.calculate_phase_alignment(0.0, 0.0, "500")
+
+
+def test_coherent_sum_rejects_boolean_gain_and_complex_measurement_arrays() -> None:
+    with pytest.raises(TypeError, match="Gain"):
+        sweep.coherent_sum_responses(
+            {"a": _analysis(0.0), "b": _analysis(0.0)},
+            gains_db={"a": True},
+        )
+    base = _analysis(0.0)
+    complex_analysis = sweep.SweepAnalysis(
+        frequencies_hz=base.frequencies_hz.astype(np.complex128) + 1j,
+        magnitude_db=base.magnitude_db,
+        phase_rad=base.phase_rad,
+        group_delay_ms=base.group_delay_ms,
+        impulse_response=base.impulse_response,
+        impulse_time_seconds=base.impulse_time_seconds,
+        arrival_delay_ms=0.0,
+        clock_drift_ppm=0.0,
+        timing_markers=base.timing_markers,
+    )
+    with pytest.raises(TypeError, match="вещественные числовые"):
+        sweep.coherent_sum_responses({"a": base, "b": complex_analysis})
