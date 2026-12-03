@@ -197,3 +197,28 @@ def test_coherent_sum_rejects_duplicate_frequency_bins() -> None:
     )
     with pytest.raises(ValueError, match="дубликаты"):
         sweep.coherent_sum_responses({"valid": base, "invalid": invalid})
+
+
+
+def test_coherent_sum_rejects_non_boolean_polarity() -> None:
+    with pytest.raises(TypeError, match="Polarity"):
+        sweep.coherent_sum_responses(
+            {"a": _analysis(0.0), "b": _analysis(0.0)},
+            polarity_inverted={"a": "false"},
+        )
+
+
+def test_coherent_sum_rejects_unknown_adjustment_component() -> None:
+    with pytest.raises(ValueError, match="неизвестный ID"):
+        sweep.coherent_sum_responses(
+            {"a": _analysis(0.0), "b": _analysis(0.0)},
+            gains_db={"missing": -3.0},
+        )
+
+
+def test_coherent_sum_requires_integer_point_count() -> None:
+    with pytest.raises(TypeError, match="целым числом"):
+        sweep.coherent_sum_responses(
+            {"a": _analysis(0.0), "b": _analysis(0.0)},
+            points=512.5,
+        )
