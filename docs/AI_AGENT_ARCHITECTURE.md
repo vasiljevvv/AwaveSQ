@@ -300,3 +300,31 @@ selection, OAuth, function-call parsing, and HTTPS endpoint validation.
 Live provider connectivity, account entitlement, quotas, billing, and the
 production UI/credential-store integration require separate end-to-end
 verification with user-owned credentials. No provider is assumed to be free.
+
+
+
+## DeepSeek cloud provider
+
+A third cloud adapter is available through the same provider-neutral contract:
+
+- **DeepSeek API**: HTTPS Chat Completions endpoint at
+  `https://api.deepseek.com/chat/completions`, Bearer API-key authentication,
+  configurable model identifier, bounded timeout, and shared function-tool
+  schema/response translation.
+- The documented model identifiers currently include `deepseek-flash` and
+  `deepseek-v4-pro`; the default is `deepseek-flash`. Model availability,
+  account access, pricing, quotas, and regional reachability must be checked
+  against the user's account at configuration time.
+- DeepSeek documents function tool calls in non-thinking mode. AwaveSQ
+  therefore disables thinking only for requests that include application
+  tools; ordinary turns retain the configured thinking preference.
+- The selected provider is `CloudProvider.DEEPSEEK`. Missing configuration
+  fails closed; the application does not silently route to Yandex or GigaChat.
+- API keys remain injected into the adapter and excluded from config
+  representations. OS credential-store integration and the production UI
+  provider selector are still pending.
+
+Mock transport tests cover request URL, Bearer authentication, tool-call
+translation, thinking-mode behavior, invalid HTTPS configuration, and
+application-level provider selection. Live connectivity and CI verification
+are separate gates; no live account or billing status is assumed.
