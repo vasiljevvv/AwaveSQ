@@ -179,10 +179,9 @@ def test_coherent_sum_rejects_non_overlapping_frequency_bands() -> None:
         sweep.coherent_sum_responses({"a": first, "b": second})
 
 
-def test_clock_drift_correction_rejects_zero_marker_separation() -> None:
-    markers = sweep.TimingMarkers(0, 0, 1000, 0, 0.0, 1.0, 1.0)
-    with pytest.raises(ValueError, match="положительным"):
-        sweep.correct_clock_drift(np.zeros(2048), markers)
+def test_timing_markers_reject_zero_marker_separation() -> None:
+    with pytest.raises(ValueError, match="ordered and non-negative"):
+        sweep.TimingMarkers(0, 0, 1000, 0, 0.0, 1.0, 1.0)
 
 
 def test_coherent_sum_rejects_duplicate_frequency_bins() -> None:
