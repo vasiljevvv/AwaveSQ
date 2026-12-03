@@ -146,6 +146,8 @@ def analyze_mmm_recording(
         raise ValueError("Недостаточно пригодных спектральных сегментов для MMM.")
     input_power /= segments
     output_power /= segments
+    if not (np.all(np.isfinite(input_power)) and np.all(np.isfinite(output_power))):
+        raise ValueError("Спектральное усреднение MMM вызвало численное переполнение.")
     fft_frequencies = np.fft.rfftfreq(segment_length, 1.0 / sample_rate)
 
     # REW RTA 1/48-octave frequency resolution. Average power inside each
