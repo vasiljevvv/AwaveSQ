@@ -249,6 +249,12 @@ def correct_clock_drift(
     signal = np.asarray(recording, dtype=np.float32).reshape(-1)
     if signal.size < 2:
         raise ValueError("Запись слишком короткая для коррекции clock drift.")
+    if not np.all(np.isfinite(signal)):
+        raise ValueError("Запись содержит NaN/Inf; коррекция clock drift невозможна.")
+    if markers.expected_separation_samples <= 0 or markers.observed_separation_samples <= 0:
+        raise ValueError("Расстояние между временными маркерами должно быть положительным.")
+    if not math.isfinite(markers.drift_ppm):
+        raise ValueError("Оценка clock drift должна быть конечной.")
     ratio = markers.expected_separation_samples / float(markers.observed_separation_samples)
     fraction = Fraction(ratio).limit_denominator(1_000_000)
     corrected = resample_poly(signal, fraction.numerator, fraction.denominator)
@@ -457,6 +463,8 @@ def coherent_sum_responses(
             raise ValueError(f"Недостаточно валидных данных Sweep для {component_id}.")
         order = np.argsort(f[valid])
         f, m, p = f[valid][order], m[valid][order], p[valid][order]
+        if np.any(np.diff(f) <= 0):
+            raise ValueError(f"Частотная ось Sweep для {component_id} содержит дубликаты.")
         cleaned[str(component_id)] = (f, m, p)
     common_low = max(low, *(float(values[0][0]) for values in cleaned.values()))
     common_high = min(high, *(float(values[0][-1]) for values in cleaned.values()))
