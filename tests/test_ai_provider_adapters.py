@@ -151,9 +151,10 @@ def test_gigachat_refreshes_oauth_and_parses_function_call() -> None:
     assert response.tool_calls[0].arguments == {"scope": "active"}
     assert transport.calls[0]["url"].endswith("/api/v2/oauth")
     assert transport.calls[0]["headers"]["Authorization"] == "Basic basic-key"
-    assert transport.calls[1]["url"] == "https://api.giga.chat/api/v1/chat/completions"
+    assert transport.calls[1]["url"] == "https://api.giga.chat/v1/chat/completions"
     assert transport.calls[1]["headers"]["Authorization"] == "Bearer access-token"
     assert transport.calls[1]["body"]["functions"][0]["name"] == "read_status"
+    assert transport.calls[1]["body"]["function_call"] == "auto"
 
 
 def test_provider_config_rejects_non_https_endpoint() -> None:
