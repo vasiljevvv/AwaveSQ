@@ -393,12 +393,18 @@ def phase_at_frequency(analysis: SweepAnalysis, frequency_hz: float) -> float:
         raise ValueError("Частота для анализа фазы должна быть положительной.")
     f = np.asarray(analysis.frequencies_hz, dtype=float)
     phase = np.asarray(analysis.phase_rad, dtype=float)
-    valid = np.isfinite(f) & np.isfinite(phase) & (f > 0)
+    if f.ndim != 1 or phase.shape != f.shape:
+        raise ValueError("Частотная ось и фаза должны иметь одинаковую одномерную форму.")
+    if not np.all(np.isfinite(f)) or not np.all(np.isfinite(phase)):
+        raise ValueError("Частотная ось или фаза содержат NaN/Inf.")
+    valid = f > 0
     if np.count_nonzero(valid) < 2:
         raise ValueError("Недостаточно валидных точек для интерполяции фазы.")
     f, phase = f[valid], phase[valid]
     order = np.argsort(f)
     f, phase = f[order], phase[order]
+    if np.any(np.diff(f) <= 0):
+        raise ValueError("Частотная ось для интерполяции фазы содержит дубликаты.")
     if frequency < f[0] or frequency > f[-1]:
         raise ValueError(
             f"Частота {frequency:.1f} Hz находится вне измеренного диапазона "
@@ -494,6 +500,8 @@ def coherent_sum_responses(
         f = np.asarray(analysis.frequencies_hz, dtype=float)
         m = np.asarray(analysis.magnitude_db, dtype=float)
         p = np.asarray(analysis.phase_rad, dtype=float)
+        if f.ndim != 1 or m.shape != f.shape or p.shape != f.shape:
+            raise ValueError(f"Частота, АЧХ и фаза Sweep для {component_id} должны иметь одинаковую 1D-форму.")
         valid = np.isfinite(f) & np.isfinite(m) & np.isfinite(p) & (f > 0)
         if np.count_nonzero(valid) < 2:
             raise ValueError(f"Недостаточно валидных данных Sweep для {component_id}.")
