@@ -18,6 +18,12 @@ def test_analyze_mmm_use_case_applies_domain_settings() -> None:
     assert result.segments_averaged > 0
     assert result.frequencies_hz.size == result.raw_response_db.size
     assert result.normalization_band_hz == (500.0, 1000.0)
+    assert result.temporal_coherence.shape == result.frequencies_hz.shape
+    assert np.all((result.temporal_coherence >= 0.0) & (result.temporal_coherence <= 1.0))
+    assert result.input_clipped_fraction == 0.0
+    assert result.reference_clipped_fraction == 0.0
+    with pytest.raises(ValueError):
+        result.temporal_coherence[0] = 0.0
 
 
 def test_create_sweep_stimulus_use_case_returns_metadata() -> None:
