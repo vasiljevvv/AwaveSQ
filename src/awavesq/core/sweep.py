@@ -495,6 +495,8 @@ def phase_at_frequency(analysis: SweepAnalysis, frequency_hz: float) -> float:
         raise ValueError("Частотная ось и фаза должны иметь одинаковую одномерную форму.")
     if not np.all(np.isfinite(f)) or not np.all(np.isfinite(phase)):
         raise ValueError("Частотная ось или фаза содержат NaN/Inf.")
+    if np.any(f < 0):
+        raise ValueError("Частотная ось не может содержать отрицательные частоты.")
     valid = f > 0
     if np.count_nonzero(valid) < 2:
         raise ValueError("Недостаточно валидных точек для интерполяции фазы.")
@@ -601,7 +603,11 @@ def coherent_sum_responses(
         f, m, p = (np.asarray(array, dtype=float) for array in (raw_f, raw_m, raw_p))
         if f.ndim != 1 or m.shape != f.shape or p.shape != f.shape:
             raise ValueError(f"Частота, АЧХ и фаза Sweep для {component_id} должны иметь одинаковую 1D-форму.")
-        valid = np.isfinite(f) & np.isfinite(m) & np.isfinite(p) & (f > 0)
+        if not (np.all(np.isfinite(f)) and np.all(np.isfinite(m)) and np.all(np.isfinite(p))):
+            raise ValueError(f"Sweep для {component_id} содержит NaN/Inf.")
+        if np.any(f < 0):
+            raise ValueError(f"Sweep для {component_id} содержит отрицательные частоты.")
+        valid = f > 0
         if np.count_nonzero(valid) < 2:
             raise ValueError(f"Недостаточно валидных данных Sweep для {component_id}.")
         order = np.argsort(f[valid])
