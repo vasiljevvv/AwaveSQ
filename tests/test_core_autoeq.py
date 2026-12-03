@@ -79,3 +79,30 @@ def test_autoeq_result_arrays_are_read_only() -> None:
     result = design_auto_eq(frequencies, np.zeros(300), _flat_target())
     with pytest.raises(ValueError):
         result.corrected_db[0] = 5.0
+
+
+
+def test_autoeq_headroom_covers_dense_filter_cascade_peak() -> None:
+    frequencies = np.geomspace(20.0, 20_000.0, 500)
+    defect = peaking_eq(48_000, 1_003.7, -10.0, 2.4)
+    measured = magnitude_db(frequency_response([defect], frequencies, 48_000))
+    settings = AutoEqSettings(
+        frequency_min_hz=100.0,
+        frequency_max_hz=10_000.0,
+        max_filters=3,
+        max_boost_db=3.0,
+        smoothing_octaves=0.0,
+        max_nfev=160,
+    )
+    result = design_auto_eq(frequencies, measured, _flat_target(), settings)
+    cascade = frequency_response(
+        tuple(item.coefficients for item in result.filters),
+        np.unique(np.concatenate((
+            np.geomspace(100.0, 10_000.0, 65_536),
+            np.asarray([item.frequency_hz for item in result.filters]),
+        ))),
+        48_000,
+    )
+    actual_peak = max(0.0, float(np.max(magnitude_db(cascade))))
+    assert result.peak_boost_db + 1e-8 >= actual_peak
+    assert result.recommended_preamp_db <= -actual_peak
