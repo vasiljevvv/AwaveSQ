@@ -278,3 +278,6 @@ Group delay uses the standard definition `-d(phi)/d(omega)` on a strictly increa
 Regression tests cover the complex effect of gain/delay/polarity/rotation, pure-delay group-delay recovery, invalid frequency grids, full filter-chain composition, and the all-pass invariant (phase changes while magnitude remains unchanged).
 
 **Verification status:** these three new source/test files are committed on the architecture branch. GitHub Actions has not yet returned a workflow run for the new head, so the new tests and Ruff status are pending. This layer is a vendor-neutral mathematical/application implementation, not a native Awave A10D file exporter. No FIR capability has been added.
+
+
+The AutoEQ-to-profile application builder has also been extended without changing its existing defaults: callers can now preserve manually specified shelf bands, all-pass bands and 6-degree phase rotation alongside the generated PEQ filters, delay and polarity. These optional values are validated by the domain channel model. This does not automatically optimize all-pass parameters or claim hardware-specific filter-count limits.
