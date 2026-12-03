@@ -254,3 +254,40 @@ def test_assistant_turn_uses_explicit_deepseek_selection() -> None:
         assert yandex.requests == []
 
     asyncio.run(scenario())
+
+
+
+def test_assistant_does_not_substitute_an_unconfigured_cloud_provider() -> None:
+    async def scenario() -> None:
+        registry = ToolRegistry()
+        yandex = FakeModel(
+            ModelBackend.CLOUD,
+            ModelResponse(ModelBackend.CLOUD, "yandex-model", text="Yandex"),
+        )
+        generic_cloud = FakeModel(
+            ModelBackend.CLOUD,
+            ModelResponse(ModelBackend.CLOUD, "generic-cloud", text="Generic"),
+        )
+        use_case = RunAssistantTurn(
+            models={
+                CloudProvider.YANDEX: yandex,
+                ModelBackend.CLOUD: generic_cloud,
+            },
+            registry=registry,
+            dispatcher=ToolCallDispatcher(
+                ToolExecutor(registry, RecordingAudit())
+            ),
+        )
+        with pytest.raises(RuntimeError, match="gigachat model adapter is not configured"):
+            await use_case.execute(
+                (ModelMessage("user", "Hello."),),
+                preference=RoutePreference.CLOUD_PREFERRED,
+                sensitivity=DataSensitivity.STANDARD,
+                availability=BackendAvailability(cloud=True, local=False),
+                mode=AgentMode.OBSERVER,
+                provider=CloudProvider.GIGACHAT,
+            )
+        assert yandex.requests == []
+        assert generic_cloud.requests == []
+
+    asyncio.run(scenario())
