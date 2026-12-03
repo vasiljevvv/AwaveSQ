@@ -40,3 +40,12 @@ def test_mmm_settings_reject_non_finite_duration_and_band() -> None:
         MmmSettings(duration_seconds=float("inf"))
     with pytest.raises(ValueError, match="finite"):
         MmmSettings(reference_band_low_hz=float("nan"))
+
+
+def test_sweep_settings_reject_invalid_channel_and_non_finite_values() -> None:
+    from awavesq.domain.measurement import SweepSettings
+
+    with pytest.raises(TypeError, match="sweep_channel"):
+        SweepSettings(sweep_channel=True)
+    with pytest.raises(ValueError, match="finite"):
+        SweepSettings(duration_seconds=float("nan"))
