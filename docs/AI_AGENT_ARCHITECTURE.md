@@ -456,3 +456,31 @@ This confirms the provider settings UI and application composition adapter at te
 - Observer / Advisor / Executor are selectable in the conversation page. The UI explicitly states that proposal generation and DSP write operations are not yet implemented; no DSP write tool is registered.
 - Conversation history is held in memory only and can be cleared. It is not stored in `.awavesq` projects.
 - A local AI model adapter is not yet implemented. On the current Windows build, conversation requests require a configured cloud provider and explicit user consent.
+
+
+
+## Local Ollama inference and local-first assistant UI — 2026-12-04
+
+- Added `infrastructure/ollama_local_model.py`, implementing the provider-neutral
+  `AIModelPort` through Ollama's non-streaming `/api/chat` endpoint.
+- The adapter translates ordinary chat messages, JSON-schema tool descriptions,
+  tool-call arguments, model identifiers and completion reasons into AwaveSQ's
+  provider-neutral model contract.
+- The endpoint is restricted to loopback hosts (`localhost`, `127.0.0.1`,
+  `::1`). The built-in transport disables system proxies and redirects,
+  bounds request/response sizes, uses bounded timeouts, and retains TLS
+  verification for HTTPS. LAN and public endpoints are rejected.
+- The desktop composition root injects a local Ollama adapter using
+  `qwen3:8b` at `127.0.0.1:11434`. The user must install/start Ollama and
+  pull the model. The adapter's request/response behavior is tested with a
+  mock transport; live inference has not been tested in CI.
+- The assistant UI now defaults to local-only mode. This route uses
+  `RoutePreference.LOCAL_ONLY` and cannot fall back to a cloud backend.
+- Cloud mode is a separate explicit selection. The consent checkbox is
+  required for each message and resets immediately after sending. The
+  application service rejects cloud mode if no explicit cloud provider and
+  credential are available.
+- No local model is downloaded or bundled by AwaveSQ. The model identifier is
+  currently configured in the Windows launcher; a user-facing model selector
+  is future work.
+- Setup instructions and current limitations are in `docs/LOCAL_MODEL.md`.
