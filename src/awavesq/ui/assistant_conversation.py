@@ -32,12 +32,14 @@ class _ConversationWorker(QThread):
         service: AssistantConversationPort,
         messages: tuple[ModelMessage, ...],
         mode: AgentMode,
+        allow_cloud: bool,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
         self._service = service
         self._messages = messages
         self._mode = mode
+        self._allow_cloud = allow_cloud
 
     def run(self) -> None:
         try:
@@ -45,7 +47,7 @@ class _ConversationWorker(QThread):
                 self._service.send(
                     self._messages,
                     mode=self._mode,
-                    allow_cloud=True,
+                    allow_cloud=self._allow_cloud,
                 )
             )
         except Exception as exc:
@@ -55,7 +57,7 @@ class _ConversationWorker(QThread):
 
 
 class AssistantConversationWidget(QWidget):
-    """Text chat that requires explicit cloud consent before every send session."""
+    """Text chat with local-only default and explicit cloud transmission consent."""
 
     def __init__(self, service: AssistantConversationPort) -> None:
         super().__init__()
@@ -69,9 +71,10 @@ class AssistantConversationWidget(QWidget):
         root.addWidget(heading)
 
         privacy = QLabel(
-            "По умолчанию отправка отключена. При разрешении в выбранный облачный "
-            "сервис передаются текст сообщения и история этого диалога. Данные проекта, "
-            "измерительные массивы и заметки автоматически не прикрепляются."
+            "По умолчанию используется локальная модель Ollama (127.0.0.1:11434, "
+            "qwen3:8b). В локальном режиме данные не отправляются в облако. Для "
+            "облачного режима требуется отдельное явное согласие; туда передаются "
+            "текст сообщения и история диалога. Данные проекта автоматически не прикрепляются."
         )
         privacy.setWordWrap(True)
         privacy.setObjectName("muted")
@@ -98,9 +101,18 @@ class AssistantConversationWidget(QWidget):
         self.mode_combo.currentIndexChanged.connect(self._mode_changed)
         self._mode_changed()
 
+        route_row = QHBoxLayout()
+        self.route_combo = QComboBox()
+        self.route_combo.addItem("Локальная модель Ollama", "local")
+        self.route_combo.addItem("Облачный провайдер", "cloud")
+        route_row.addWidget(QLabel("Модель"))
+        route_row.addWidget(self.route_combo)
+        route_row.addStretch(1)
+        root.addLayout(route_row)
+
         consent_row = QHBoxLayout()
         self.allow_cloud = QCheckBox(
-            "Разрешить отправку переписки выбранному облачному провайдеру"
+            "Разрешить передачу переписки выбранному облачному провайдеру"
         )
         self.allow_cloud.setChecked(False)
         self.clear_button = QPushButton("Очистить диалог")
@@ -117,17 +129,19 @@ class AssistantConversationWidget(QWidget):
         root.addLayout(composer)
 
         self.status = QLabel(
-            "Облачная отправка выключена. Локальная модель пока не подключена."
+            "Локальный режим: Ollama должна быть запущена, модель qwen3:8b должна быть загружена."
         )
         self.status.setObjectName("muted")
         self.status.setWordWrap(True)
         root.addWidget(self.status)
 
         self.allow_cloud.toggled.connect(self._consent_changed)
+        self.route_combo.currentIndexChanged.connect(self._route_changed)
         self.message_input.textChanged.connect(self._update_send_state)
         self.message_input.returnPressed.connect(self._send)
         self.send_button.clicked.connect(self._send)
         self.clear_button.clicked.connect(self._clear_conversation)
+        self._route_changed()
         self._update_send_state()
 
     def _clear_conversation(self) -> None:
@@ -155,21 +169,32 @@ class AssistantConversationWidget(QWidget):
         }
         self.mode_info.setText(descriptions[mode])
 
-    def _consent_changed(self, allowed: bool) -> None:
-        self._update_send_state()
-        if allowed:
+    def _route_changed(self) -> None:
+        cloud = self.route_combo.currentData() == "cloud"
+        self.allow_cloud.setVisible(cloud)
+        if cloud:
             self.status.setText(
-                "Облачная отправка разрешена. Текст переписки будет передаваться "
-                "выбранному провайдеру до отключения этого флажка."
+                "Облачный режим выбран. Передача запрещена, пока вы не дадите согласие."
             )
         else:
             self.status.setText(
-                "Облачная отправка выключена. Локальная модель пока не подключена."
+                "Локальный режим: Ollama должна быть запущена, модель qwen3:8b должна быть загружена."
             )
+        self._update_send_state()
+
+    def _consent_changed(self, allowed: bool) -> None:
+        self._update_send_state()
+        if allowed and self.route_combo.currentData() == "cloud":
+            self.status.setText(
+                "Облачная отправка разрешена. Переписка будет передаваться выбранному провайдеру."
+            )
+        elif self.route_combo.currentData() == "cloud":
+            self.status.setText("Облачный режим выбран. Передача запрещена без согласия.")
 
     def _update_send_state(self) -> None:
+        cloud = self.route_combo.currentData() == "cloud"
         enabled = (
-            self.allow_cloud.isChecked()
+            (not cloud or self.allow_cloud.isChecked())
             and bool(self.message_input.text().strip())
             and not (self._worker is not None and self._worker.isRunning())
         )
@@ -179,7 +204,8 @@ class AssistantConversationWidget(QWidget):
         self.clear_button.setEnabled(not busy)
 
     def _send(self) -> None:
-        if not self.allow_cloud.isChecked():
+        cloud = self.route_combo.currentData() == "cloud"
+        if cloud and not self.allow_cloud.isChecked():
             self.status.setText("Сначала явно разрешите отправку в облако.")
             return
         content = self.message_input.text().strip()
@@ -193,6 +219,7 @@ class AssistantConversationWidget(QWidget):
             self._service,
             tuple(self._messages),
             mode,
+            cloud,
             self,
         )
         self._worker.completed.connect(self._turn_completed)
