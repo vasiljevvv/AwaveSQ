@@ -14,6 +14,18 @@ import numpy as np
 from scipy.signal import fftconvolve, resample_poly
 
 
+def _finite_real(value: object, name: str) -> float:
+    if isinstance(value, (bool, np.bool_)) or not isinstance(
+        value, (Real, np.integer, np.floating)
+    ):
+        raise TypeError(f"{name} должен быть вещественным числом.")
+    result = float(value)
+    if not math.isfinite(result):
+        raise ValueError(f"{name} должен быть конечным числом.")
+    return result
+
+
+
 @dataclass(frozen=True)
 class SweepStimulus:
     audio: np.ndarray
