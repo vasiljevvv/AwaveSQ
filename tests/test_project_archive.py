@@ -74,6 +74,35 @@ def test_measurement_array_loader_accepts_seekable_stream() -> None:
     assert not restored.flags.writeable
 
 
+def test_project_archive_rejects_truncated_array_member(tmp_path) -> None:
+    project, arrays = _project()
+    source_path = save_project(project, arrays, tmp_path / "source.awavesq")
+    damaged_path = tmp_path / "truncated-array.awavesq"
+
+    with zipfile.ZipFile(source_path, "r") as source, zipfile.ZipFile(
+        damaged_path, "w"
+    ) as damaged:
+        for name in source.namelist():
+            payload = source.read(name)
+            if name.startswith("arrays/"):
+                payload = payload[:-8]
+            damaged.writestr(name, payload)
+
+    with pytest.raises(ValueError, match="payload length"):
+        load_project(damaged_path)
+
+
+def test_project_archive_rejects_truncated_zip_container(tmp_path) -> None:
+    project, arrays = _project()
+    valid_path = save_project(project, arrays, tmp_path / "valid.awavesq")
+    damaged_path = tmp_path / "truncated-container.awavesq"
+    payload = valid_path.read_bytes()
+    damaged_path.write_bytes(payload[: len(payload) // 2])
+
+    with pytest.raises(ValueError, match="Cannot load AwaveSQ project"):
+        load_project(damaged_path)
+
+
 def test_project_archive_rejects_missing_or_extra_arrays(tmp_path) -> None:
     project, arrays = _project()
     with pytest.raises(ValueError, match="match project"):
