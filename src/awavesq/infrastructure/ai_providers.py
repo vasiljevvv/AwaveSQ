@@ -1,4 +1,4 @@
-"""HTTP adapters for Yandex AI Studio and Sber GigaChat.
+"""HTTP adapters for Yandex AI Studio, Sber GigaChat, and DeepSeek.
 
 Credentials are injected by the composition root; this module never reads
 environment variables, project files, or a credential store directly.
@@ -124,7 +124,11 @@ class GigaChatConfig:
             raise ValueError("authorization_key must be a non-empty string.")
         if not isinstance(self.model, str) or not self.model.strip():
             raise ValueError("model must be a non-empty string.")
-        if self.scope not in {"GIGACHAT_API_PERS", "GIGACHAT_API_B2B", "GIGACHAT_API_CORP"}:
+        if not isinstance(self.scope, str) or self.scope not in {
+            "GIGACHAT_API_PERS",
+            "GIGACHAT_API_B2B",
+            "GIGACHAT_API_CORP",
+        }:
             raise ValueError("Unsupported GigaChat API scope.")
         for endpoint in (self.api_endpoint, self.oauth_endpoint):
             parsed = urlsplit(endpoint) if isinstance(endpoint, str) else None
@@ -172,9 +176,10 @@ class DeepSeekConfig:
         if (
             isinstance(self.timeout_seconds, bool)
             or not isinstance(self.timeout_seconds, (int, float))
+            or not math.isfinite(self.timeout_seconds)
             or not 1 <= self.timeout_seconds <= 300
         ):
-            raise ValueError("timeout_seconds must be in 1..300.")
+            raise ValueError("timeout_seconds must be finite and in 1..300.")
         if not isinstance(self.thinking_enabled, bool):
             raise TypeError("thinking_enabled must be a boolean.")
 
@@ -334,6 +339,8 @@ class GigaChatModel:
                 expires_at = float(data["expires_at"])
                 if not isinstance(token, str) or not token:
                     raise ValueError("Empty token.")
+                if not math.isfinite(expires_at) or expires_at <= self._clock() + 60:
+                    raise ValueError("OAuth token expiry is invalid or too close.")
             except (KeyError, TypeError, ValueError, json.JSONDecodeError) as exc:
                 raise RuntimeError("GigaChat OAuth response is invalid.") from exc
             self._token = token
