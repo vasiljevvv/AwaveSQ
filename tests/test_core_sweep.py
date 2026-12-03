@@ -360,3 +360,15 @@ def test_timing_marker_detection_rejects_fractional_search_window() -> None:
         sweep.detect_timing_markers(
             recording, marker, 15_000, first_search_samples=1_000.5
         )
+
+
+@pytest.mark.parametrize("bad_signal", [
+    np.ones(4096, dtype=bool),
+    np.full(4096, "0.25"),
+    np.ones(4096, dtype=np.complex128),
+])
+def test_sweep_rejects_non_real_recording_dtype(bad_signal) -> None:
+    with pytest.raises(TypeError, match="вещественные числовые"):
+        deconvolve_sweep(
+            bad_signal, np.ones(1024), np.ones(1024), 0
+        )
