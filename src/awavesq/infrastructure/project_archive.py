@@ -16,7 +16,13 @@ import zlib
 import numpy as np
 
 from awavesq.domain.autoeq import AutoEqSettings
-from awavesq.domain.dsp import DspChannelConfig, DspEqBand, DspProfile
+from awavesq.domain.dsp import (
+    DspAllPassBand,
+    DspChannelConfig,
+    DspEqBand,
+    DspProfile,
+    DspShelfBand,
+)
 from awavesq.domain.measurement import MmmSettings, MeasurementSettings, SweepSettings
 from awavesq.domain.project import (
     Project,
@@ -87,26 +93,36 @@ def _dsp_from_dict(data: dict[str, Any]) -> DspProfile:
     if not isinstance(channels, list):
         raise ValueError("DSP profile channels must be an array.")
     parsed_channels = []
-    for channel in channels:
+    for channel_index, channel in enumerate(channels):
         if not isinstance(channel, dict):
-            raise ValueError("DSP channel must be an object.")
+            raise ValueError(f"DSP channel {channel_index} must be an object.")
         bands = channel.get("eq_bands", [])
+        shelves = channel.get("shelf_bands", [])
+        all_pass = channel.get("all_pass_bands", [])
         if not isinstance(bands, list):
-            raise ValueError("DSP EQ bands must be an array.")
-        parsed_channels.append(DspChannelConfig(
-            channel_id=channel["channel_id"],
-            preamp_db=channel.get("preamp_db", 0.0),
-            delay_ms=channel.get("delay_ms", 0.0),
-            polarity_inverted=channel.get("polarity_inverted", False),
-            eq_bands=tuple(DspEqBand(**band) for band in bands),
-        ))
+            raise ValueError(f"DSP channel {channel_index} EQ bands must be an array.")
+        if not isinstance(shelves, list):
+            raise ValueError(f"DSP channel {channel_index} shelf bands must be an array.")
+        if not isinstance(all_pass, list):
+            raise ValueError(f"DSP channel {channel_index} All-Pass bands must be an array.")
+        parsed_channels.append(
+            DspChannelConfig(
+                channel_id=channel["channel_id"],
+                preamp_db=channel.get("preamp_db", 0.0),
+                delay_ms=channel.get("delay_ms", 0.0),
+                polarity_inverted=channel.get("polarity_inverted", False),
+                eq_bands=tuple(DspEqBand(**band) for band in bands),
+                shelf_bands=tuple(DspShelfBand(**band) for band in shelves),
+                all_pass_bands=tuple(DspAllPassBand(**band) for band in all_pass),
+                phase_rotation_deg=channel.get("phase_rotation_deg", 0.0),
+            )
+        )
     return DspProfile(
         name=data["name"],
         sample_rate_hz=data["sample_rate_hz"],
         channels=tuple(parsed_channels),
         schema_version=data.get("schema_version", 1),
     )
-
 
 def _project_to_manifest(project: Project) -> dict[str, Any]:
     return {
