@@ -95,6 +95,9 @@ def test_assistant_chat_requires_explicit_cloud_consent(application) -> None:
     assert allow_cloud is True
     assert "Ответ тестовой модели" in widget.transcript.toPlainText()
 
+    widget.clear_button.click()
+    assert widget.transcript.toPlainText() == ""
+
     widget.close()
 
 
