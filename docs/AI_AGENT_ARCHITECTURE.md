@@ -175,3 +175,14 @@ change between preflight and commit.
 The approval guard receives its own detached copy of the validated arguments.
 It cannot rewrite the arguments that will later be passed to the approved
 handler. The pending execution retains the original validated snapshot.
+
+
+## Tool-level privacy enforcement
+
+Application tools may be marked `local_only`. Their schemas are omitted from
+cloud model requests, and the dispatcher/executor independently reject any
+attempt to invoke one from a cloud response. This is separate from the
+turn-level sensitivity router: a project-data tool remains local-only even if
+a caller accidentally classifies the surrounding chat as standard. Future
+project summaries and measurement-analysis tools that expose private project
+content must use this restriction.
