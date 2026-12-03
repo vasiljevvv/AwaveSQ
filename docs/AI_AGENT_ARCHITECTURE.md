@@ -384,3 +384,17 @@ turns that expose AwaveSQ tools, avoiding a truncated reasoning transcript.
 Ordinary turns can use the configured thinking mode. A future protocol
 extension must add explicit reasoning-state round-tripping before enabling
 thinking-mode tool calls.
+
+
+## Cloud provider preferences
+
+Non-secret provider preferences are stored separately from `.awavesq` project archives and OS credential storage.
+
+- The selected provider is optional until the user explicitly chooses one; no provider is silently selected.
+- Provider-specific model options are stored in a versioned JSON settings file under the per-user application configuration directory.
+- On POSIX systems the file is written with owner-only permissions (`0600`) and replaced atomically.
+- API keys and OAuth tokens are excluded from this settings model and remain in the OS credential store.
+- Unknown schema fields and unsupported schema versions fail closed instead of being silently ignored.
+- The current settings adapter persists provider selection and model options. A graphical settings screen and application composition-root wiring are still pending.
+
+Cloud transport errors expose only HTTP status codes. Provider response bodies are not copied into exception text because they may contain echoed request fragments.
