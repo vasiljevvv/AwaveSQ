@@ -225,3 +225,216 @@ def synthesize_acoustic_crossover(
         filters=tuple(filters), frequencies_hz=frequencies.copy(), target_db=target_db,
         predicted_db=predicted, error_rms_db=rms, success=success, message=message,
     )
+
+
+@dataclass(frozen=True, slots=True)
+class BandpassCrossoverSolution:
+    """Joint magnitude-domain HPF+LPF IIR fit for one measured driver."""
+    highpass_frequency_hz: float
+    lowpass_frequency_hz: float
+    highpass_order: int
+    lowpass_order: int
+    family: str
+    filters: tuple[Biquad, ...]
+    frequencies_hz: np.ndarray
+    target_db: np.ndarray
+    predicted_db: np.ndarray
+    error_rms_db: float
+    success: bool
+    message: str
+
+
+def acoustic_bandpass_target(
+    frequencies_hz: np.ndarray,
+    highpass_frequency_hz: float,
+    highpass_order: int,
+    lowpass_frequency_hz: float,
+    lowpass_order: int,
+    family: str = "Linkwitz-Riley",
+) -> np.ndarray:
+    """Return the product of ideal acoustic HPF and LPF magnitude targets."""
+    high = acoustic_crossover_target(
+        frequencies_hz, highpass_frequency_hz, highpass_order, "highpass", family
+    )
+    low = acoustic_crossover_target(
+        frequencies_hz, lowpass_frequency_hz, lowpass_order, "lowpass", family
+    )
+    return high * low
+
+
+def synthesize_acoustic_bandpass(
+    frequencies_hz: np.ndarray,
+    measured_response_db: np.ndarray,
+    sample_rate_hz: float,
+    highpass_frequency_hz: float,
+    highpass_order: int,
+    lowpass_frequency_hz: float,
+    lowpass_order: int,
+    family: str = "Linkwitz-Riley",
+    max_q: float = 15.0,
+    fit_band_hz: tuple[float, float] | None = None,
+    reference_band_hz: tuple[float, float] | None = None,
+) -> BandpassCrossoverSolution:
+    """Jointly fit both transition edges with a cascade of IIR biquads.
+
+    The optimizer evaluates the complete HPF+LPF cascade in one objective.
+    This avoids the edge-to-edge compensation error of sequential fitting.
+    The returned result is magnitude-only; phase summation is a separate task.
+    """
+    frequencies = _axis(frequencies_hz, minimum=48)
+    measured_raw = np.asarray(measured_response_db)
+    if measured_raw.dtype.kind not in "iuf":
+        raise TypeError("Measured response must contain real numeric values.")
+    measured = np.asarray(measured_raw, dtype=np.float64)
+    if measured.ndim != 1 or measured.shape != frequencies.shape or not np.all(np.isfinite(measured)):
+        raise ValueError("Measured response must be finite and match the frequency axis.")
+    sample_rate = _real(sample_rate_hz, "Sample rate")
+    hp_fc = _real(highpass_frequency_hz, "HPF frequency")
+    lp_fc = _real(lowpass_frequency_hz, "LPF frequency")
+    q_limit = _real(max_q, "Maximum Q")
+    if sample_rate < 8_000.0 or not 0.0 < hp_fc < lp_fc < sample_rate / 2.0:
+        raise ValueError("Require sample rate >=8000 Hz and 0 < HPF < LPF < Nyquist.")
+    if frequencies[-1] > sample_rate / 2.0:
+        raise ValueError("Frequency axis cannot exceed Nyquist.")
+    for value, name in ((highpass_order, "HPF"), (lowpass_order, "LPF")):
+        if isinstance(value, (bool, np.bool_)) or not isinstance(value, (int, np.integer)):
+            raise TypeError(f"{name} order must be an integer.")
+        if int(value) not in (2, 4, 6, 8):
+            raise ValueError(f"{name} order must be 2, 4, 6 or 8.")
+    if not 0.30 < q_limit <= 15.0:
+        raise ValueError("max_q must be greater than 0.30 and at most 15.")
+    if not isinstance(family, str):
+        raise TypeError("Filter family must be a string.")
+    family_key = family.strip().lower().replace("-", "").replace(" ", "")
+    if family_key not in ("linkwitzriley", "lr", "butterworth"):
+        raise ValueError("Supported families are Linkwitz-Riley and Butterworth.")
+
+    target_amp = acoustic_bandpass_target(
+        frequencies, hp_fc, int(highpass_order), lp_fc, int(lowpass_order), family
+    )
+    target_db = 20.0 * np.log10(np.maximum(target_amp, 1e-9))
+    if reference_band_hz is None:
+        reference = (
+            (frequencies >= hp_fc * 1.5)
+            & (frequencies <= lp_fc * 0.70)
+        )
+    else:
+        if len(reference_band_hz) != 2:
+            raise ValueError("Reference band must contain lower and upper frequencies.")
+        ref_low, ref_high = (_real(v, "Reference-band edge") for v in reference_band_hz)
+        if not 0.0 < ref_low < ref_high <= sample_rate / 2.0:
+            raise ValueError("Reference band must be positive, ordered and below Nyquist.")
+        reference = (frequencies >= ref_low) & (frequencies <= ref_high)
+    if np.count_nonzero(reference) < 5:
+        raise ValueError("At least five points are required in the common passband for normalization.")
+    target_db = target_db - float(np.median(target_db[reference]))
+    normalized_measured = measured - float(np.median(measured[reference]))
+
+    if fit_band_hz is None:
+        fit_low, fit_high = float(frequencies[0]), float(frequencies[-1])
+    else:
+        if len(fit_band_hz) != 2:
+            raise ValueError("Fit band must contain lower and upper frequencies.")
+        fit_low, fit_high = (_real(v, "Fit-band edge") for v in fit_band_hz)
+        if not 0.0 < fit_low < fit_high <= sample_rate / 2.0:
+            raise ValueError("Fit band must be positive, ordered and below Nyquist.")
+    hp_low, hp_high = max(10.0, hp_fc / 2.0, fit_low), min(sample_rate * 0.45, hp_fc * 2.0, fit_high)
+    lp_low, lp_high = max(10.0, lp_fc / 2.0, fit_low), min(sample_rate * 0.45, lp_fc * 2.0, fit_high)
+    fit_mask = (
+        ((frequencies >= hp_low) & (frequencies <= hp_high))
+        | ((frequencies >= lp_low) & (frequencies <= lp_high))
+    )
+    fit_f = frequencies[fit_mask]
+    if fit_f.size < 32:
+        raise ValueError("At least 32 points are required across the two transition regions.")
+    fit_measured, fit_target = normalized_measured[fit_mask], target_db[fit_mask]
+    log_f = np.log(fit_f)
+    spacing = np.gradient(log_f)
+    weights = np.sqrt(spacing / np.mean(spacing))
+    hp_sections, lp_sections = int(highpass_order) // 2, int(lowpass_order) // 2
+
+    def build_lr(parameters: np.ndarray) -> tuple[Biquad, ...]:
+        hp_cutoff, lp_cutoff = np.exp(parameters)
+        q = 1.0 / math.sqrt(2.0)
+        return tuple(
+            [high_pass(sample_rate, float(hp_cutoff), q) for _ in range(hp_sections)]
+            + [low_pass(sample_rate, float(lp_cutoff), q) for _ in range(lp_sections)]
+        )
+
+    def residual_lr(parameters: np.ndarray) -> np.ndarray:
+        response = frequency_response(build_lr(parameters), fit_f, sample_rate)
+        return (fit_measured + magnitude_db(response) - fit_target) * weights
+
+    if family_key in ("linkwitzriley", "lr"):
+        result = least_squares(
+            residual_lr, np.log([hp_fc, lp_fc]),
+            bounds=(
+                np.log([max(10.0, hp_fc / 4.0), max(10.0, lp_fc / 4.0)]),
+                np.log([min(sample_rate * 0.45, hp_fc * 4.0), min(sample_rate * 0.45, lp_fc * 4.0)]),
+            ),
+            method="trf", max_nfev=1800, ftol=1e-10, xtol=1e-10, gtol=1e-10,
+        )
+        filters = build_lr(result.x)
+        success, message = bool(result.success), str(result.message)
+    else:
+        candidates = []
+        for hp_count in range(hp_sections + 1):
+            for lp_count in range(lp_sections + 1):
+                total = hp_count + lp_count
+                if total == 0:
+                    error = (fit_measured - fit_target) * weights
+                    candidates.append((float(np.sqrt(np.mean(error**2))), (), True, "No IIR sections required."))
+                    continue
+
+                initial, lower, upper = [], [], []
+                for _ in range(hp_count):
+                    initial.extend([math.log(hp_fc), math.log(1.0 / math.sqrt(2.0))])
+                    lower.extend([math.log(max(10.0, hp_fc / 4.0)), math.log(0.30)])
+                    upper.extend([math.log(min(sample_rate * 0.45, hp_fc * 4.0)), math.log(q_limit)])
+                for _ in range(lp_count):
+                    initial.extend([math.log(lp_fc), math.log(1.0 / math.sqrt(2.0))])
+                    lower.extend([math.log(max(10.0, lp_fc / 4.0)), math.log(0.30)])
+                    upper.extend([math.log(min(sample_rate * 0.45, lp_fc * 4.0)), math.log(q_limit)])
+
+                def build_general(parameters: np.ndarray) -> tuple[Biquad, ...]:
+                    sections = []
+                    for index in range(hp_count):
+                        sections.append(high_pass(
+                            sample_rate, float(np.exp(parameters[2 * index])),
+                            float(np.exp(parameters[2 * index + 1])),
+                        ))
+                    offset = hp_count * 2
+                    for index in range(lp_count):
+                        position = offset + index * 2
+                        sections.append(low_pass(
+                            sample_rate, float(np.exp(parameters[position])),
+                            float(np.exp(parameters[position + 1])),
+                        ))
+                    return tuple(sections)
+
+                def residual_general(parameters: np.ndarray) -> np.ndarray:
+                    response = frequency_response(build_general(parameters), fit_f, sample_rate)
+                    return (fit_measured + magnitude_db(response) - fit_target) * weights
+
+                result = least_squares(
+                    residual_general, np.asarray(initial),
+                    bounds=(np.asarray(lower), np.asarray(upper)),
+                    method="trf", max_nfev=2400, ftol=1e-10, xtol=1e-10, gtol=1e-10,
+                )
+                sections = build_general(result.x)
+                score = float(np.sqrt(np.mean(residual_general(result.x) ** 2))) + 0.03 * total
+                candidates.append((score, sections, bool(result.success), str(result.message)))
+        _, filters, success, message = min(candidates, key=lambda item: item[0])
+
+    full_response = frequency_response(filters, frequencies, sample_rate)
+    predicted = measured + magnitude_db(full_response)
+    fit_response = frequency_response(filters, fit_f, sample_rate)
+    fit_error = normalized_measured[fit_mask] + magnitude_db(fit_response) - target_db[fit_mask]
+    rms = float(np.sqrt(np.mean(fit_error**2)))
+    return BandpassCrossoverSolution(
+        highpass_frequency_hz=hp_fc, lowpass_frequency_hz=lp_fc,
+        highpass_order=int(highpass_order), lowpass_order=int(lowpass_order),
+        family=family, filters=tuple(filters), frequencies_hz=frequencies.copy(),
+        target_db=target_db, predicted_db=predicted, error_rms_db=rms,
+        success=success, message=message,
+    )
