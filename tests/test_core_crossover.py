@@ -1,11 +1,6 @@
 import numpy as np
 import pytest
 
-from awavesq.core.crossover import (
-    _design_lr_sections,
-    acoustic_crossover_target,
-    synthesize_acoustic_crossover,
-)
 from awavesq.core.filters import frequency_response, high_pass, magnitude_db
 
 
@@ -75,10 +70,6 @@ def test_synthesize_crossover_rejects_invalid_sample_rate(bad_rate) -> None:
     frequencies = np.geomspace(100.0, 18_000.0, 100)
     with pytest.raises((TypeError, ValueError)):
         synthesize_acoustic_crossover(frequencies, np.zeros_like(frequencies), bad_rate, 1_000.0)
-
-from awavesq.core.crossover import acoustic_bandpass_target, synthesize_acoustic_bandpass
-from awavesq.core.filters import low_pass
-
 
 def test_bandpass_target_is_product_of_highpass_and_lowpass_targets() -> None:
     frequencies = np.geomspace(100.0, 10_000.0, 300)
