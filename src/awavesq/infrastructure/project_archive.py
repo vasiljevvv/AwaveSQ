@@ -21,6 +21,8 @@ from awavesq.domain.project import Project, ProjectMeasurement, ProjectTargetCur
 _FORMAT = "awavesq-project"
 _VERSION = 1
 _MAX_ARCHIVE_BYTES = 2 * 1024**3
+_MAX_MANIFEST_BYTES = 16 * 1024**2
+_MAX_ARCHIVE_ENTRIES = 100_001
 _MAX_ARRAY_VALUES = 100_000_000
 
 
@@ -206,6 +208,8 @@ def load_project(path: str | Path) -> tuple[Project, dict[str, np.ndarray]]:
             infos = archive.infolist()
             if sum(info.file_size for info in infos) > _MAX_ARCHIVE_BYTES:
                 raise ValueError("Project archive exceeds the maximum uncompressed size.")
+            if len(infos) > _MAX_ARCHIVE_ENTRIES:
+                raise ValueError("Project archive contains too many entries.")
             names = [info.filename for info in infos]
             if len(names) != len(set(names)):
                 raise ValueError("Project archive contains duplicate entries.")
@@ -215,6 +219,9 @@ def load_project(path: str | Path) -> tuple[Project, dict[str, np.ndarray]]:
                     raise ValueError("Project archive contains an unsafe path.")
             if "manifest.json" not in names:
                 raise ValueError("Project archive is missing manifest.json.")
+            manifest_info = archive.getinfo("manifest.json")
+            if manifest_info.file_size > _MAX_MANIFEST_BYTES:
+                raise ValueError("Project manifest exceeds the maximum size.")
             manifest = json.loads(archive.read("manifest.json"))
             if not isinstance(manifest, dict):
                 raise ValueError("Project manifest root must be an object.")
@@ -226,7 +233,11 @@ def load_project(path: str | Path) -> tuple[Project, dict[str, np.ndarray]]:
                 raise ValueError("Project archive entries do not match its manifest.")
             arrays: dict[str, np.ndarray] = {}
             for record in project.measurements:
-                raw = archive.read(f"arrays/{record.measurement_id}.npy")
+                array_name = f"arrays/{record.measurement_id}.npy"
+                array_info = archive.getinfo(array_name)
+                if array_info.file_size > _MAX_ARRAY_VALUES * np.dtype(np.float64).itemsize + 10_000:
+                    raise ValueError("Stored measurement array exceeds the maximum payload size.")
+                raw = archive.read(array_name)
                 arrays[record.measurement_id] = _load_measurement_array(raw, record)
             return project, arrays
     except (
