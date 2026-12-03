@@ -1,0 +1,64 @@
+import numpy as np
+import pytest
+
+from awavesq.core.filters import (
+    Biquad,
+    frequency_response,
+    high_pass,
+    low_pass,
+    magnitude_db,
+    peaking_eq,
+)
+
+
+def test_peaking_eq_has_requested_gain_at_center_frequency() -> None:
+    sample_rate = 48_000
+    center = 1_000.0
+    section = peaking_eq(sample_rate, center, 6.0, 1.0)
+    response = frequency_response([section], np.array([center]), sample_rate)
+    assert abs(float(magnitude_db(response)[0]) - 6.0) < 1e-10
+
+
+def test_zero_gain_peaking_eq_is_flat() -> None:
+    section = peaking_eq(48_000, 1_000, 0.0, 1.2)
+    frequencies = np.geomspace(20, 20_000, 500)
+    response = frequency_response([section], frequencies, 48_000)
+    np.testing.assert_allclose(np.abs(response), 1.0, atol=1e-12)
+
+
+def test_butterworth_lowpass_and_highpass_are_minus_three_db_at_cutoff() -> None:
+    cutoff = 1_000.0
+    frequencies = np.array([cutoff])
+    lp = frequency_response([low_pass(48_000, cutoff)], frequencies, 48_000)
+    hp = frequency_response([high_pass(48_000, cutoff)], frequencies, 48_000)
+    expected = 20.0 * np.log10(1.0 / np.sqrt(2.0))
+    assert abs(float(magnitude_db(lp)[0]) - expected) < 1e-10
+    assert abs(float(magnitude_db(hp)[0]) - expected) < 1e-10
+
+
+def test_cascade_response_multiplies_sections() -> None:
+    frequencies = np.geomspace(20, 20_000, 200)
+    first = peaking_eq(48_000, 500, 3.0, 1.0)
+    second = peaking_eq(48_000, 3_000, -4.0, 1.5)
+    combined = frequency_response([first, second], frequencies, 48_000)
+    separate = (
+        frequency_response([first], frequencies, 48_000)
+        * frequency_response([second], frequencies, 48_000)
+    )
+    np.testing.assert_allclose(combined, separate, rtol=1e-12, atol=1e-12)
+
+
+@pytest.mark.parametrize("frequency", [0, -1, 24_000, 30_000])
+def test_filter_design_rejects_frequency_outside_nyquist(frequency: float) -> None:
+    with pytest.raises(ValueError):
+        peaking_eq(48_000, frequency, 3.0, 1.0)
+
+
+def test_biquad_rejects_non_finite_coefficients() -> None:
+    with pytest.raises(ValueError):
+        Biquad(float("nan"), 0.0, 0.0, 0.0, 0.0)
+
+
+def test_response_rejects_frequency_above_nyquist() -> None:
+    with pytest.raises(ValueError, match="Nyquist"):
+        frequency_response([], np.array([25_000.0]), 48_000)
