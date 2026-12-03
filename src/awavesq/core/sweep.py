@@ -91,8 +91,15 @@ class SweepAnalysis:
     timing_session_id: str | None = None
     arrival_onset_confidence_db: float = 0.0
     peak_arrival_delay_ms: float | None = None
+    phase_valid_mask: np.ndarray | None = None
 
     def __post_init__(self) -> None:
+        if self.phase_valid_mask is not None:
+            mask = np.array(self.phase_valid_mask, dtype=bool, copy=True)
+            if mask.ndim != 1 or mask.shape != np.asarray(self.frequencies_hz).shape:
+                raise ValueError("Маска достоверности фазы должна совпадать с частотной осью.")
+            mask.setflags(write=False)
+            object.__setattr__(self, "phase_valid_mask", mask)
         if self.peak_arrival_delay_ms is not None:
             _finite_real(self.peak_arrival_delay_ms, "Задержка глобального пика импульсной характеристики")
         confidence = _finite_real(
@@ -623,8 +630,19 @@ def analyze_sweep_recording(
     fft_size = 1 << int(np.ceil(np.log2(max(4096, ir.size))))
     spectrum = np.fft.rfft(ir * gate, n=fft_size)
     frequencies = np.fft.rfftfreq(fft_size, 1.0 / stimulus.sample_rate)
-    magnitude = 20.0 * np.log10(np.maximum(np.abs(spectrum), 1e-12))
+    spectrum_magnitude = np.abs(spectrum)
+    magnitude = 20.0 * np.log10(np.maximum(spectrum_magnitude, 1e-12))
     phase = np.unwrap(np.angle(spectrum))
+    # Frequency-dependent noise floor estimated from the pre-arrival IR.
+    noise_ir = np.asarray(ir, dtype=np.float64) * gate
+    noise_end = max(0, int(math.floor(arrival_samples - 0.005 * stimulus.sample_rate)))
+    noise_ir[noise_end:] = 0.0
+    noise_spectrum = np.abs(np.fft.rfft(noise_ir, n=fft_size))
+    phase_noise_floor = np.maximum(
+        6.0 * noise_spectrum,
+        float(np.max(spectrum_magnitude)) * 1e-6,
+    )
+    phase_valid_mask = spectrum_magnitude > phase_noise_floor
     angular_frequency = 2.0 * np.pi * frequencies
     group_delay_ms = -1000.0 * np.gradient(phase, angular_frequency)
     times = (np.arange(ir.size, dtype=float) - pre_roll_samples) / stimulus.sample_rate
@@ -646,6 +664,7 @@ def analyze_sweep_recording(
             (peak_arrival_samples - pre_roll_samples)
             * 1000.0 / stimulus.sample_rate
         ),
+        phase_valid_mask=phase_valid_mask,
     )
 
 
