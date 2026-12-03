@@ -369,6 +369,6 @@ def test_timing_marker_detection_rejects_fractional_search_window() -> None:
 ])
 def test_sweep_rejects_non_real_recording_dtype(bad_signal) -> None:
     with pytest.raises(TypeError, match="вещественные числовые"):
-        deconvolve_sweep(
+        sweep.deconvolve_sweep(
             bad_signal, np.ones(1024), np.ones(1024), 0
         )
