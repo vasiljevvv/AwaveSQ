@@ -9,7 +9,7 @@ from numbers import Real
 
 import numpy as np
 
-from awavesq.core.filters import Biquad, frequency_response
+from awavesq.core.filters import Biquad
 
 
 def _real(value: object, name: str) -> float:
@@ -137,6 +137,10 @@ def cascade_group_delay_ms(
     if np.any(frequencies > sample_rate / 2.0):
         raise ValueError("Frequency axis cannot exceed Nyquist.")
 
+    if not isinstance(sections, (tuple, list)) or not all(
+        isinstance(section, Biquad) for section in sections
+    ):
+        raise TypeError("sections must be a tuple or list of Biquad values.")
     omega = 2.0 * np.pi * frequencies / sample_rate
     z1 = np.exp(-1j * omega)
     z2 = z1 * z1
