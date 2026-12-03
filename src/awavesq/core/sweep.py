@@ -53,7 +53,10 @@ class SweepAnalysis:
 
 def _as_mono_signal(values: np.ndarray, name: str, *, dtype: type = np.float64) -> np.ndarray:
     """Accept mono vectors (or N×1 captures), never flatten interleaved channels."""
-    signal = np.asarray(values, dtype=dtype)
+    raw = np.asarray(values)
+    if raw.dtype.kind not in "iuf":
+        raise TypeError(f"{name} должен содержать вещественные числовые отсчёты.")
+    signal = np.asarray(raw, dtype=dtype)
     if signal.ndim == 2 and signal.shape[1] == 1:
         signal = signal[:, 0]
     if signal.ndim != 1:
