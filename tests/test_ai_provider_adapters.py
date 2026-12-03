@@ -281,3 +281,21 @@ def test_provider_configs_reject_boolean_timeouts() -> None:
         GigaChatConfig("key", timeout_seconds=True)
     with pytest.raises(ValueError, match="timeout_seconds"):
         DeepSeekConfig("key", timeout_seconds=True)
+
+
+
+def test_gigachat_rejects_expired_oauth_token() -> None:
+    transport = FakeTransport(
+        [json.dumps({"access_token": "expired", "expires_at": 100}).encode()]
+    )
+    model = GigaChatModel(
+        GigaChatConfig("basic-key"),
+        transport=transport,
+        clock=lambda: 100.0,
+    )
+    import asyncio
+
+    with pytest.raises(RuntimeError, match="OAuth response is invalid"):
+        asyncio.run(
+            model.complete(ModelRequest(messages=(ModelMessage("user", "Hello"),)))
+        )
