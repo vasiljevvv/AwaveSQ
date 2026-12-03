@@ -3,9 +3,12 @@ import uuid
 import numpy as np
 
 from awavesq.application.use_cases.project import LoadProject, SaveProject
+from awavesq.application.use_cases.store_autoeq_result import StoreAutoEqResult
 from awavesq.application.use_cases.target_curve import StoreTargetCurve
+from awavesq.core.autoeq import AutoEqResult
 from awavesq.core.target_curves import TargetCurve
-from awavesq.domain.project import Project, ProjectMeasurement
+from awavesq.domain.project import Project, ProjectMeasurement, ProjectTargetCurve
+from awavesq.infrastructure.project_archive import load_project, save_project
 from awavesq.infrastructure.project_storage import ProjectArchiveStorage
 
 
@@ -52,3 +55,76 @@ def test_store_target_curve_rejects_wrong_types() -> None:
         StoreTargetCurve().execute("not a project", TargetCurve(
             np.array([20.0, 100.0]), np.array([1.0, 0.0])
         ))
+
+
+
+def test_store_autoeq_result_persists_provenance_filters_and_response_trace(tmp_path) -> None:
+    source_id = str(uuid.uuid4())
+    target_id = str(uuid.uuid4())
+    project = Project(
+        "AutoEQ session",
+        measurements=(
+            ProjectMeasurement(source_id, "Left CDT measurement", "response", 48_000, 32, 1),
+        ),
+        target_curves=(
+            ProjectTargetCurve(target_id, "Reference", (20.0, 20_000.0), (6.0, 2.0)),
+        ),
+    )
+    source_array = np.column_stack((np.geomspace(20.0, 20_000.0, 32), np.zeros(32)))
+    grid = np.geomspace(20.0, 20_000.0, 64)
+    measured = np.linspace(5.0, 1.0, 64)
+    target = np.linspace(6.0, 2.0, 64)
+    corrected = measured + 0.5
+    residual = corrected - target
+    result = AutoEqResult(
+        frequencies_hz=grid,
+        measured_smoothed_db=measured,
+        target_db=target,
+        corrected_db=corrected,
+        residual_db=residual,
+        filters=(),
+        initial_rms_error_db=1.0,
+        final_rms_error_db=0.5,
+        peak_boost_db=0.5,
+        recommended_preamp_db=-0.5,
+        converged=True,
+        optimizer_evaluations=12,
+    )
+
+    updated, arrays = StoreAutoEqResult().execute(
+        project, result, {source_id: source_array}, source_id, target_id
+    )
+    assert len(updated.autoeq_results) == 1
+    stored = updated.autoeq_results[0]
+    assert stored.source_measurement_id == source_id
+    assert stored.target_curve_id == target_id
+    assert stored.response_measurement_id in arrays
+    assert arrays[stored.response_measurement_id].shape == (64, 5)
+    np.testing.assert_array_equal(arrays[stored.response_measurement_id][:, 0], grid)
+
+    path = save_project(updated, arrays, tmp_path / "autoeq.awavesq")
+    restored_project, restored_arrays = load_project(path)
+    assert restored_project == updated
+    np.testing.assert_array_equal(
+        restored_arrays[stored.response_measurement_id],
+        arrays[stored.response_measurement_id],
+    )
+
+
+def test_store_autoeq_result_rejects_missing_target_link() -> None:
+    source_id = str(uuid.uuid4())
+    project = Project(
+        "AutoEQ session",
+        measurements=(ProjectMeasurement(source_id, "source", "response", 48_000, 16, 1),),
+    )
+    grid = np.geomspace(20.0, 20_000.0, 16)
+    zeros = np.zeros(16)
+    result = AutoEqResult(
+        grid, zeros, zeros, zeros, zeros, (), 0.0, 0.0, 0.0, 0.0, True, 0
+    )
+    import pytest
+
+    with pytest.raises(ValueError, match="Target curve does not exist"):
+        StoreAutoEqResult().execute(
+            project, result, {source_id: np.zeros(16)}, source_id, str(uuid.uuid4())
+        )
