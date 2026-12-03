@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+import math
 from datetime import datetime, timezone
 import uuid
 
@@ -52,6 +53,46 @@ class ProjectMeasurement:
 
 
 @dataclass(frozen=True, slots=True)
+class ProjectTargetCurve:
+    """UI-independent target curve stored as immutable numeric tuples."""
+
+    target_curve_id: str
+    name: str
+    frequencies_hz: tuple[float, ...]
+    levels_db: tuple[float, ...]
+
+    def __post_init__(self) -> None:
+        try:
+            uuid.UUID(self.target_curve_id)
+        except (ValueError, TypeError, AttributeError) as error:
+            raise ValueError("target_curve_id must be a UUID.") from error
+        if not isinstance(self.name, str) or not self.name.strip():
+            raise ValueError("Target curve name cannot be empty.")
+        if not isinstance(self.frequencies_hz, tuple) or not isinstance(self.levels_db, tuple):
+            raise TypeError("Target curve data must use immutable tuples.")
+        if len(self.frequencies_hz) != len(self.levels_db) or len(self.frequencies_hz) < 2:
+            raise ValueError("Target curve requires at least two paired points.")
+        previous = 0.0
+        for frequency in self.frequencies_hz:
+            if (
+                isinstance(frequency, bool)
+                or not isinstance(frequency, (int, float))
+                or not math.isfinite(frequency)
+                or frequency <= previous
+            ):
+                raise ValueError("Target frequencies must be finite, positive and strictly increasing.")
+            previous = float(frequency)
+        for level in self.levels_db:
+            if (
+                isinstance(level, bool)
+                or not isinstance(level, (int, float))
+                or not math.isfinite(level)
+                or abs(level) > 100.0
+            ):
+                raise ValueError("Target levels must be finite and within ±100 dB.")
+
+
+@dataclass(frozen=True, slots=True)
 class Project:
     name: str
     project_id: str = field(default_factory=lambda: str(uuid.uuid4()))
@@ -63,6 +104,7 @@ class Project:
     autoeq_settings: AutoEqSettings = field(default_factory=AutoEqSettings)
     measurements: tuple[ProjectMeasurement, ...] = ()
     dsp_profiles: tuple[DspProfile, ...] = ()
+    target_curves: tuple[ProjectTargetCurve, ...] = ()
     schema_version: int = 1
 
     def __post_init__(self) -> None:
@@ -99,3 +141,10 @@ class Project:
             isinstance(item, DspProfile) for item in self.dsp_profiles
         ):
             raise TypeError("Project DSP profiles must be a tuple of DspProfile.")
+        if not isinstance(self.target_curves, tuple) or not all(
+            isinstance(item, ProjectTargetCurve) for item in self.target_curves
+        ):
+            raise TypeError("Project target_curves must be a tuple of ProjectTargetCurve.")
+        target_ids = [item.target_curve_id for item in self.target_curves]
+        if len(target_ids) != len(set(target_ids)):
+            raise ValueError("Project target curve IDs must be unique.")
