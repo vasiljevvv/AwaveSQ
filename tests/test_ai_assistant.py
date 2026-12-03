@@ -131,3 +131,40 @@ def test_assistant_turn_rejects_adapter_backend_mismatch() -> None:
             )
 
     asyncio.run(scenario())
+
+
+def test_cloud_model_does_not_receive_local_only_tool_schemas() -> None:
+    async def scenario() -> None:
+        async def handler(_: Mapping[str, object]) -> Mapping[str, object]:
+            return {"private": True}
+
+        registry = ToolRegistry()
+        registry.register(ApplicationTool(
+            "read_private_project",
+            "Read private project summary",
+            {"type": "object", "properties": {}, "additionalProperties": False},
+            False,
+            handler,
+            local_only=True,
+        ))
+        cloud = FakeModel(
+            ModelBackend.CLOUD,
+            ModelResponse(ModelBackend.CLOUD, "cloud-test", text="No private tools."),
+        )
+        use_case = RunAssistantTurn(
+            models={ModelBackend.CLOUD: cloud},
+            registry=registry,
+            dispatcher=ToolCallDispatcher(
+                ToolExecutor(registry, RecordingAudit())
+            ),
+        )
+        result = await use_case.execute(
+            (ModelMessage("user", "General question."),),
+            preference=RoutePreference.CLOUD_PREFERRED,
+            sensitivity=DataSensitivity.STANDARD,
+            availability=BackendAvailability(cloud=True, local=False),
+        )
+        assert result.backend is ModelBackend.CLOUD
+        assert cloud.requests[0].tools == ()
+
+    asyncio.run(scenario())
