@@ -1,4 +1,5 @@
 import numpy as np
+from dataclasses import replace
 import pytest
 
 from awavesq.application.use_cases.phase_alignment import AnalyzeCrossoverPair
@@ -70,6 +71,39 @@ def test_pair_analysis_rejects_missing_or_same_channel() -> None:
     with pytest.raises(ValueError, match="Missing Sweep"):
         AnalyzeCrossoverPair().execute(
             analyses,
+            reference_channel_id="midbass",
+            measured_channel_id="wideband",
+            crossover_frequency_hz=1_000.0,
+        )
+
+
+
+def test_pair_analysis_rejects_different_timing_reference_or_session() -> None:
+    reference = _sweep(2.0)
+    different_reference = replace(_sweep(3.0), timing_reference_id="other_reference")
+    with pytest.raises(ValueError, match="разные временные"):
+        AnalyzeCrossoverPair().execute(
+            {"midbass": reference, "wideband": different_reference},
+            reference_channel_id="midbass",
+            measured_channel_id="wideband",
+            crossover_frequency_hz=1_000.0,
+        )
+
+    different_session = replace(_sweep(3.0), timing_session_id="session-002")
+    with pytest.raises(ValueError, match="разные временные"):
+        AnalyzeCrossoverPair().execute(
+            {"midbass": reference, "wideband": different_session},
+            reference_channel_id="midbass",
+            measured_channel_id="wideband",
+            crossover_frequency_hz=1_000.0,
+        )
+
+
+def test_pair_analysis_rejects_unknown_timing_identity() -> None:
+    unknown = replace(_sweep(3.0), timing_reference_id=None, timing_session_id=None)
+    with pytest.raises(ValueError, match="отсутствует ID временной опоры"):
+        AnalyzeCrossoverPair().execute(
+            {"midbass": _sweep(2.0), "wideband": unknown},
             reference_channel_id="midbass",
             measured_channel_id="wideband",
             crossover_frequency_hz=1_000.0,
