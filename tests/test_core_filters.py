@@ -62,3 +62,8 @@ def test_biquad_rejects_non_finite_coefficients() -> None:
 def test_response_rejects_frequency_above_nyquist() -> None:
     with pytest.raises(ValueError, match="Nyquist"):
         frequency_response([], np.array([25_000.0]), 48_000)
+
+
+def test_biquad_rejects_unstable_poles() -> None:
+    with pytest.raises(ValueError, match="not stable"):
+        Biquad(1.0, 0.0, 0.0, -2.0, 1.0)
