@@ -94,7 +94,7 @@ def test_read_only_tool_executes_without_confirmation_and_is_audited() -> None:
         assert result.output == {"project_name": "demo"}
         assert invoked == [True]
         assert [event.event_type for event in audit.events] == [
-            "tool_requested", "tool_completed"
+            "tool_requested", "tool_execution_started", "tool_completed"
         ]
         assert len(audit.events[0].arguments_sha256) == 64
 
@@ -242,3 +242,93 @@ def test_tool_schema_rejects_unimplemented_json_schema_keywords() -> None:
             False,
             handler,
         )
+
+
+class FailingAudit(RecordingAudit):
+    def __init__(self, fail_on: str) -> None:
+        super().__init__()
+        self.fail_on = fail_on
+
+    async def append(self, event: ToolAuditEvent) -> None:
+        if event.event_type == self.fail_on:
+            raise OSError("simulated audit storage failure")
+        await super().append(event)
+
+
+def test_audit_start_failure_prevents_tool_handler_execution() -> None:
+    async def scenario() -> None:
+        invoked = False
+
+        async def handler(_: Mapping[str, object]) -> Mapping[str, object]:
+            nonlocal invoked
+            invoked = True
+            return {"ok": True}
+
+        registry = ToolRegistry()
+        registry.register(ApplicationTool(
+            "read_project", "Read project summary",
+            {"type": "object", "properties": {}, "additionalProperties": False},
+            False, handler,
+        ))
+        executor = ToolExecutor(registry, FailingAudit("tool_execution_started"))
+        with pytest.raises(OSError, match="simulated audit storage failure"):
+            await executor.execute(ModelToolCall("audit-start", "read_project", {}))
+        assert invoked is False
+
+    asyncio.run(scenario())
+
+
+def test_completed_tool_is_not_misreported_as_failed_if_completion_audit_fails() -> None:
+    async def scenario() -> None:
+        invoked = 0
+
+        async def handler(_: Mapping[str, object]) -> Mapping[str, object]:
+            nonlocal invoked
+            invoked += 1
+            return {"updated": True}
+
+        registry = ToolRegistry()
+        registry.register(ApplicationTool(
+            "update_profile", "Update DSP profile",
+            {"type": "object", "properties": {}, "additionalProperties": False},
+            True, handler,
+        ))
+        executor = ToolExecutor(registry, FailingAudit("tool_completed"))
+        pending = await executor.execute(
+            ModelToolCall("audit-complete", "update_profile", {})
+        )
+        assert pending.confirmation_id is not None
+        result = await executor.resolve_confirmation(
+            pending.confirmation_id, approved=True
+        )
+        assert result.status is ToolExecutionStatus.COMPLETED_AUDIT_FAILED
+        assert result.error_code == "audit_persistence_failed_after_execution"
+        assert result.output == {"updated": True}
+        assert invoked == 1
+
+    asyncio.run(scenario())
+
+
+def test_handler_failure_and_audit_failure_are_reported_as_ambiguous() -> None:
+    async def scenario() -> None:
+        async def handler(_: Mapping[str, object]) -> Mapping[str, object]:
+            raise RuntimeError("handler failed")
+
+        registry = ToolRegistry()
+        registry.register(ApplicationTool(
+            "write_project", "Write project",
+            {"type": "object", "properties": {}, "additionalProperties": False},
+            True, handler,
+        ))
+        executor = ToolExecutor(registry, FailingAudit("tool_failed"))
+        pending = await executor.execute(
+            ModelToolCall("audit-fail", "write_project", {})
+        )
+        assert pending.confirmation_id is not None
+        result = await executor.resolve_confirmation(
+            pending.confirmation_id, approved=True
+        )
+        assert result.status is ToolExecutionStatus.FAILED_AUDIT_FAILED
+        assert result.error_code == "handler_failed_audit_unavailable"
+
+    asyncio.run(scenario())
