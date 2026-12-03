@@ -11,6 +11,7 @@ from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
 
+from awavesq.application.agent.policy import AgentMode, ToolAccess, mode_allows
 from awavesq.application.ports.ai_model import ModelBackend, ModelTool
 
 type ToolHandler = Callable[
@@ -69,6 +70,7 @@ class ApplicationTool:
     handler: ToolHandler
     approval_check: ToolApprovalCheck | None = None
     local_only: bool = False
+    access: ToolAccess | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.name, str) or not _NAME_PATTERN.fullmatch(self.name):
@@ -87,6 +89,16 @@ class ApplicationTool:
             raise TypeError("approval_check must be callable.")
         if not isinstance(self.local_only, bool):
             raise TypeError("local_only must be boolean.")
+        access = self.access
+        if access is None:
+            access = ToolAccess.DEVICE_WRITE if self.mutating else ToolAccess.READ
+        if not isinstance(access, ToolAccess):
+            raise TypeError("access must be a ToolAccess.")
+        if self.mutating != (access is ToolAccess.DEVICE_WRITE):
+            raise ValueError(
+                "Only DEVICE_WRITE tools may be mutating; READ and PROPOSE tools must be non-mutating."
+            )
+        object.__setattr__(self, "access", access)
         _validate_schema_definition(self.input_schema)
         if self.input_schema.get("type") != "object":
             raise ValueError("Tool input schema must have an object at its root.")
@@ -249,10 +261,14 @@ class ToolRegistry:
         except KeyError as exc:
             raise KeyError(f"Tool {name!r} is not allowlisted.") from exc
 
-    def model_tools(self, *, backend: ModelBackend) -> tuple[ModelTool, ...]:
-        """Return detached tool descriptions permitted for the selected backend."""
+    def model_tools(
+        self, *, backend: ModelBackend, mode: AgentMode
+    ) -> tuple[ModelTool, ...]:
+        """Return detached descriptions allowed by backend privacy and user mode."""
         if not isinstance(backend, ModelBackend):
             raise TypeError("backend must be a ModelBackend.")
+        if not isinstance(mode, AgentMode):
+            raise TypeError("mode must be an AgentMode.")
         return tuple(
             ModelTool(
                 name=tool.name,
@@ -262,7 +278,8 @@ class ToolRegistry:
                 requires_local=tool.local_only,
             )
             for tool in self._tools.values()
-            if not (tool.local_only and backend is ModelBackend.CLOUD)
+            if mode_allows(mode, tool.access)
+            and not (tool.local_only and backend is ModelBackend.CLOUD)
         )
 
     def __len__(self) -> int:
