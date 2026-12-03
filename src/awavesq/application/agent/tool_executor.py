@@ -77,16 +77,19 @@ class ToolExecutor:
         *,
         confirmation_ttl_seconds: float = 300.0,
     ) -> None:
-        if (
-            isinstance(confirmation_ttl_seconds, bool)
-            or not isinstance(confirmation_ttl_seconds, (int, float))
-            or not math.isfinite(float(confirmation_ttl_seconds))
-            or not 0 < confirmation_ttl_seconds <= 3_600
+        if isinstance(confirmation_ttl_seconds, bool) or not isinstance(
+            confirmation_ttl_seconds, (int, float)
         ):
+            raise ValueError("confirmation_ttl_seconds must be numeric.")
+        try:
+            ttl = float(confirmation_ttl_seconds)
+        except (OverflowError, ValueError) as exc:
+            raise ValueError("confirmation_ttl_seconds must be finite.") from exc
+        if not math.isfinite(ttl) or not 0 < ttl <= 3_600:
             raise ValueError("confirmation_ttl_seconds must be finite and in 0..3600.")
         self._registry = registry
         self._audit_sink = audit_sink
-        self._confirmation_ttl_seconds = float(confirmation_ttl_seconds)
+        self._confirmation_ttl_seconds = ttl
         self._pending: dict[str, _PendingExecution] = {}
 
     async def execute(self, call: ModelToolCall) -> ToolExecutionResult:
@@ -178,7 +181,10 @@ class ToolExecutor:
         if approval_check is None:
             raise RuntimeError("Mutating tool is missing its approval_check.")
         try:
-            is_current = await approval_check(pending.call.arguments)
+            check_arguments = _json_compatible(pending.call.arguments)
+            if not isinstance(check_arguments, dict):
+                raise TypeError("Approval arguments must be a JSON object.")
+            is_current = await approval_check(check_arguments)
             if not isinstance(is_current, bool):
                 raise TypeError("approval_check must return bool.")
         except Exception as exc:
