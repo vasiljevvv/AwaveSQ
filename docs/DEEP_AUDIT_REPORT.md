@@ -3,7 +3,6 @@
 Audit snapshot: 2026-12-04  
 Reviewed branch: `foundation/architecture-skeleton`  
 Reviewed code HEAD: `76998b2562dc1209546d4ec05c317a24a8c370a8`
-Audit documentation latest commit: `9a5455ba9745f124ceef6e05bbf114c619211005`
 
 ## Executive conclusion
 
