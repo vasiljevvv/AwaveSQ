@@ -41,9 +41,11 @@ class AnalyzeSweep:
         stimulus: SweepStimulus,
         *,
         max_drift_ppm: float = 5_000.0,
+        min_marker_correlation: float = 0.2,
     ) -> SweepAnalysis:
         return analyze_sweep_recording(
             recording,
             stimulus,
             max_drift_ppm=max_drift_ppm,
+            min_marker_correlation=min_marker_correlation,
         )
