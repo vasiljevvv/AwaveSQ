@@ -159,3 +159,8 @@ A second pass found that MMM and Sweep signal adapters still converted arbitrary
 Regression tests were added for boolean, text and complex signal arrays, invalid MMM scalar types, boolean normalization-band values, and invalid Biquad coefficients.
 
 **Verification:** these changes are committed on the architecture branch. GitHub Actions currently returns no workflow run for the current PR head for either pull_request or push; therefore no test-pass claim is made. Local execution is not available in this repository session. The last confirmed cross-platform CI run remains run 200, which predates the deep-audit series.
+
+
+### Sweep timing-marker integrity
+
+TimingMarkers now validates its own invariant set at construction: integer and ordered sample positions, positive expected/observed separation, exact consistency between observed separation and marker positions, finite real drift/correlation values, and drift consistency with the measured separation. This prevents a caller-created or corrupted marker object from driving clock correction with internally contradictory metadata. Tests were updated to assert invalid marker objects fail at the model boundary.
