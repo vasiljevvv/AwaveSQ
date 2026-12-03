@@ -67,6 +67,7 @@ class DspChannelConfig:
     eq_bands: tuple[DspEqBand, ...] = ()
     shelf_bands: tuple[DspShelfBand, ...] = ()
     all_pass_bands: tuple[DspAllPassBand, ...] = ()
+    phase_rotation_deg: float = 0.0
 
     def __post_init__(self) -> None:
         if not isinstance(self.channel_id, str) or not self.channel_id.strip():
@@ -91,6 +92,15 @@ class DspChannelConfig:
             isinstance(band, DspAllPassBand) for band in self.all_pass_bands
         ):
             raise TypeError("DSP all_pass_bands must be a tuple of DspAllPassBand values.")
+        if not _finite_number(self.phase_rotation_deg):
+            raise ValueError("DSP phase rotation must be a finite number.")
+        if not 0.0 <= self.phase_rotation_deg <= 360.0 or not math.isclose(
+            self.phase_rotation_deg / 6.0,
+            round(self.phase_rotation_deg / 6.0),
+            rel_tol=0.0,
+            abs_tol=1e-8,
+        ):
+            raise ValueError("DSP phase rotation must be 0..360 degrees in 6-degree steps.")
 
 
 @dataclass(frozen=True, slots=True)
