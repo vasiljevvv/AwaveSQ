@@ -4,6 +4,7 @@ from __future__ import annotations
 from dataclasses import asdict
 from io import BytesIO
 import json
+import math
 import os
 from pathlib import Path, PurePosixPath
 import tempfile
@@ -39,7 +40,7 @@ def _load_measurement_array(raw: bytes, record: ProjectMeasurement) -> np.ndarra
     channels = 1 if len(shape) == 1 else shape[1]
     if shape[0] != record.sample_count or channels != record.channel_count:
         raise ValueError("Stored measurement array does not match its metadata.")
-    value_count = int(np.prod(shape, dtype=np.int64))
+    value_count = math.prod(shape)
     if value_count > _MAX_ARRAY_VALUES:
         raise ValueError("Stored measurement array exceeds the maximum value count.")
     expected_payload_bytes = value_count * dtype.itemsize
