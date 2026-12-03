@@ -112,8 +112,11 @@ class ToolExecutor:
                 ToolAccess.PROPOSE: AgentMode.ADVISOR.value,
                 ToolAccess.DEVICE_WRITE: AgentMode.EXECUTOR.value,
             }[tool.access]
-            raise PermissionError(f"agent_mode_required:{required_mode}")
+            reason = f"agent_mode_required:{required_mode}"
+            await self.record_rejection(call, reason)
+            raise PermissionError(reason)
         if tool.local_only and backend is not ModelBackend.LOCAL:
+            await self.record_rejection(call, "local_backend_required")
             raise PermissionError("local_backend_required")
         validate_tool_arguments(tool.input_schema, call.arguments)
         # Snapshot before the first await: model-owned mappings may otherwise
