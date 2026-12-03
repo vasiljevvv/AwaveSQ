@@ -107,6 +107,7 @@ def test_ollama_adapter_translates_tool_calls() -> None:
         "http://user:pass@127.0.0.1:11434",
         "http://127.0.0.1:11434/path",
         "http://127.0.0.1:11434?redirect=1",
+        "http://127.0.0.1:bad-port",
     ],
 )
 def test_ollama_config_rejects_non_loopback_or_ambiguous_endpoint(endpoint: str) -> None:
