@@ -59,8 +59,9 @@ class TimingMarkers:
         expected_drift = (self.observed_separation_samples / self.expected_separation_samples - 1.0) * 1_000_000.0
         if not math.isclose(float(self.drift_ppm), expected_drift, rel_tol=1e-9, abs_tol=1e-6):
             raise ValueError("Timing marker drift does not match the observed separation.")
-        if self.correlation_first < 0 or self.correlation_second < 0:
-            raise ValueError("Timing marker correlations must be non-negative.")
+        if not (0.0 <= self.correlation_first <= 1.0 + 1e-9
+                and 0.0 <= self.correlation_second <= 1.0 + 1e-9):
+            raise ValueError("Timing marker normalized correlations must be within 0..1.")
 
 
 @dataclass(frozen=True)
@@ -258,8 +259,25 @@ def detect_timing_markers(
     energy = float(np.dot(reference, reference))
     if energy <= 1e-12:
         raise ValueError("Опорный маркер не содержит измерительной энергии.")
-    correlation = np.abs(fftconvolve(signal, reference[::-1], mode="valid"))
-    correlation /= max(np.sqrt(energy), 1e-12)
+    # Normalized matched filtering: divide each dot product by the energy of
+    # the corresponding recording window as well as the reference energy.
+    # Without this term, an unrelated loud transient can beat a true marker
+    # merely because its absolute amplitude is higher.
+    raw_correlation = np.abs(fftconvolve(signal, reference[::-1], mode="valid"))
+    cumulative_energy = np.concatenate((
+        np.zeros(1, dtype=np.float64),
+        np.cumsum(np.square(signal, dtype=np.float64), dtype=np.float64),
+    ))
+    window_energy = cumulative_energy[reference.size:] - cumulative_energy[:-reference.size]
+    denominator = np.sqrt(np.maximum(window_energy, 0.0) * energy)
+    correlation = np.divide(
+        raw_correlation,
+        denominator,
+        out=np.zeros_like(raw_correlation),
+        where=denominator > 1e-15,
+    )
+    # Round-off can put a normalized correlation a few ulps above unity.
+    correlation = np.clip(correlation, 0.0, 1.0)
     first_limit = min(
         correlation.size,
         int(first_search_samples) if first_search_samples is not None
