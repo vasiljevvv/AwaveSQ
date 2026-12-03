@@ -17,7 +17,7 @@ from awavesq.application.agent.tool_registry import (
     ToolRegistry,
     validate_tool_arguments,
 )
-from awavesq.application.ports.ai_model import ModelToolCall
+from awavesq.application.ports.ai_model import ModelBackend, ModelToolCall
 
 
 class ToolExecutionStatus(StrEnum):
@@ -92,8 +92,12 @@ class ToolExecutor:
         self._confirmation_ttl_seconds = ttl
         self._pending: dict[str, _PendingExecution] = {}
 
-    async def execute(self, call: ModelToolCall) -> ToolExecutionResult:
+    async def execute(
+        self, call: ModelToolCall, *, backend: ModelBackend | None = None
+    ) -> ToolExecutionResult:
         tool = self._registry.get(call.name)
+        if tool.local_only and backend is not ModelBackend.LOCAL:
+            raise PermissionError("This tool is restricted to the local model backend.")
         validate_tool_arguments(tool.input_schema, call.arguments)
         # Snapshot before the first await: model-owned mappings may otherwise
         # be mutated while audit persistence is in progress (TOCTOU).
