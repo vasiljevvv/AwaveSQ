@@ -79,7 +79,7 @@ def _project_from_manifest(manifest: dict[str, Any]) -> Project:
     if manifest.get("format") != _FORMAT:
         raise ValueError("File is not an AwaveSQ project archive.")
     version = manifest.get("format_version")
-    if isinstance(version, bool) or version != _VERSION:
+    if isinstance(version, bool) or not isinstance(version, int) or version != _VERSION:
         raise ValueError(f"Unsupported AwaveSQ archive version: {version}")
     data = manifest.get("project")
     if not isinstance(data, dict):
