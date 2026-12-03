@@ -9,6 +9,7 @@ import math
 import re
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
+from types import MappingProxyType
 
 from awavesq.application.ports.ai_model import ModelTool
 
@@ -17,6 +18,30 @@ type ToolHandler = Callable[
 ]
 _NAME_PATTERN = re.compile(r"^[a-z][a-z0-9_]{1,63}$")
 _SUPPORTED_TYPES = {"object", "string", "number", "integer", "boolean", "array"}
+
+
+def _freeze_schema(value: object) -> object:
+    """Recursively detach and freeze a schema supplied by trusted app code."""
+    if isinstance(value, Mapping):
+        if any(not isinstance(key, str) for key in value):
+            raise TypeError("Schema object keys must be strings.")
+        return MappingProxyType(
+            {key: _freeze_schema(child) for key, child in value.items()}
+        )
+    if isinstance(value, (list, tuple)):
+        return tuple(_freeze_schema(child) for child in value)
+    if value is None or isinstance(value, (str, int, float, bool)):
+        return value
+    raise TypeError(f"Unsupported schema value type: {type(value).__name__}.")
+
+
+def _thaw_schema(value: object) -> object:
+    """Return a provider-friendly detached JSON-compatible schema."""
+    if isinstance(value, Mapping):
+        return {key: _thaw_schema(child) for key, child in value.items()}
+    if isinstance(value, tuple):
+        return [_thaw_schema(child) for child in value]
+    return value
 
 
 @dataclass(frozen=True, slots=True)
@@ -39,6 +64,10 @@ class ApplicationTool:
         _validate_schema_definition(self.input_schema)
         if self.input_schema.get("type") != "object":
             raise ValueError("Tool input schema must have an object at its root.")
+        frozen = _freeze_schema(self.input_schema)
+        if not isinstance(frozen, Mapping):
+            raise TypeError("Tool input schema must be an object.")
+        object.__setattr__(self, "input_schema", frozen)
 
 
 def _validate_schema_definition(schema: object, path: str = "$") -> None:
@@ -50,7 +79,7 @@ def _validate_schema_definition(schema: object, path: str = "$") -> None:
     if schema_type == "object":
         properties = schema.get("properties", {})
         required = schema.get("required", [])
-        if not isinstance(properties, Mapping) or not isinstance(required, list):
+        if not isinstance(properties, Mapping) or not isinstance(required, (list, tuple)):
             raise TypeError(f"Object schema at {path} has invalid properties/required.")
         if any(not isinstance(key, str) for key in properties):
             raise TypeError(f"Property names at {path} must be strings.")
@@ -67,7 +96,7 @@ def _validate_schema_definition(schema: object, path: str = "$") -> None:
     elif schema_type == "array":
         _validate_schema_definition(schema.get("items"), f"{path}[]")
     if "enum" in schema:
-        if not isinstance(schema["enum"], list) or not schema["enum"]:
+        if not isinstance(schema["enum"], (list, tuple)) or not schema["enum"]:
             raise TypeError(f"enum at {path} must be a non-empty array.")
     for bound in ("minimum", "maximum"):
         if bound in schema:
@@ -116,7 +145,7 @@ def _validate_value(schema: Mapping[str, object], value: object, path: str) -> N
         properties = schema.get("properties", {})
         assert isinstance(properties, Mapping)
         required = schema.get("required", [])
-        assert isinstance(required, list)
+        assert isinstance(required, (list, tuple))
         if any(not isinstance(key, str) for key in value):
             raise ValueError(f"Object keys at {path} must be strings.")
         unknown = set(value) - set(properties)  # type: ignore[arg-type]
@@ -148,7 +177,7 @@ def _validate_value(schema: Mapping[str, object], value: object, path: str) -> N
 
 
 class ToolRegistry:
-    """Immutable-by-convention registry populated by trusted application code."""
+    """Registry populated by trusted application code."""
 
     def __init__(self) -> None:
         self._tools: dict[str, ApplicationTool] = {}
@@ -167,12 +196,12 @@ class ToolRegistry:
             raise KeyError(f"Tool {name!r} is not allowlisted.") from exc
 
     def model_tools(self) -> tuple[ModelTool, ...]:
-        """Return provider-neutral descriptions; handlers are never exposed."""
+        """Return detached provider-neutral descriptions; handlers stay private."""
         return tuple(
             ModelTool(
                 name=tool.name,
                 description=tool.description,
-                input_schema=tool.input_schema,
+                input_schema=_thaw_schema(tool.input_schema),
                 requires_confirmation=tool.mutating,
             )
             for tool in self._tools.values()
