@@ -27,6 +27,28 @@ class DspChannelResponse:
     phase_rad: np.ndarray
     group_delay_ms: np.ndarray
 
+    def __post_init__(self) -> None:
+        arrays = {
+            "frequencies_hz": np.float64,
+            "complex_response": np.complex128,
+            "magnitude_db": np.float64,
+            "phase_rad": np.float64,
+            "group_delay_ms": np.float64,
+        }
+        shape: tuple[int, ...] | None = None
+        for name, dtype in arrays.items():
+            values = np.array(getattr(self, name), dtype=dtype, copy=True)
+            if values.ndim != 1:
+                raise ValueError(f"{name} must be a one-dimensional array.")
+            if shape is None:
+                shape = values.shape
+            elif values.shape != shape:
+                raise ValueError("All DSP response arrays must have matching shapes.")
+            if not np.all(np.isfinite(values)):
+                raise ValueError(f"{name} must contain only finite values.")
+            values.setflags(write=False)
+            object.__setattr__(self, name, values)
+
 
 class CalculateDspChannelResponse:
     """Translate a domain DSP channel into stable IIR sections and evaluate it."""
