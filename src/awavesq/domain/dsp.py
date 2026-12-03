@@ -24,6 +24,40 @@ class DspEqBand:
             raise ValueError("DSP EQ Q must be in the range 0.05..50.")
 
 
+
+@dataclass(frozen=True, slots=True)
+class DspShelfBand:
+    filter_type: str
+    frequency_hz: float
+    gain_db: float
+    slope: float = 1.0
+
+    def __post_init__(self) -> None:
+        if self.filter_type not in ("low_shelf", "high_shelf"):
+            raise ValueError("DSP shelf filter_type must be low_shelf or high_shelf.")
+        if not all(
+            _finite_number(value)
+            for value in (self.frequency_hz, self.gain_db, self.slope)
+        ):
+            raise ValueError("DSP shelf values must be finite numbers.")
+        if self.frequency_hz <= 0 or not -24.0 <= self.gain_db <= 24.0:
+            raise ValueError("DSP shelf frequency or gain is outside supported bounds.")
+        if not 0.1 <= self.slope <= 1.0:
+            raise ValueError("DSP shelf slope S must be in the range 0.1..1.0.")
+
+
+@dataclass(frozen=True, slots=True)
+class DspAllPassBand:
+    frequency_hz: float
+    q: float
+
+    def __post_init__(self) -> None:
+        if not all(_finite_number(value) for value in (self.frequency_hz, self.q)):
+            raise ValueError("DSP all-pass values must be finite numbers.")
+        if self.frequency_hz <= 0 or not 0.05 <= self.q <= 50.0:
+            raise ValueError("DSP all-pass frequency or Q is outside supported bounds.")
+
+
 @dataclass(frozen=True, slots=True)
 class DspChannelConfig:
     channel_id: str
@@ -31,6 +65,8 @@ class DspChannelConfig:
     delay_ms: float = 0.0
     polarity_inverted: bool = False
     eq_bands: tuple[DspEqBand, ...] = ()
+    shelf_bands: tuple[DspShelfBand, ...] = ()
+    all_pass_bands: tuple[DspAllPassBand, ...] = ()
 
     def __post_init__(self) -> None:
         if not isinstance(self.channel_id, str) or not self.channel_id.strip():
@@ -47,6 +83,14 @@ class DspChannelConfig:
             raise TypeError("DSP eq_bands must be a tuple of DspEqBand values.")
         if len(self.eq_bands) > 31:
             raise ValueError("A DSP channel cannot contain more than 31 EQ bands.")
+        if not isinstance(self.shelf_bands, tuple) or not all(
+            isinstance(band, DspShelfBand) for band in self.shelf_bands
+        ):
+            raise TypeError("DSP shelf_bands must be a tuple of DspShelfBand values.")
+        if not isinstance(self.all_pass_bands, tuple) or not all(
+            isinstance(band, DspAllPassBand) for band in self.all_pass_bands
+        ):
+            raise TypeError("DSP all_pass_bands must be a tuple of DspAllPassBand values.")
 
 
 @dataclass(frozen=True, slots=True)
