@@ -68,7 +68,7 @@ def test_project_archive_rejects_invalid_measurement_arrays(tmp_path, array) -> 
         "invalid",
         measurements=(ProjectMeasurement(str(uuid.uuid4()), "bad", "recording", 48_000, 2, 1),),
     )
-    with pytest.raises(ValueError, match="Measurement arrays"):
+    with pytest.raises(ValueError, match="Measurement array"):
         save_project(project, {project.measurements[0].measurement_id: array}, tmp_path / "bad.awavesq")
 
 
