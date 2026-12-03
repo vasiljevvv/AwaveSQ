@@ -1,5 +1,3 @@
-import json
-
 import pytest
 
 from awavesq.domain.dsp import DspChannelConfig, DspEqBand, DspProfile
@@ -9,7 +7,6 @@ from awavesq.infrastructure.dsp_json import (
     read_dsp_profile,
     write_dsp_profile,
 )
-
 
 def _profile() -> DspProfile:
     return DspProfile(
