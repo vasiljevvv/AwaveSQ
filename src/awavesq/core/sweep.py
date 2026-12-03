@@ -271,20 +271,31 @@ def detect_timing_markers(
         raise ValueError("Ожидаемое расстояние между маркерами некорректно.")
     if not np.all(np.isfinite(signal)) or not np.all(np.isfinite(reference)):
         raise ValueError("Запись или маркер содержит NaN/Inf.")
-    energy = float(np.dot(reference, reference))
+    centered_reference = reference - float(np.mean(reference))
+    energy = float(np.dot(centered_reference, centered_reference))
     if energy <= 1e-12:
         raise ValueError("Опорный маркер не содержит измерительной энергии.")
-    # Normalized matched filtering: divide each dot product by the energy of
-    # the corresponding recording window as well as the reference energy.
-    # Without this term, an unrelated loud transient can beat a true marker
-    # merely because its absolute amplitude is higher.
-    raw_correlation = np.abs(fftconvolve(signal, reference[::-1], mode="valid"))
+    # Zero-mean normalized matched filtering: remove DC from both the marker
+    # and each candidate window, then normalize by their local energies.
+    # This makes the score invariant to recording gain and DC offset, and
+    # prevents a louder unrelated transient winning on absolute amplitude.
+    raw_correlation = np.abs(
+        fftconvolve(signal, centered_reference[::-1], mode="valid")
+    )
+    cumulative_sum = np.concatenate((
+        np.zeros(1, dtype=np.float64),
+        np.cumsum(signal, dtype=np.float64),
+    ))
     cumulative_energy = np.concatenate((
         np.zeros(1, dtype=np.float64),
         np.cumsum(np.square(signal, dtype=np.float64), dtype=np.float64),
     ))
+    window_sum = cumulative_sum[reference.size:] - cumulative_sum[:-reference.size]
     window_energy = cumulative_energy[reference.size:] - cumulative_energy[:-reference.size]
-    denominator = np.sqrt(np.maximum(window_energy, 0.0) * energy)
+    centered_window_energy = np.maximum(
+        window_energy - np.square(window_sum) / reference.size, 0.0
+    )
+    denominator = np.sqrt(centered_window_energy * energy)
     correlation = np.divide(
         raw_correlation,
         denominator,
