@@ -155,3 +155,18 @@ The validator also places explicit complexity limits on schema/argument nesting,
 collection sizes, and string lengths. Non-finite numeric values, unsupported
 schema keywords, oversized values, and recursive/cyclic argument structures
 are rejected before any handler or audit-dependent side effect can run.
+
+
+## Confirmation lifecycle and stale-state protection
+
+Pending mutation approvals expire after a bounded TTL (five minutes by
+default; configurable up to one hour). Expired approvals are terminal and
+cannot invoke their handlers. Registration of a mutating tool requires an
+application-owned asynchronous `approval_check`; it is run after the user
+approves and before the handler is invoked. A failed check rejects the action
+as stale project state, and a check exception fails closed.
+
+This preflight check is an additional guard, not a substitute for transactional
+concurrency control. Any future mutating handler must also compare the expected
+project/profile revision atomically at the write boundary, so state cannot
+change between preflight and commit.
