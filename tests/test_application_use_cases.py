@@ -22,6 +22,8 @@ def test_analyze_mmm_use_case_applies_domain_settings() -> None:
     assert np.all((result.temporal_coherence >= 0.0) & (result.temporal_coherence <= 1.0))
     assert result.input_clipped_fraction == 0.0
     assert result.reference_clipped_fraction == 0.0
+    assert result.response_fft_bin_spacing_hz == pytest.approx(48_000 / 4_096)
+    assert result.resolution_limited_below_hz > 100.0
     with pytest.raises(ValueError):
         result.temporal_coherence[0] = 0.0
 
