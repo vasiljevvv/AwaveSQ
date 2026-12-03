@@ -91,12 +91,20 @@ def _rms(values: np.ndarray) -> float:
     return float(np.sqrt(np.mean(np.square(values))))
 
 
+def _weighted_rms(values: np.ndarray, weights: np.ndarray) -> float:
+    total_weight = float(np.sum(weights))
+    if total_weight <= 0.0:
+        raise ValueError("AutoEQ has no positively weighted valid measurement points.")
+    return float(np.sqrt(np.sum(np.square(values) * weights) / total_weight))
+
+
 def design_auto_eq(
     frequencies_hz: np.ndarray,
     measured_response_db: np.ndarray,
     target: TargetCurve,
     settings: AutoEqConfig | None = None,
     valid_mask: np.ndarray | None = None,
+    confidence_weights: np.ndarray | None = None,
 ) -> AutoEqResult:
     """Fit up to 31 bounded RBJ peaking filters to a target response.
 
@@ -171,6 +179,18 @@ def design_auto_eq(
         source_valid = raw_mask.astype(bool, copy=True)
     if np.count_nonzero(source_valid) < 16:
         raise ValueError("AutoEQ requires at least 16 valid measured frequency points.")
+    if confidence_weights is None:
+        source_weights = np.ones(frequencies.size, dtype=np.float64)
+    else:
+        source_weights = np.asarray(confidence_weights, dtype=np.float64)
+        if source_weights.ndim != 1 or source_weights.shape != frequencies.shape:
+            raise ValueError("AutoEQ confidence_weights must match the frequency axis.")
+        if not np.all(np.isfinite(source_weights)) or np.any(source_weights < 0.0) or np.any(source_weights > 1.0):
+            raise ValueError("AutoEQ confidence weights must be finite values in the range 0..1.")
+        source_weights = source_weights.copy()
+    source_valid &= source_weights > 0.0
+    if np.count_nonzero(source_valid) < 16:
+        raise ValueError("AutoEQ requires at least 16 valid positively weighted points.")
     grid_size = min(4_096, max(512, int(frequencies.size)))
     grid = np.geomspace(low, high, grid_size)
     log_frequencies = np.log(frequencies)
@@ -181,6 +201,8 @@ def design_auto_eq(
     grid_valid = np.interp(
         log_grid, log_frequencies, source_valid.astype(np.float64)
     ) >= 0.999999
+    grid_weights = np.interp(log_grid, log_frequencies, source_weights)
+    grid_weights[~grid_valid] = 0.0
     if np.count_nonzero(grid_valid) < 16:
         raise ValueError("AutoEQ valid measurement regions do not cover enough of the requested range.")
     target_grid = interpolate_target(target, grid, allow_extrapolation=False)
@@ -201,7 +223,7 @@ def design_auto_eq(
                 )
 
     initial_error = target_grid - measured_grid
-    initial_rms = _rms(initial_error[grid_valid])
+    initial_rms = _weighted_rms(initial_error[grid_valid], grid_weights[grid_valid])
     accepted: list[AutoEqFilter] = []
     total_evaluations = 0
     current_params = np.empty(0, dtype=np.float64)
@@ -233,7 +255,11 @@ def design_auto_eq(
         if not np.any(candidate_mask):
             break
         candidate_indices = np.flatnonzero(candidate_mask)
-        candidate_index = int(candidate_indices[np.argmax(np.abs(current_error[candidate_mask]))])
+        weighted_candidate_error = (
+            np.abs(current_error[candidate_mask])
+            * np.sqrt(grid_weights[candidate_mask])
+        )
+        candidate_index = int(candidate_indices[np.argmax(weighted_candidate_error)])
         candidate_error = float(current_error[candidate_index])
         if abs(candidate_error) <= settings.stop_error_db:
             converged = True
@@ -273,7 +299,8 @@ def design_auto_eq(
                     )
             q_penalty = np.maximum(0.0, log_q - math.log(4.0)) * 0.05
             return np.concatenate((
-                (measured_grid + eq_db - target_grid)[grid_valid],
+                (measured_grid + eq_db - target_grid)[grid_valid]
+                * np.sqrt(grid_weights[grid_valid]),
                 gains * 0.025,
                 q_penalty,
                 np.asarray(separation_penalties, dtype=np.float64),
@@ -293,8 +320,8 @@ def design_auto_eq(
         sections, eq_db = decode(optimized.x)
         trial_corrected = measured_grid + eq_db
         trial_error = target_grid - trial_corrected
-        previous_rms = _rms(current_error[grid_valid])
-        trial_rms = _rms(trial_error[grid_valid])
+        previous_rms = _weighted_rms(current_error[grid_valid], grid_weights[grid_valid])
+        trial_rms = _weighted_rms(trial_error[grid_valid], grid_weights[grid_valid])
         if previous_rms - trial_rms < settings.min_improvement_db:
             break
 
@@ -312,7 +339,9 @@ def design_auto_eq(
         ]
         converged = trial_rms <= settings.stop_error_db
 
-    final_rms = _rms((target_grid - current_corrected)[grid_valid])
+    final_rms = _weighted_rms(
+        (target_grid - current_corrected)[grid_valid], grid_weights[grid_valid]
+    )
     # Headroom must cover the actual cascade response, not only optimizer-grid
     # samples. Include every section center explicitly and oversample densely
     # so a narrow peak between optimizer bins cannot be missed.
