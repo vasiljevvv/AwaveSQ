@@ -537,3 +537,57 @@ def test_phase_interpolation_rejects_negative_frequency_bins() -> None:
     )
     with pytest.raises(ValueError, match="отрицательные частоты"):
         sweep.phase_at_frequency(malformed, 150.0)
+
+
+def test_phase_at_frequency_interpolates_in_linear_hz_for_pure_delay() -> None:
+    base = _analysis(0.0)
+    frequencies = np.array([100.0, 1_000.0, 10_000.0])
+    delay_seconds = 0.002
+    phase = -2.0 * np.pi * frequencies * delay_seconds
+    analysis = sweep.SweepAnalysis(
+        frequencies_hz=frequencies,
+        magnitude_db=np.zeros(3),
+        phase_rad=phase,
+        group_delay_ms=np.full(3, delay_seconds * 1000.0),
+        impulse_response=base.impulse_response,
+        impulse_time_seconds=base.impulse_time_seconds,
+        arrival_delay_ms=delay_seconds * 1000.0,
+        clock_drift_ppm=0.0,
+        timing_markers=base.timing_markers,
+    )
+    query_hz = 5_500.0
+    actual = sweep.phase_at_frequency(analysis, query_hz)
+    expected = -2.0 * np.pi * query_hz * delay_seconds
+    assert actual == pytest.approx(expected, abs=1e-12)
+
+
+def test_coherent_sum_phase_interpolation_preserves_pure_delay() -> None:
+    base = _analysis(0.0)
+    frequencies = np.array([100.0, 1_000.0, 10_000.0])
+    delay_seconds = 0.002
+    phase = -2.0 * np.pi * frequencies * delay_seconds
+    delayed = sweep.SweepAnalysis(
+        frequencies_hz=frequencies,
+        magnitude_db=np.zeros(3),
+        phase_rad=phase,
+        group_delay_ms=np.full(3, delay_seconds * 1000.0),
+        impulse_response=base.impulse_response,
+        impulse_time_seconds=base.impulse_time_seconds,
+        arrival_delay_ms=delay_seconds * 1000.0,
+        clock_drift_ppm=0.0,
+        timing_markers=base.timing_markers,
+    )
+    result = sweep.coherent_sum_responses(
+        {"a": delayed, "b": delayed},
+        frequency_min_hz=200.0,
+        frequency_max_hz=8_000.0,
+        points=512,
+    )
+    np.testing.assert_allclose(
+        result.magnitude_db, 20.0 * np.log10(2.0), atol=1e-10
+    )
+    np.testing.assert_allclose(
+        result.phase_rad,
+        -2.0 * np.pi * result.frequencies_hz * delay_seconds,
+        atol=1e-10,
+    )
