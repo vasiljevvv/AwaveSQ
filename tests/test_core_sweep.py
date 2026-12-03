@@ -712,7 +712,7 @@ def test_analyze_sweep_recording_recovers_synthetic_delayed_system_end_to_end() 
         ir_gate_post_ms=100.0,
         ir_gate_fade_ms=10.0,
     )
-    assert result.arrival_delay_ms == pytest.approx(-5.168, abs=0.2)
+    assert result.arrival_delay_ms == pytest.approx(-5.0, abs=0.05)
     assert result.clock_drift_ppm == pytest.approx(0.0, abs=1.0)
     band = (result.frequencies_hz >= 500.0) & (result.frequencies_hz <= 2_000.0)
     assert np.median(result.magnitude_db[band]) == pytest.approx(
@@ -726,11 +726,12 @@ def test_direct_arrival_uses_first_wave_not_later_larger_peak() -> None:
     impulse = np.zeros(20_000, dtype=np.float64)
     impulse[4_800] = 0.1
     impulse[5_100] = 1.0
-    onset, confidence_db = sweep._estimate_direct_arrival(
+    onset, confidence_db, threshold_fraction = sweep._estimate_direct_arrival(
         impulse, 4_800, 48_000, search_window_ms=20.0
     )
     assert onset == pytest.approx(4_799.5, abs=0.1)
-    assert confidence_db == pytest.approx(20.0 * np.log10(20.0), abs=0.1)
+    assert confidence_db == pytest.approx(20.0 * np.log10(2.0), abs=0.1)
+    assert threshold_fraction == pytest.approx(0.5, abs=1e-6)
 
 
 def test_sweep_analysis_reports_direct_onset_and_peak_separately() -> None:
