@@ -151,7 +151,7 @@ def magnitude_db(response: np.ndarray, floor_db: float = -160.0) -> np.ndarray:
     """Convert complex transfer values to dB with an explicit numerical floor."""
     values = _numeric_array(response, "Complex response", complex_ok=True)
     floor = _finite_real(floor_db, "Magnitude floor")
-    if floor >= 0:
-        raise ValueError("Magnitude floor must be a finite negative dB value.")
+    if not -6000.0 <= floor < 0.0:
+        raise ValueError("Magnitude floor must be in the supported range -6000..0 dB.")
     magnitude = np.abs(values)
     return 20.0 * np.log10(np.maximum(magnitude, 10.0 ** (floor / 20.0)))
