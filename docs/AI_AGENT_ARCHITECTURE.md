@@ -351,3 +351,36 @@ are separate gates; no live account or billing status is assumed.
 - A production composition root must instantiate the Windows adapter and
   inject it. The provider-selection UI and model-connection check are still
   separate delivery items.
+
+
+## Provider composition and connection check
+
+- `infrastructure/cloud_model_factory.py` constructs exactly the selected
+  Yandex, GigaChat, or DeepSeek adapter from typed non-secret settings and the
+  corresponding OS-stored credential. Missing credentials fail closed; there
+  is no cross-provider fallback.
+- `application/use_cases/ai_provider_check.py` provides an explicit
+  connectivity-check use case. It sends only a synthetic one-line prompt with
+  an eight-token response limit; it never includes project, measurement,
+  calibration, or user-note content. The result reports provider, returned
+  model identifier, and elapsed request time.
+- The factory uses typed settings objects for Yandex folder/model URI,
+  GigaChat scope/model, and DeepSeek model/thinking preference. Secrets are
+  retrieved only when a model is constructed and are not serialized into
+  settings.
+- These are application/infrastructure building blocks. The actual graphical
+  provider selector, settings persistence, and user-triggered connection-test
+  controls are not yet present because the UI framework/composition root has
+  not been established in this repository.
+
+## DeepSeek reasoning/tool protocol constraint
+
+DeepSeek supports tool calls in both thinking and non-thinking modes. However,
+thinking-mode tool conversations require the complete `reasoning_content` to
+be preserved and replayed in subsequent requests. AwaveSQ's current
+provider-neutral `ModelResponse` / `ModelMessage` contract does not yet carry
+that field. The adapter therefore deliberately uses non-thinking mode for
+turns that expose AwaveSQ tools, avoiding a truncated reasoning transcript.
+Ordinary turns can use the configured thinking mode. A future protocol
+extension must add explicit reasoning-state round-tripping before enabling
+thinking-mode tool calls.
