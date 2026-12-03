@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import time
-from dataclasses import dataclass
 
 from awavesq.application.ports.ai_model import (
     CloudProvider,
@@ -11,14 +10,10 @@ from awavesq.application.ports.ai_model import (
     ModelRequest,
     ModelResponse,
 )
-from awavesq.application.ports.cloud_model_factory import CloudModelFactoryPort
-
-
-@dataclass(frozen=True, slots=True)
-class CloudProviderCheckResult:
-    provider: CloudProvider
-    model_id: str
-    latency_seconds: float
+from awavesq.application.ports.cloud_model_factory import (
+    CloudModelFactoryPort,
+    CloudProviderCheckResult,
+)
 
 
 class CheckCloudProviderConnection:
