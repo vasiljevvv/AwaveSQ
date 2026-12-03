@@ -100,8 +100,6 @@ def group_delay_ms(response: np.ndarray, frequencies_hz: np.ndarray) -> np.ndarr
         raise ValueError("Frequency axis must be non-negative and strictly increasing.")
     if np.any(np.abs(transfer) < 1e-14):
         raise ValueError("Group delay is undefined at response zeros.")
-    if np.any(np.abs(transfer) < 1e-14):
-        raise ValueError("Group delay is undefined at response zeros.")
     derivative_hz = np.gradient(transfer, frequencies, edge_order=2)
     logarithmic_derivative = derivative_hz / transfer
     return (
