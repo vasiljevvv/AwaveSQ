@@ -215,7 +215,7 @@ class YandexAIModel:
         body: dict[str, object] = {
             "model": self._config.model_uri,
             "messages": _messages_payload(request.messages),
-            "max_tokens": request.response_token_limit,
+            "max_completion_tokens": request.response_token_limit,
         }
         if request.tools:
             body["tools"] = _tool_payload(request)
@@ -287,7 +287,7 @@ class GigaChatModel:
         body: dict[str, object] = {
             "model": self._config.model,
             "messages": _messages_payload(request.messages),
-            "max_tokens": request.response_token_limit,
+            "max_completion_tokens": request.response_token_limit,
         }
         if request.tools:
             body["functions"] = [
@@ -298,8 +298,9 @@ class GigaChatModel:
                 }
                 for tool in _tool_payload(request)
             ]
+            body["function_call"] = "auto"
         payload = self._transport.request(
-            url=self._config.api_endpoint.rstrip("/") + "/api/v1/chat/completions",
+            url=self._config.api_endpoint.rstrip("/") + "/v1/chat/completions",
             method="POST",
             headers={
                 "Authorization": "Bearer " + self._access_token(),
