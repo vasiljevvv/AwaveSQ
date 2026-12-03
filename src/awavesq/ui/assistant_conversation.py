@@ -91,6 +91,12 @@ class AssistantConversationWidget(QWidget):
         controls.addWidget(self.mode_combo)
         controls.addStretch(1)
         root.addLayout(controls)
+        self.mode_info = QLabel()
+        self.mode_info.setWordWrap(True)
+        self.mode_info.setObjectName("muted")
+        root.addWidget(self.mode_info)
+        self.mode_combo.currentIndexChanged.connect(self._mode_changed)
+        self._mode_changed()
 
         self.allow_cloud = QCheckBox(
             "Разрешить отправку переписки выбранному облачному провайдеру"
@@ -118,6 +124,24 @@ class AssistantConversationWidget(QWidget):
         self.message_input.returnPressed.connect(self._send)
         self.send_button.clicked.connect(self._send)
         self._update_send_state()
+
+    def _mode_changed(self) -> None:
+        mode = AgentMode(str(self.mode_combo.currentData()))
+        descriptions = {
+            AgentMode.OBSERVER: (
+                "Observer: чтение. В облачном режиме инструменты чтения проекта не "
+                "передаются; контекст проекта автоматически не отправляется."
+            ),
+            AgentMode.ADVISOR: (
+                "Advisor: предложения изменений пока не реализованы. Этот режим не "
+                "создаёт и не применяет DSP-настройки."
+            ),
+            AgentMode.EXECUTOR: (
+                "Executor: запись в DSP и нативный адаптер Awave A10D не реализованы. "
+                "Изменить параметры процессора из этого окна невозможно."
+            ),
+        }
+        self.mode_info.setText(descriptions[mode])
 
     def _update_send_state(self) -> None:
         enabled = (
