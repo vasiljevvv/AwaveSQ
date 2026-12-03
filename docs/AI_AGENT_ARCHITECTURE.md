@@ -130,3 +130,15 @@ rejected rather than silently ignored; object schemas must explicitly declare
 `additionalProperties: false`. This intentionally favors a smaller,
 well-defined validation contract over partial compatibility with arbitrary
 JSON Schema documents.
+
+
+## Audit failure semantics
+
+Tool execution now writes a `tool_execution_started` audit event before invoking
+a handler. If that write fails, the handler is not called. If a handler returns
+successfully but the completion audit write fails, the result is explicitly
+`completed_audit_failed` and includes the handler output; callers must not
+blindly retry because the operation may already have taken effect. If both a
+handler and its failure-audit write fail, the result is
+`failed_audit_failed`, signaling that the final side-effect state may be
+uncertain. These states are distinct from an ordinary tool failure.
