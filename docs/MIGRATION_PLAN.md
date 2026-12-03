@@ -197,3 +197,8 @@ CI run 242 exposed a defect in the newly added test fixture, not in the peak est
 The normalized marker detector now also removes the mean from the reference marker and each candidate recording window before computing the normalized correlation coefficient. This makes marker scoring robust to a constant DC offset in the captured signal, in addition to gain scaling and loud unrelated transients. Added a regression test that compares detection and score with/without a large DC offset.
 
 CI run 244 passed lint and tests on Ubuntu for the corrected fractional-delay fixture. Windows was still in progress at the last status check. The DC-offset-invariance changes were committed after run 244 and need a new cross-platform run.
+
+
+### MMM spectral-overflow guard
+
+MMM now checks the averaged input and reference power spectra for non-finite values before band aggregation and response interpolation. Previously, finite but unrealistically large input samples could overflow during FFT power calculation; the later invalid-bin interpolation path could conceal those infinities by replacing them with neighboring finite values. The analysis now fails explicitly instead of returning a plausible-looking but corrupted response. Added a regression test using finite extreme-amplitude input.
