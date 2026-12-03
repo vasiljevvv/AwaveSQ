@@ -78,8 +78,10 @@ class UrllibTransport:
                 return payload
         except urllib.error.HTTPError as exc:
             # Provider error bodies can echo request fragments or other sensitive
-            # context. Keep diagnostics to the status code only.
-            raise RuntimeError(f"AI provider HTTP error {exc.code}.") from None
+            # context. Keep diagnostics to the status code only and close the body.
+            status = exc.code
+            exc.close()
+            raise RuntimeError(f"AI provider HTTP error {status}.") from None
         except urllib.error.URLError as exc:
             raise RuntimeError("AI provider connection failed.") from exc
 
