@@ -9,13 +9,27 @@ from awavesq.core.sweep import (
     analyze_sweep_recording,
     build_sweep_stimulus,
 )
+from awavesq.domain.measurement import SweepSettings
 
 
 class CreateSweepStimulus:
     """Create the playback signal without coupling the application to audio I/O."""
 
-    def execute(self, sample_rate_hz: int = 48_000, **settings: object) -> SweepStimulus:
-        return build_sweep_stimulus(sample_rate=sample_rate_hz, **settings)  # type: ignore[arg-type]
+    def execute(self, settings: SweepSettings) -> SweepStimulus:
+        return build_sweep_stimulus(
+            sample_rate=settings.sample_rate_hz,
+            sweep_duration_seconds=settings.duration_seconds,
+            start_frequency_hz=settings.start_frequency_hz,
+            end_frequency_hz=settings.end_frequency_hz,
+            sweep_level_dbfs=settings.sweep_level_dbfs,
+            marker_duration_seconds=settings.marker_duration_seconds,
+            marker_start_hz=settings.marker_start_hz,
+            marker_end_hz=settings.marker_end_hz,
+            marker_level_dbfs=settings.marker_level_dbfs,
+            guard_seconds=settings.guard_seconds,
+            tail_seconds=settings.tail_seconds,
+            sweep_channel=settings.sweep_channel,
+        )
 
 
 class AnalyzeSweep:
