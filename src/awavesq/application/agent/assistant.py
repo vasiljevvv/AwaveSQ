@@ -78,11 +78,16 @@ class RunAssistantTurn:
 
         backend = select_backend(preference, sensitivity, availability)
         selected_provider = provider if backend is ModelBackend.CLOUD else None
-        model = (
-            self._models.get(provider) or self._models.get(backend)
-            if selected_provider is not None
-            else self._models.get(ModelBackend.LOCAL)
-        )
+        if selected_provider is not None:
+            model = self._models.get(provider)
+            has_provider_adapters = any(
+                isinstance(key, CloudProvider) for key in self._models
+            )
+            if model is None and not has_provider_adapters:
+                # Compatibility for integrations that expose one generic cloud model.
+                model = self._models.get(ModelBackend.CLOUD)
+        else:
+            model = self._models.get(ModelBackend.LOCAL)
         if model is None:
             provider_name = selected_provider.value if selected_provider else backend.value
             raise RuntimeError(f"The selected {provider_name} model adapter is not configured.")
