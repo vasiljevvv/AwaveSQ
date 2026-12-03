@@ -254,6 +254,11 @@ def save_project(
                 total_uncompressed += archive.filelist[-1].file_size
                 if total_uncompressed > _MAX_ARCHIVE_BYTES:
                     raise ValueError("Project archive exceeds the maximum uncompressed size.")
+        # Flush the completed archive to the filesystem before the atomic rename.
+        # This narrows the crash window between a successful save and durable data.
+        with temporary.open("rb+") as completed_file:
+            completed_file.flush()
+            os.fsync(completed_file.fileno())
         temporary.replace(destination)
     except Exception:
         temporary.unlink(missing_ok=True)
