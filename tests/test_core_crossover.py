@@ -179,7 +179,10 @@ def test_linkwitz_riley_iir_sections_match_ideal_target(order: int) -> None:
             frequencies, 1_000.0, order, "lowpass", "LR", sample_rate_hz=48_000.0
         )
     )
-    np.testing.assert_allclose(actual_db, target_db, atol=1e-8, rtol=0.0)
+    # Match the response evaluator's documented -160 dB numerical floor.
+    np.testing.assert_allclose(
+        actual_db, np.maximum(target_db, -160.0), atol=1e-8, rtol=0.0
+    )
 
 
 def test_single_edge_synthesis_rejects_fractional_order() -> None:
