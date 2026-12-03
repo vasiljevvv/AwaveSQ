@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Mapping
+from types import MappingProxyType
 
 import pytest
 
@@ -330,5 +331,64 @@ def test_handler_failure_and_audit_failure_are_reported_as_ambiguous() -> None:
         )
         assert result.status is ToolExecutionStatus.FAILED_AUDIT_FAILED
         assert result.error_code == "handler_failed_audit_unavailable"
+
+    asyncio.run(scenario())
+
+
+def test_tool_arguments_are_snapshotted_before_audit_await() -> None:
+    async def scenario() -> None:
+        source_arguments = {"channel_id": "front_left", "gain_db": -2.0}
+        observed: list[Mapping[str, object]] = []
+
+        class MutatingAudit(RecordingAudit):
+            async def append(self, event: ToolAuditEvent) -> None:
+                await super().append(event)
+                if event.event_type == "tool_requested":
+                    source_arguments["gain_db"] = 99.0
+
+        async def handler(args: Mapping[str, object]) -> Mapping[str, object]:
+            observed.append(dict(args))
+            return {"applied_gain_db": args["gain_db"]}
+
+        registry = ToolRegistry()
+        registry.register(ApplicationTool(
+            "inspect_gain", "Inspect gain arguments", _schema(), False, handler
+        ))
+        executor = ToolExecutor(registry, MutatingAudit())
+        result = await executor.execute(
+            ModelToolCall("snapshot", "inspect_gain", source_arguments)
+        )
+        assert result.status is ToolExecutionStatus.COMPLETED
+        assert observed == [{"channel_id": "front_left", "gain_db": -2.0}]
+        assert source_arguments["gain_db"] == 99.0
+
+    asyncio.run(scenario())
+
+
+def test_mapping_proxy_arguments_are_supported_and_detached() -> None:
+    async def scenario() -> None:
+        observed: list[Mapping[str, object]] = []
+
+        async def handler(args: Mapping[str, object]) -> Mapping[str, object]:
+            observed.append(args)
+            return {"ok": True}
+
+        registry = ToolRegistry()
+        registry.register(ApplicationTool(
+            "read_project", "Read project summary",
+            {"type": "object", "properties": {
+                "project": {"type": "object", "properties": {
+                    "name": {"type": "string"}
+                }, "required": ["name"], "additionalProperties": False}
+            }, "required": ["project"], "additionalProperties": False},
+            False, handler,
+        ))
+        executor = ToolExecutor(registry, RecordingAudit())
+        result = await executor.execute(ModelToolCall(
+            "proxy", "read_project",
+            MappingProxyType({"project": MappingProxyType({"name": "demo"})}),
+        ))
+        assert result.status is ToolExecutionStatus.COMPLETED
+        assert observed[0] == {"project": {"name": "demo"}}
 
     asyncio.run(scenario())
