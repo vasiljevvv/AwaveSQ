@@ -154,7 +154,7 @@ def test_autoeq_excludes_invalid_frequency_regions_from_fit() -> None:
     measured = magnitude_db(frequency_response([defect], frequencies, 48_000))
     valid = np.ones(frequencies.size, dtype=bool)
     valid[(frequencies >= 700.0) & (frequencies <= 1_300.0)] = False
-    measured[~valid] = 120.0  # Invalid values must not steer the optimizer.
+    measured[~valid] = np.nan  # Invalid values must not steer the optimizer.
     result = design_auto_eq(
         frequencies, measured, _flat_target(),
         AutoEqSettings(
