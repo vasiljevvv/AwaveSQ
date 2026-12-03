@@ -87,6 +87,16 @@ class SweepAnalysis:
     arrival_delay_ms: float
     clock_drift_ppm: float
     timing_markers: TimingMarkers
+    timing_reference_id: str | None = None
+    timing_session_id: str | None = None
+
+    def __post_init__(self) -> None:
+        for name, value in (("timing_reference_id", self.timing_reference_id),
+                            ("timing_session_id", self.timing_session_id)):
+            if value is not None and (not isinstance(value, str) or not value.strip()):
+                raise ValueError(f"{name} must be a non-empty string when supplied.")
+        if (self.timing_reference_id is None) != (self.timing_session_id is None):
+            raise ValueError("Timing reference and timing session IDs must be supplied together.")
 
 
 def _as_mono_signal(values: np.ndarray, name: str, *, dtype: type = np.float64) -> np.ndarray:
@@ -479,11 +489,19 @@ def analyze_sweep_recording(
     *,
     max_drift_ppm: float = 5000.0,
     min_marker_correlation: float = 0.2,
+    timing_reference_id: str | None = None,
+    timing_session_id: str | None = None,
     ir_gate_pre_ms: float = 5.0,
     ir_gate_post_ms: float = 500.0,
     ir_gate_fade_ms: float = 20.0,
 ) -> SweepAnalysis:
     """Correct clock drift, deconvolve the sweep, and return magnitude/phase/arrival."""
+    if timing_reference_id is not None and (not isinstance(timing_reference_id, str) or not timing_reference_id.strip()):
+        raise ValueError("ID временной опоры должен быть непустой строкой.")
+    if timing_session_id is not None and (not isinstance(timing_session_id, str) or not timing_session_id.strip()):
+        raise ValueError("ID сессии измерений должен быть непустой строкой.")
+    if (timing_reference_id is None) != (timing_session_id is None):
+        raise ValueError("ID временной опоры и сессии должны задаваться совместно.")
     signal = _as_mono_signal(recording, "Запись", dtype=np.float32)
     expected_delta = stimulus.marker_end_sample - stimulus.marker_start_sample
     markers = detect_timing_markers(
@@ -548,6 +566,8 @@ def analyze_sweep_recording(
         arrival_delay_ms=float(arrival_ms),
         clock_drift_ppm=float(drift),
         timing_markers=markers,
+        timing_reference_id=timing_reference_id,
+        timing_session_id=timing_session_id,
     )
 
 
@@ -696,6 +716,20 @@ def coherent_sum_responses(
             raise ValueError(f"Частотная ось Sweep для {component_id} содержит дубликаты.")
         cleaned[component_id] = (f, m, p)
     component_ids = set(cleaned)
+    timing_identities = {
+        (analysis.timing_reference_id, analysis.timing_session_id)
+        for analysis in analyses.values()
+    }
+    if None in {identity[0] for identity in timing_identities} or None in {identity[1] for identity in timing_identities}:
+        raise ValueError(
+            "Когерентное суммирование запрещено: отсутствует ID общей временной опоры "
+            "или сессии измерений. Повторите Sweep с заданной идентичностью опоры."
+        )
+    if len(timing_identities) != 1:
+        raise ValueError(
+            "Когерентное суммирование запрещено: измерения получены с разными "
+            "временными опорами или в разных сессиях."
+        )
     for label, mapping in adjustment_maps.items():
         if mapping is not None and not set(mapping).issubset(component_ids):
             raise ValueError(f"{label}: настройки содержат неизвестный ID динамика.")
