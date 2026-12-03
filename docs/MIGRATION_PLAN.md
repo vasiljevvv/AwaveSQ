@@ -35,3 +35,34 @@ Migrated from legacy commit `fc2cb15a9acb2e4042d4faf5aeba28998ffe6782`:
 - Speaker-specific normalization reference-band selection.
 
 Added characterization tests for peak level, known gain recovery, frequency spacing, subwoofer normalization, invalid inputs and segment averaging. The hardware capture adapter and calibration-file parser remain unmigrated. Numerical equivalence still requires an executed test run; no successful CI result has been observed yet.
+
+
+## Expanded implementation status
+
+### Implemented and CI-verified on Ubuntu/Windows (Python 3.12)
+- MMM numerical core and microphone calibration model.
+- Sweep stimulus, marker timing, clock-drift correction, deconvolution, phase and coherent summation.
+- RBJ biquad design and response evaluation.
+- Target-curve interpolation.
+- Constrained AutoEQ optimizer with a maximum of 31 PEQ sections, boost/cut/Q limits, log-frequency smoothing, filter-spacing regularization and preamp headroom calculation.
+- Typed application use cases for MMM, Sweep and AutoEQ.
+
+The last completed cross-platform run (commit `eba8e1e89c62295bfd6d4aa262cea4e23e38ca4a`) passed lint and 66 tests.
+
+### Added after that run; verification pending
+- Vendor-neutral DSP profile model.
+- AutoEQ-to-profile conversion.
+- Versioned JSON read/write with atomic file replacement.
+- DSP profile validation and round-trip tests.
+
+This interchange document is not a native Awave A10D preset. A vendor-specific adapter must be based on the actual device format and validated before claiming direct import compatibility.
+
+## Next implementation sequence
+
+1. Re-run CI for the DSP profile additions and fix any platform-specific issues.
+2. Add versioned project persistence with schema migration and safe handling of measurement arrays.
+3. Improve audio-device discovery and define a synchronized playback/capture port before implementing a concrete USB audio adapter.
+4. Implement measurement-session orchestration, calibration workflows and acquisition diagnostics.
+5. Integrate AutoEQ and crossover/phase alignment into saved projects.
+6. Implement a vendor-specific Awave A10D export adapter only after its file format is verified.
+7. Build the UI against the stable application API; then perform Windows packaging and the full audit.
