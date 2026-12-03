@@ -180,3 +180,12 @@ def test_project_target_curve_rejects_mismatched_points() -> None:
         ProjectTargetCurve(
             str(uuid.uuid4()), "invalid", (20.0, 100.0), (1.0,)
         )
+
+
+
+def test_project_archive_rejects_oversized_manifest_before_json_parse(tmp_path) -> None:
+    path = tmp_path / "oversized-manifest.awavesq"
+    with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("manifest.json", b" " * (16 * 1024**2 + 1))
+    with pytest.raises(ValueError, match="manifest exceeds"):
+        load_project(path)
