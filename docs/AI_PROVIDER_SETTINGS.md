@@ -12,7 +12,7 @@ From the repository root in PowerShell:
     python -m pip install -e ".[desktop]"
     awavesq-ai-settings
 
-The desktop extra installs PySide6. The numerical core and non-UI package do not require Qt.
+The desktop extra installs PySide6 Essentials (QtCore, QtGui and QtWidgets), avoiding the larger optional Qt add-on packages. The numerical core and non-UI package do not require Qt.
 
 ## Configure a provider
 
