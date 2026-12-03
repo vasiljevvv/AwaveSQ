@@ -457,21 +457,20 @@ def _estimate_direct_arrival(
     sample_rate: int,
     *,
     search_window_ms: float = 50.0,
-    onset_bias_samples: float = 0.0,
 ) -> tuple[float, float]:
     """Estimate first direct-wave onset separately from the global IR peak.
 
     Search is centred on the known pre-roll position. The onset threshold is
     the greater of 5% of the local peak and an 8-MAD pre-arrival noise bound.
-    This rejects low-level deconvolution pre-ringing while allowing a direct
-    arrival weaker than a later reflection. The returned confidence is the
-    local peak-to-noise threshold ratio in dB.
+    The estimate is a threshold-defined onset; deconvolution pre-ringing can
+    bias it slightly early, so the global peak is retained separately as a
+    diagnostic rather than silently correcting the arrival. The returned
+    confidence is the local peak-to-noise threshold ratio in dB.
     """
     values = np.asarray(impulse, dtype=np.float64)
     rate = _validate_sample_rate(sample_rate)
     expected = _finite_real(expected_arrival_samples, "Ожидаемая позиция прямого прихода")
     window_ms = _finite_real(search_window_ms, "Окно поиска прямого прихода")
-    onset_bias = _finite_real(onset_bias_samples, "Поправка смещения деконволюции")
     if values.ndim != 1 or values.size < 32 or not np.all(np.isfinite(values)):
         raise ValueError("Импульсная характеристика должна быть конечным одномерным массивом.")
     if not 0.0 <= expected < values.size or not 1.0 <= window_ms <= 250.0:
@@ -512,7 +511,7 @@ def _estimate_direct_arrival(
             f"Недостаточная достоверность прямого прихода: {confidence_db:.1f} dB "
             "над оценённым предшествующим шумом."
         )
-    return fractional - onset_bias, max(0.0, confidence_db)
+    return fractional, max(0.0, confidence_db)
 
 
 def _impulse_response_gate(
@@ -620,30 +619,11 @@ def analyze_sweep_recording(
     ir, peak_arrival_samples = deconvolve_sweep(
         corrected, stimulus.sweep, stimulus.inverse_sweep, sweep_start
     )
-    # The inverse-sweep convolution kernel has deterministic pre-ringing.
-    # Measure its threshold-crossing offset and remove that algorithmic bias
-    # from the acoustic onset estimate instead of hiding it with a high threshold.
-    deconvolution_kernel = fftconvolve(
-        np.asarray(stimulus.sweep, dtype=np.float64),
-        np.asarray(stimulus.inverse_sweep, dtype=np.float64),
-        mode="full",
-    )
-    kernel_peak = int(np.argmax(np.abs(deconvolution_kernel)))
-    kernel_threshold = float(np.max(np.abs(deconvolution_kernel))) * 0.05
-    kernel_search_start = max(0, kernel_peak - int(0.050 * stimulus.sample_rate))
-    kernel_crossings = np.flatnonzero(
-        np.abs(deconvolution_kernel[kernel_search_start:kernel_peak + 1])
-        >= kernel_threshold
-    )
-    if kernel_crossings.size == 0:
-        raise ValueError("Не удалось оценить смещение предзвонка обратного фильтра Sweep.")
-    onset_bias_samples = float(kernel_search_start + int(kernel_crossings[0]) - kernel_peak)
     arrival_samples, arrival_confidence_db = _estimate_direct_arrival(
         ir,
         pre_roll_samples,
         stimulus.sample_rate,
         search_window_ms=arrival_search_window_ms,
-        onset_bias_samples=onset_bias_samples,
     )
     gate = _impulse_response_gate(
         ir,
