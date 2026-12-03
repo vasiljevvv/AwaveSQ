@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 import uuid
 
 import numpy as np
@@ -102,7 +102,7 @@ class StoreAutoEqResult:
             optimizer_evaluations=int(result.optimizer_evaluations),
         )
         previous_modified = datetime.fromisoformat(project.modified_at.replace("Z", "+00:00"))
-        modified = max(datetime.now(timezone.utc), previous_modified)
+        modified = max(datetime.now(UTC), previous_modified)
         updated_project = replace(
             project,
             modified_at=modified.isoformat(),
