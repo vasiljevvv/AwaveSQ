@@ -123,8 +123,14 @@ def design_auto_eq(
         raise ValueError("AutoEQ Q bounds are invalid.")
     if not 0 <= settings.smoothing_octaves <= 1:
         raise ValueError("AutoEQ smoothing must be in the range 0..1 octave.")
-    if settings.max_nfev < 10:
-        raise ValueError("AutoEQ max_nfev must be at least 10.")
+    if isinstance(settings.max_nfev, bool) or not isinstance(settings.max_nfev, int):
+        raise TypeError("AutoEQ max_nfev must be an integer.")
+    if not 10 <= settings.max_nfev <= 2_000:
+        raise ValueError("AutoEQ max_nfev must be in the range 10..2000.")
+    if not 0 <= settings.min_improvement_db <= 2 or not 0 <= settings.stop_error_db <= 12:
+        raise ValueError("AutoEQ stopping thresholds are outside supported bounds.")
+    if not 0 < settings.min_filter_spacing_octaves <= 2:
+        raise ValueError("AutoEQ minimum filter spacing must be in the range 0..2 octaves.")
     frequencies = np.asarray(frequencies_hz, dtype=np.float64)
     measured = np.asarray(measured_response_db, dtype=np.float64)
     if frequencies.ndim != 1 or measured.ndim != 1 or frequencies.shape != measured.shape:
