@@ -432,3 +432,15 @@ Cloud transport errors expose only HTTP status codes. Provider response bodies a
 
 
 Runtime clarification: a selected provider with no stored key is marked unavailable. If a local adapter is configured, routing may use it according to the selected privacy policy; the runtime never substitutes another cloud provider. Without any available permitted model, the request fails closed.
+
+
+## Current-head verification — CI #530 — 2026-12-04
+
+For source head `87891ff9a57c4c389b40b589a538b7eac857daf3`:
+
+- Ubuntu / Python 3.12: Ruff passed; 354 tests passed, 2 expected skips.
+- Windows / Python 3.12: Ruff passed; 354 tests passed, 2 expected skips. This includes the native Windows Credential Manager round-trip test.
+- PySide6 Essentials UI smoke tests / Windows: Ruff passed; all 3 tests passed, including explicit unselected state, provider/secret persistence separation, and asynchronous connection-check result delivery.
+- All three jobs completed successfully.
+
+This confirms the provider settings UI and application composition adapter at test level. It does not verify live Yandex/GigaChat/DeepSeek API connectivity or the full AwaveSQ measurement UI.
