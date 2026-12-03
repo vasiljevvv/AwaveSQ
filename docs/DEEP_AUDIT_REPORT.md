@@ -231,3 +231,18 @@ Before using phase rotation as an optimizer variable, compare measured A10D resp
 ### H-13 — Ollama download percentage is not a guaranteed whole-model percentage
 
 The bootstrap parses any percentage printed by `ollama pull` and places it directly in one progress bar. The CLI can report progress for individual layers, so the percentage may reset or describe only the currently transferred layer rather than aggregate model completion. A future implementation should use Ollama's structured pull progress and aggregate `completed/total` bytes across layers, or label the display explicitly as per-layer progress.
+
+
+### C-09 — Alignment workflow cannot optimize the available All-Pass controls
+
+**Evidence**
+- `AnalyzeCrossoverPair` and `coherent_sum_responses` can preview gain, delay, polarity and constant phase rotation.
+- They do not accept or search candidate `DspAllPassBand` values.
+- The channel-response calculator can model All-Pass sections in isolation, but that transfer function is not composed into the crossover-pair optimization.
+- Polarity and phase rotation are supplied as current values; the use case does not compare the available alternatives and rank them by overlap-band summation.
+
+**Impact**
+The application cannot yet perform a complete A10D alignment search across delay, polarity, phase rotation and All-Pass. This is a key gap for correcting complex phase mismatch when a simple delay is insufficient.
+
+**Required**
+Build a bounded candidate evaluator over the actual A10D control grid. Evaluate the full complex transfer of each driver, including crossover filters and existing PEQ/shelves/All-Pass, then search feasible delay/polarity/phase-rotation/All-Pass candidates. Rank by a documented, frequency-weighted overlap-band objective and report predicted magnitude sum, residual phase, group delay, headroom and uncertainty. Every candidate must be verified by a new acoustic measurement before being treated as achieved.
