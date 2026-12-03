@@ -2,7 +2,7 @@ import numpy as np
 
 from awavesq.application.use_cases.mmm import AnalyzeMmm
 from awavesq.application.use_cases.sweep import CreateSweepStimulus
-from awavesq.domain.measurement import MeasurementSettings, MmmSettings
+from awavesq.domain.measurement import MeasurementSettings, MmmSettings, SweepSettings
 
 
 def test_analyze_mmm_use_case_applies_domain_settings() -> None:
@@ -21,10 +21,12 @@ def test_analyze_mmm_use_case_applies_domain_settings() -> None:
 
 def test_create_sweep_stimulus_use_case_returns_metadata() -> None:
     stimulus = CreateSweepStimulus().execute(
-        48_000,
-        sweep_duration_seconds=0.5,
-        start_frequency_hz=40.0,
-        end_frequency_hz=18_000.0,
+        SweepSettings(
+            sample_rate_hz=48_000,
+            duration_seconds=0.5,
+            start_frequency_hz=40.0,
+            end_frequency_hz=18_000.0,
+        )
     )
     assert stimulus.sample_rate == 48_000
     assert stimulus.audio.shape[1] == 2
