@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import asyncio
-from datetime import UTC
+from datetime import UTC, datetime
 import os
 from pathlib import Path
 import re
@@ -53,6 +53,8 @@ class SQLiteToolAuditSink:
             event.arguments_sha256
         ):
             raise ValueError("arguments_sha256 must be a lowercase SHA-256 digest.")
+        if not isinstance(event.occurred_at, datetime):
+            raise TypeError("occurred_at must be a datetime.")
         if event.occurred_at.tzinfo is None or event.occurred_at.utcoffset() is None:
             raise ValueError("occurred_at must be timezone-aware.")
 
