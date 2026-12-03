@@ -69,3 +69,15 @@ def test_pair_alignment_rejects_non_boolean_polarity_before_recommending_delay()
             crossover_frequency_hz=1_000.0,
             polarity_inverted={"reference": 1},
         )
+
+
+@pytest.mark.parametrize("rotation", [True, "90", 7.0, float("nan"), 366.0])
+def test_pair_alignment_rejects_invalid_phase_rotation_before_recommending_delay(rotation) -> None:
+    with pytest.raises((TypeError, ValueError), match="Phase rotation|phase rotation"):
+        AnalyzeCrossoverPair().execute(
+            {"reference": _analysis(), "measured": _analysis()},
+            reference_channel_id="reference",
+            measured_channel_id="measured",
+            crossover_frequency_hz=1_000.0,
+            phase_rotation_deg={"reference": rotation},
+        )
