@@ -205,3 +205,8 @@ MMM now checks the averaged input and reference power spectra for non-finite val
 
 
 The MMM overflow regression test initially produced an expected NumPy `RuntimeWarning` while exercising the overflow path. The power calculation is now scoped by `np.errstate(over='ignore', invalid='ignore')`; the subsequent explicit finite-spectrum check remains authoritative and still raises the documented `ValueError`. This suppresses only the expected low-level warning, not the validation.
+
+
+### Sweep measurement-vector integrity
+
+`phase_at_frequency()` and `coherent_sum_responses()` now reject non-finite measurement vectors instead of silently dropping invalid bins and continuing with a partial response. Negative frequency bins are rejected explicitly; the DC bin remains permissible and is excluded from logarithmic interpolation/summation. Added parameterized regression tests for NaN in frequency, magnitude and phase vectors, plus negative frequency axes.
