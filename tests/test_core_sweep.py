@@ -222,3 +222,57 @@ def test_coherent_sum_requires_integer_point_count() -> None:
             {"a": _analysis(0.0), "b": _analysis(0.0)},
             points=512.5,
         )
+
+
+
+@pytest.mark.parametrize("recording", [
+    np.zeros((4096, 2), dtype=np.float32),
+    np.zeros((2, 2048), dtype=np.float32),
+])
+def test_sweep_marker_detection_rejects_multichannel_recording(recording) -> None:
+    marker = sweep._make_marker(48_000, 0.025, 1_500.0, 12_000.0, -12.0)
+    with pytest.raises(ValueError, match="монофоническим"):
+        sweep.detect_timing_markers(recording, marker, 2_000)
+
+
+def test_sweep_accepts_single_channel_column_capture() -> None:
+    marker = sweep._make_marker(48_000, 0.025, 1_500.0, 12_000.0, -12.0)
+    recording = np.zeros((30_000, 1), dtype=np.float32)
+    first, second = 1_000, 16_000
+    recording[first:first + marker.size, 0] = marker
+    recording[second:second + marker.size, 0] = marker
+    result = sweep.detect_timing_markers(
+        recording, marker, second - first,
+        first_search_samples=5_000, sample_rate=48_000,
+    )
+    assert result.first_sample == first
+    assert result.second_sample == second
+
+
+def test_sweep_rejects_fractional_sample_rate() -> None:
+    with pytest.raises(TypeError, match="целым числом"):
+        sweep.build_sweep_stimulus(sample_rate=48_000.5)
+
+
+def test_deconvolution_rejects_multichannel_input() -> None:
+    stimulus = sweep.build_sweep_stimulus(
+        48_000, sweep_duration_seconds=0.5,
+        start_frequency_hz=40.0, end_frequency_hz=18_000.0,
+    )
+    recording = np.zeros((stimulus.sweep.size + 2_000, 2), dtype=np.float32)
+    with pytest.raises(ValueError, match="монофоническим"):
+        sweep.deconvolve_sweep(
+            recording, stimulus.sweep, stimulus.inverse_sweep, 0
+        )
+
+
+def test_deconvolution_rejects_fractional_start_sample() -> None:
+    stimulus = sweep.build_sweep_stimulus(
+        48_000, sweep_duration_seconds=0.5,
+        start_frequency_hz=40.0, end_frequency_hz=18_000.0,
+    )
+    recording = np.zeros(stimulus.sweep.size + 2_000, dtype=np.float32)
+    with pytest.raises(TypeError, match="целым числом"):
+        sweep.deconvolve_sweep(
+            recording, stimulus.sweep, stimulus.inverse_sweep, 1.5
+        )
