@@ -214,3 +214,44 @@ def test_mmm_rejects_spectral_overflow_in_finite_input() -> None:
             extreme, reference, 48_000,
             segment_length=4096, hop_length=2048,
         )
+
+
+def test_mmm_quality_reports_high_coherence_for_known_linear_path() -> None:
+    from awavesq.core.mmm import analyze_mmm_quality
+
+    rng = np.random.default_rng(20261204)
+    reference = rng.normal(0.0, 0.1, 48_000 * 4)
+    quality = analyze_mmm_quality(
+        0.4 * reference, reference, 48_000, coherence_window_samples=8_192
+    )
+    band = (quality.frequencies_hz >= 100.0) & (quality.frequencies_hz <= 10_000.0)
+    assert np.median(quality.temporal_coherence[band]) > 0.999
+    assert quality.input_clipped_fraction == 0.0
+    assert quality.reference_clipped_fraction == 0.0
+    assert quality.fft_bin_spacing_hz == pytest.approx(48_000 / 8_192)
+
+
+def test_mmm_quality_detects_capture_clipping() -> None:
+    from awavesq.core.mmm import analyze_mmm_quality
+
+    rng = np.random.default_rng(20261205)
+    reference = rng.normal(0.0, 0.2, 48_000 * 2)
+    measured = 0.5 * reference
+    measured[100:120] = 1.0
+    quality = analyze_mmm_quality(
+        measured, reference, 48_000, coherence_window_samples=4_096
+    )
+    assert quality.input_clipped_fraction > 0.0
+    assert quality.reference_clipped_fraction == 0.0
+
+
+def test_mmm_quality_arrays_are_read_only() -> None:
+    from awavesq.core.mmm import analyze_mmm_quality
+
+    rng = np.random.default_rng(20261206)
+    reference = rng.normal(0.0, 0.1, 48_000 * 2)
+    quality = analyze_mmm_quality(
+        0.5 * reference, reference, 48_000, coherence_window_samples=4_096
+    )
+    with pytest.raises(ValueError):
+        quality.temporal_coherence[0] = 0.0
