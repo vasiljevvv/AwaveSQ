@@ -8,6 +8,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
+from time import monotonic
 from typing import Protocol
 from uuid import uuid4
 
@@ -59,6 +60,7 @@ class _PendingExecution:
     tool: ApplicationTool
     call: ModelToolCall
     arguments_digest: str
+    expires_at_monotonic: float
 
 
 class ToolExecutor:
@@ -68,9 +70,23 @@ class ToolExecutor:
     accepted from the model and are intended to be held by the UI/application.
     """
 
-    def __init__(self, registry: ToolRegistry, audit_sink: ToolAuditSink) -> None:
+    def __init__(
+        self,
+        registry: ToolRegistry,
+        audit_sink: ToolAuditSink,
+        *,
+        confirmation_ttl_seconds: float = 300.0,
+    ) -> None:
+        if (
+            isinstance(confirmation_ttl_seconds, bool)
+            or not isinstance(confirmation_ttl_seconds, (int, float))
+            or not math.isfinite(float(confirmation_ttl_seconds))
+            or not 0 < confirmation_ttl_seconds <= 3_600
+        ):
+            raise ValueError("confirmation_ttl_seconds must be finite and in 0..3600.")
         self._registry = registry
         self._audit_sink = audit_sink
+        self._confirmation_ttl_seconds = float(confirmation_ttl_seconds)
         self._pending: dict[str, _PendingExecution] = {}
 
     async def execute(self, call: ModelToolCall) -> ToolExecutionResult:
@@ -95,7 +111,12 @@ class ToolExecutor:
                 digest,
                 "awaiting_user",
             )
-            self._pending[confirmation_id] = _PendingExecution(tool, safe_call, digest)
+            self._pending[confirmation_id] = _PendingExecution(
+                tool,
+                safe_call,
+                digest,
+                monotonic() + self._confirmation_ttl_seconds,
+            )
             return ToolExecutionResult(
                 call_id=call.call_id,
                 tool_name=tool.name,
@@ -119,6 +140,20 @@ class ToolExecutor:
         pending = self._pending.pop(confirmation_id, None)
         if pending is None:
             raise KeyError("Confirmation is unknown, expired, or already used.")
+        if monotonic() >= pending.expires_at_monotonic:
+            await self._audit(
+                "confirmation_expired",
+                pending.tool.name,
+                pending.call.call_id,
+                pending.arguments_digest,
+                "approval_window_elapsed",
+            )
+            return ToolExecutionResult(
+                call_id=pending.call.call_id,
+                tool_name=pending.tool.name,
+                status=ToolExecutionStatus.REJECTED,
+                error_code="confirmation_expired",
+            )
         if not approved:
             await self._audit(
                 "tool_rejected",
@@ -139,6 +174,55 @@ class ToolExecutor:
             pending.arguments_digest,
             "user_confirmed",
         )
+        approval_check = pending.tool.approval_check
+        if approval_check is None:
+            raise RuntimeError("Mutating tool is missing its approval_check.")
+        try:
+            is_current = await approval_check(pending.call.arguments)
+            if not isinstance(is_current, bool):
+                raise TypeError("approval_check must return bool.")
+        except Exception as exc:
+            await self._audit(
+                "approval_check_failed",
+                pending.tool.name,
+                pending.call.call_id,
+                pending.arguments_digest,
+                type(exc).__name__,
+            )
+            return ToolExecutionResult(
+                call_id=pending.call.call_id,
+                tool_name=pending.tool.name,
+                status=ToolExecutionStatus.FAILED,
+                error_code="approval_check_failed",
+            )
+        if not is_current:
+            await self._audit(
+                "tool_rejected",
+                pending.tool.name,
+                pending.call.call_id,
+                pending.arguments_digest,
+                "approval_precondition_failed",
+            )
+            return ToolExecutionResult(
+                call_id=pending.call.call_id,
+                tool_name=pending.tool.name,
+                status=ToolExecutionStatus.REJECTED,
+                error_code="stale_project_state",
+            )
+        if monotonic() >= pending.expires_at_monotonic:
+            await self._audit(
+                "confirmation_expired",
+                pending.tool.name,
+                pending.call.call_id,
+                pending.arguments_digest,
+                "approval_check_exceeded_window",
+            )
+            return ToolExecutionResult(
+                call_id=pending.call.call_id,
+                tool_name=pending.tool.name,
+                status=ToolExecutionStatus.REJECTED,
+                error_code="confirmation_expired",
+            )
         return await self._run(
             pending.tool, pending.call, pending.arguments_digest
         )
