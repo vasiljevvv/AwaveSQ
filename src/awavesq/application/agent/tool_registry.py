@@ -249,12 +249,10 @@ class ToolRegistry:
         except KeyError as exc:
             raise KeyError(f"Tool {name!r} is not allowlisted.") from exc
 
-    def model_tools(
-        self, *, backend: ModelBackend | None = None
-    ) -> tuple[ModelTool, ...]:
+    def model_tools(self, *, backend: ModelBackend) -> tuple[ModelTool, ...]:
         """Return detached tool descriptions permitted for the selected backend."""
-        if backend is not None and not isinstance(backend, ModelBackend):
-            raise TypeError("backend must be a ModelBackend or None.")
+        if not isinstance(backend, ModelBackend):
+            raise TypeError("backend must be a ModelBackend.")
         return tuple(
             ModelTool(
                 name=tool.name,
