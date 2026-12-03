@@ -159,3 +159,71 @@ def test_rejection_audit_handles_recursive_untrusted_arguments() -> None:
         assert audit.events[-1].event_type == "tool_rejected"
 
     asyncio.run(scenario())
+
+
+def test_local_only_tool_is_rejected_from_cloud_response() -> None:
+    async def scenario() -> None:
+        invoked = False
+
+        async def handler(_: Mapping[str, object]) -> Mapping[str, object]:
+            nonlocal invoked
+            invoked = True
+            return {"private": True}
+
+        registry = ToolRegistry()
+        registry.register(ApplicationTool(
+            "read_private_project",
+            "Read private project summary",
+            {"type": "object", "properties": {}, "additionalProperties": False},
+            False,
+            handler,
+            local_only=True,
+        ))
+        audit = NullAudit()
+        dispatcher = ToolCallDispatcher(ToolExecutor(registry, audit))
+        result = await dispatcher.dispatch(ModelResponse(
+            ModelBackend.CLOUD,
+            "cloud-test",
+            tool_calls=(
+                ModelToolCall("cloud-private", "read_private_project", {}),
+            ),
+        ))
+        assert result[0].error_code == "local_backend_required"
+        assert result[0].status.value == "rejected"
+        assert invoked is False
+        assert audit.events[-1].details == "local_backend_required"
+
+    asyncio.run(scenario())
+
+
+def test_local_only_tool_executes_only_for_local_response() -> None:
+    async def scenario() -> None:
+        invoked = False
+
+        async def handler(_: Mapping[str, object]) -> Mapping[str, object]:
+            nonlocal invoked
+            invoked = True
+            return {"private": True}
+
+        registry = ToolRegistry()
+        registry.register(ApplicationTool(
+            "read_private_project",
+            "Read private project summary",
+            {"type": "object", "properties": {}, "additionalProperties": False},
+            False,
+            handler,
+            local_only=True,
+        ))
+        audit = NullAudit()
+        dispatcher = ToolCallDispatcher(ToolExecutor(registry, audit))
+        result = await dispatcher.dispatch(ModelResponse(
+            ModelBackend.LOCAL,
+            "local-test",
+            tool_calls=(
+                ModelToolCall("local-private", "read_private_project", {}),
+            ),
+        ))
+        assert result[0].status.value == "completed"
+        assert invoked is True
+
+    asyncio.run(scenario())
