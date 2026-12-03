@@ -103,3 +103,5 @@ The archive test suite now covers two distinct failure modes: an intact ZIP cont
 ## Save durability
 
 After the ZIP writer closes the temporary archive, the save path now flushes and calls fsync on the completed temporary file before atomically replacing the destination. This improves durability against process/system interruption after a reported successful write; it does not replace filesystem guarantees for directory metadata or provide a historical backup copy. The change is awaiting cross-platform CI.
+
+The durability path also has a failure-injection test: when fsync raises an I/O error, the previous destination remains byte-for-byte unchanged and the temporary archive is removed. This test is awaiting CI.
