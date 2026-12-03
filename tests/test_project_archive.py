@@ -1,0 +1,238 @@
+import json
+from io import BytesIO
+import uuid
+import zipfile
+
+import numpy as np
+import pytest
+
+from awavesq.domain.dsp import DspChannelConfig, DspEqBand, DspProfile
+from awavesq.domain.project import Project, ProjectMeasurement, ProjectTargetCurve
+from awavesq.infrastructure.project_archive import (
+    _load_measurement_array,
+    load_project,
+    save_project,
+)
+
+
+def _project() -> tuple[Project, dict[str, np.ndarray]]:
+    first_id = str(uuid.uuid4())
+    second_id = str(uuid.uuid4())
+    project = Project(
+        name="UNI-S SQ",
+        notes="Baseline measurements",
+        measurements=(
+            ProjectMeasurement(first_id, "Left wideband", "mmm", 48_000, 256, 1),
+            ProjectMeasurement(second_id, "Stereo sweep", "sweep", 48_000, 512, 2),
+        ),
+        dsp_profiles=(
+            DspProfile(
+                "Front stage",
+                48_000,
+                (DspChannelConfig("left", eq_bands=(DspEqBand(1_000.0, -2.0, 1.2),)),),
+            ),
+        ),
+        target_curves=(
+            ProjectTargetCurve(
+                str(uuid.uuid4()),
+                "Velvet Presence",
+                (20.0, 70.0, 400.0, 1_000.0, 10_000.0, 20_000.0),
+                (17.0, 6.0, 1.0, 0.0, 2.0, 3.0),
+            ),
+        ),
+    )
+    arrays = {
+        first_id: np.linspace(-1.0, 1.0, 256, dtype=np.float32),
+        second_id: np.zeros((512, 2), dtype=np.float64),
+    }
+    return project, arrays
+
+
+def test_project_archive_round_trip(tmp_path) -> None:
+    expected, arrays = _project()
+    path = save_project(expected, arrays, tmp_path / "session.awavesq")
+    actual, restored = load_project(path)
+    assert actual == expected
+    for key in arrays:
+        np.testing.assert_array_equal(restored[key], arrays[key])
+
+
+def test_measurement_array_loader_accepts_seekable_stream() -> None:
+    measurement = ProjectMeasurement(
+        str(uuid.uuid4()), "streamed", "recording", 48_000, 6, 2
+    )
+    expected = np.asfortranarray(np.arange(12, dtype=np.float64).reshape(6, 2))
+    buffer = BytesIO()
+    np.save(buffer, expected, allow_pickle=False)
+    payload = buffer.getvalue()
+
+    restored = _load_measurement_array(
+        BytesIO(payload), measurement, payload_size=len(payload)
+    )
+
+    np.testing.assert_array_equal(restored, expected)
+    assert not restored.flags.writeable
+
+
+def test_project_archive_rejects_missing_or_extra_arrays(tmp_path) -> None:
+    project, arrays = _project()
+    with pytest.raises(ValueError, match="match project"):
+        save_project(project, {next(iter(arrays)): arrays[next(iter(arrays))]}, tmp_path / "bad.awavesq")
+    extra = dict(arrays)
+    extra[str(uuid.uuid4())] = np.zeros(2)
+    with pytest.raises(ValueError, match="match project"):
+        save_project(project, extra, tmp_path / "bad2.awavesq")
+
+
+@pytest.mark.parametrize(
+    "array",
+    [
+        np.array([1.0, np.nan]),
+        np.array([1 + 2j, 2 + 3j]),
+        np.array([object(), object()]),
+        np.zeros((2, 2, 2)),
+    ],
+)
+def test_project_archive_rejects_invalid_measurement_arrays(tmp_path, array) -> None:
+    project = Project(
+        "invalid",
+        measurements=(ProjectMeasurement(str(uuid.uuid4()), "bad", "recording", 48_000, 2, 1),),
+    )
+    with pytest.raises(ValueError, match="Measurement array"):
+        save_project(project, {project.measurements[0].measurement_id: array}, tmp_path / "bad.awavesq")
+
+
+def test_project_measurement_rejects_invalid_metadata() -> None:
+    with pytest.raises(ValueError, match="UUID"):
+        ProjectMeasurement("not-a-uuid", "test", "mmm", 48_000, 1, 1)
+    with pytest.raises(ValueError, match="kind"):
+        ProjectMeasurement(str(uuid.uuid4()), "test", "unknown", 48_000, 1, 1)
+
+
+def test_project_rejects_naive_timestamps() -> None:
+    with pytest.raises(ValueError, match="timezone"):
+        Project("test", created_at="2026-01-01T00:00:00", modified_at="2026-01-01T00:00:00")
+
+
+def test_project_archive_rejects_unsupported_version(tmp_path) -> None:
+    project, arrays = _project()
+    path = save_project(project, arrays, tmp_path / "version.awavesq")
+    rewritten = tmp_path / "bad-version.awavesq"
+    with zipfile.ZipFile(path) as source, zipfile.ZipFile(rewritten, "w") as target:
+        manifest = json.loads(source.read("manifest.json"))
+        manifest["format_version"] = 99
+        target.writestr("manifest.json", json.dumps(manifest))
+        for name in source.namelist():
+            if name != "manifest.json":
+                target.writestr(name, source.read(name))
+    with pytest.raises(ValueError, match="Unsupported AwaveSQ archive"):
+        load_project(rewritten)
+
+
+def test_project_archive_rejects_unsafe_paths(tmp_path) -> None:
+    path = tmp_path / "unsafe.awavesq"
+    with zipfile.ZipFile(path, "w") as archive:
+        archive.writestr("manifest.json", "{}")
+        archive.writestr("../escape.npy", b"no")
+    with pytest.raises(ValueError, match="unsafe path"):
+        load_project(path)
+
+
+def test_project_archive_rejects_oversized_npy_header_before_allocation() -> None:
+    measurement = ProjectMeasurement(
+        str(uuid.uuid4()), "oversized", "recording", 48_000, 100_000_001, 1
+    )
+    buffer = BytesIO()
+    np.lib.format.write_array_header_1_0(
+        buffer,
+        {
+            "descr": np.dtype(np.float64).str,
+            "fortran_order": False,
+            "shape": (100_000_001,),
+        },
+    )
+    with pytest.raises(ValueError, match="maximum value count"):
+        _load_measurement_array(buffer.getvalue(), measurement)
+
+
+def test_project_archive_rejects_npy_payload_length_mismatch() -> None:
+    measurement = ProjectMeasurement(
+        str(uuid.uuid4()), "truncated", "recording", 48_000, 4, 1
+    )
+    buffer = BytesIO()
+    np.lib.format.write_array_header_1_0(
+        buffer,
+        {
+            "descr": np.dtype(np.float64).str,
+            "fortran_order": False,
+            "shape": (4,),
+        },
+    )
+    buffer.write(np.zeros(2, dtype=np.float64).tobytes())
+    with pytest.raises(ValueError, match="payload length"):
+        _load_measurement_array(buffer.getvalue(), measurement)
+
+
+def test_project_rejects_modified_timestamp_before_creation() -> None:
+    with pytest.raises(ValueError, match="earlier than created_at"):
+        Project(
+            "invalid chronology",
+            created_at="2026-01-02T00:00:00+00:00",
+            modified_at="2026-01-01T23:59:59+00:00",
+        )
+
+
+def test_project_target_curve_rejects_non_monotonic_frequency() -> None:
+    with pytest.raises(ValueError, match="strictly increasing"):
+        ProjectTargetCurve(
+            str(uuid.uuid4()), "invalid", (20.0, 100.0, 80.0), (1.0, 0.0, -1.0)
+        )
+
+
+def test_project_target_curve_rejects_mismatched_points() -> None:
+    with pytest.raises(ValueError, match="paired points"):
+        ProjectTargetCurve(
+            str(uuid.uuid4()), "invalid", (20.0, 100.0), (1.0,)
+        )
+
+
+def test_project_archive_rejects_oversized_manifest_before_json_parse(tmp_path) -> None:
+    path = tmp_path / "oversized-manifest.awavesq"
+    with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("manifest.json", b" " * (16 * 1024**2 + 1))
+    with pytest.raises(ValueError, match="manifest exceeds"):
+        load_project(path)
+
+
+def test_project_target_curve_rejects_unrepresentably_large_integer() -> None:
+    with pytest.raises(ValueError, match="Target frequencies"):
+        ProjectTargetCurve(
+            str(uuid.uuid4()), "invalid", (20.0, 10**1000), (1.0, 0.0)
+        )
+
+
+def test_project_archive_failed_save_preserves_existing_file(tmp_path) -> None:
+    measurement_id = str(uuid.uuid4())
+    project = Project(
+        "atomic save",
+        measurements=(
+            ProjectMeasurement(measurement_id, "invalid", "recording", 48_000, 4, 1),
+        ),
+    )
+    destination = tmp_path / "existing.awavesq"
+    destination.write_bytes(b"previous valid content")
+
+    with pytest.raises(ValueError, match="shape"):
+        save_project(project, {measurement_id: np.zeros(3)}, destination)
+
+    assert destination.read_bytes() == b"previous valid content"
+    assert list(tmp_path.glob("existing.awavesq.*.tmp")) == []
+
+
+def test_project_archive_rejects_duplicate_zip_entries(tmp_path) -> None:
+    path = tmp_path / "duplicate.awavesq"
+    with zipfile.ZipFile(path, "w") as archive:
+        archive.writestr("manifest.json", "{}")
+        archive.writestr("manifest.json", "{}")
+    with pytest.raises(ValueError, match="duplicate entries"):
+        load_project(path)
