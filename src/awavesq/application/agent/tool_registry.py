@@ -41,6 +41,8 @@ def _freeze_schema(value: object) -> object:
         )
     if isinstance(value, (list, tuple)):
         return tuple(_freeze_schema(child) for child in value)
+    if isinstance(value, float) and not math.isfinite(value):
+        raise ValueError("Schema numeric values must be finite.")
     if value is None or isinstance(value, (str, int, float, bool)):
         return value
     raise TypeError(f"Unsupported schema value type: {type(value).__name__}.")
@@ -145,6 +147,9 @@ def _validate_schema_definition(
             or schema[bound] < 0
         ):
             raise ValueError(f"{bound} at {path} must be a non-negative integer.")
+    if "minLength" in schema and "maxLength" in schema:
+        if schema["minLength"] > schema["maxLength"]:
+            raise ValueError(f"minLength exceeds maxLength at {path}.")
 
 
 def validate_tool_arguments(schema: Mapping[str, object], arguments: object) -> None:
