@@ -178,3 +178,61 @@ def test_analytic_cascade_group_delay_matches_dense_phase_derivative() -> None:
     np.testing.assert_allclose(
         analytic[2:-2], numerical[2:-2] + 3.25, atol=2e-5
     )
+
+
+@pytest.mark.parametrize("sample_rate", [44_100, 48_000, 96_000])
+def test_analytic_group_delay_matches_numerical_derivative_for_each_iir_type(
+    sample_rate: int,
+) -> None:
+    from awavesq.core.filters import high_pass, low_pass, low_shelf
+
+    sections_by_type = (
+        (peaking_eq(sample_rate, 1_000.0, 8.0, 1.4),),
+        (low_pass(sample_rate, 4_000.0, q=0.8),),
+        (high_pass(sample_rate, 180.0, q=0.9),),
+        (low_shelf(sample_rate, 220.0, -5.0, slope=0.7),),
+        (high_shelf(sample_rate, 7_000.0, 4.0, slope=0.65),),
+        (all_pass(sample_rate, 2_200.0, q=1.3),),
+        (
+            peaking_eq(sample_rate, 900.0, -12.0, 3.0),
+            all_pass(sample_rate, 3_100.0, q=0.65),
+            low_shelf(sample_rate, 140.0, 3.0, slope=0.8),
+            high_shelf(sample_rate, 9_000.0, -2.0, slope=0.9),
+        ),
+    )
+    frequencies = np.linspace(20.0, sample_rate * 0.44, 40_001)
+    for sections in sections_by_type:
+        response = frequency_response(sections, frequencies, sample_rate)
+        numerical = group_delay_ms(response, frequencies)
+        analytic = cascade_group_delay_ms(sections, frequencies, sample_rate)
+        np.testing.assert_allclose(
+            analytic[2:-2], numerical[2:-2], atol=8e-5, rtol=2e-5
+        )
+
+
+def test_constant_phase_rotation_and_polarity_do_not_change_group_delay() -> None:
+    frequencies = np.linspace(100.0, 5_000.0, 9_801)
+    base = np.exp(-2j * np.pi * frequencies * 0.00035)
+    changed = apply_channel_controls(
+        np.ones(frequencies.size, dtype=np.complex128),
+        frequencies,
+        sample_rate_hz=48_000,
+        delay_ms=0.35,
+        polarity_inverted=True,
+        phase_rotation_deg=174.0,
+    )
+    base_delay = group_delay_ms(base, frequencies)
+    changed_delay = group_delay_ms(changed, frequencies)
+    np.testing.assert_allclose(base_delay[2:-2], 0.35, atol=1e-10)
+    np.testing.assert_allclose(changed_delay[2:-2], base_delay[2:-2], atol=1e-10)
+
+
+def test_all_pass_analytic_group_delay_is_positive_and_matches_phase_derivative() -> None:
+    sample_rate = 48_000
+    section = all_pass(sample_rate, 1_500.0, q=0.7)
+    frequencies = np.linspace(100.0, 8_000.0, 31_601)
+    response = frequency_response([section], frequencies, sample_rate)
+    numerical = group_delay_ms(response, frequencies)
+    analytic = cascade_group_delay_ms([section], frequencies, sample_rate)
+    np.testing.assert_allclose(analytic[2:-2], numerical[2:-2], atol=2e-6)
+    assert np.max(analytic) > 0.0
