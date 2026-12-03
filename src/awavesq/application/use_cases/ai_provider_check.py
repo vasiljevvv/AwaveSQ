@@ -9,6 +9,7 @@ from awavesq.application.ports.ai_model import (
     ModelBackend,
     ModelMessage,
     ModelRequest,
+    ModelResponse,
 )
 from awavesq.application.ports.cloud_model_factory import CloudModelFactoryPort
 
@@ -40,8 +41,6 @@ class CheckCloudProviderConnection:
             )
         )
         elapsed = time.perf_counter() - started
-        from awavesq.application.ports.ai_model import ModelResponse
-
         if not isinstance(response, ModelResponse):
             raise TypeError("AI model adapter must return ModelResponse.")
         if response.backend is not ModelBackend.CLOUD:
