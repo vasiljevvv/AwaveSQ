@@ -79,7 +79,7 @@ class RunAssistantTurn:
         backend = select_backend(preference, sensitivity, availability)
         selected_provider = provider if backend is ModelBackend.CLOUD else None
         model = (
-            self._models.get(provider)
+            self._models.get(provider) or self._models.get(backend)
             if selected_provider is not None
             else self._models.get(ModelBackend.LOCAL)
         )
