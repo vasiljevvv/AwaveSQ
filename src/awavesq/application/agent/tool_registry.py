@@ -1,0 +1,154 @@
+"""Allowlisted application tools exposed to the AI assistant.
+
+Schemas intentionally support a small, auditable JSON Schema subset. Tools are
+registered by application code; a model can never register or execute code.
+"""
+from __future__ import annotations
+
+import re
+from collections.abc import Awaitable, Callable, Mapping
+from dataclasses import dataclass
+from typing import TypeAlias
+
+from awavesq.application.ports.ai_model import ModelTool
+
+ToolHandler: TypeAlias = Callable[
+    [Mapping[str, object]], Awaitable[Mapping[str, object]]
+]
+_NAME_PATTERN = re.compile(r"^[a-z][a-z0-9_]{1,63}$")
+_SUPPORTED_TYPES = {"object", "string", "number", "integer", "boolean", "array"}
+
+
+@dataclass(frozen=True, slots=True)
+class ApplicationTool:
+    name: str
+    description: str
+    input_schema: Mapping[str, object]
+    mutating: bool
+    handler: ToolHandler
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.name, str) or not _NAME_PATTERN.fullmatch(self.name):
+            raise ValueError("Tool name must match [a-z][a-z0-9_]{1,63}.")
+        if not isinstance(self.description, str) or not self.description.strip():
+            raise ValueError("Tool description must be non-empty.")
+        if not isinstance(self.mutating, bool):
+            raise TypeError("Tool mutating flag must be boolean.")
+        if not callable(self.handler):
+            raise TypeError("Tool handler must be callable.")
+        _validate_schema_definition(self.input_schema)
+
+
+def _validate_schema_definition(schema: object, path: str = "$") -> None:
+    if not isinstance(schema, Mapping):
+        raise TypeError(f"Schema at {path} must be an object.")
+    schema_type = schema.get("type")
+    if schema_type not in _SUPPORTED_TYPES:
+        raise ValueError(f"Unsupported or missing schema type at {path}.")
+    if schema_type == "object":
+        properties = schema.get("properties", {})
+        required = schema.get("required", [])
+        if not isinstance(properties, Mapping) or not isinstance(required, list):
+            raise TypeError(f"Object schema at {path} has invalid properties/required.")
+        if any(not isinstance(key, str) for key in properties):
+            raise TypeError(f"Property names at {path} must be strings.")
+        if any(not isinstance(key, str) for key in required):
+            raise TypeError(f"Required names at {path} must be strings.")
+        if not set(required).issubset(properties):
+            raise ValueError(f"Required properties at {path} must be declared.")
+        if schema.get("additionalProperties", False) is not False:
+            raise ValueError("Tool schemas must set additionalProperties to false.")
+        for key, child in properties.items():
+            _validate_schema_definition(child, f"{path}.{key}")
+    elif schema_type == "array":
+        _validate_schema_definition(schema.get("items"), f"{path}[]")
+    if "enum" in schema and not isinstance(schema["enum"], list):
+        raise TypeError(f"enum at {path} must be an array.")
+
+
+def validate_tool_arguments(schema: Mapping[str, object], arguments: object) -> None:
+    """Validate untrusted model arguments against the supported schema subset."""
+    _validate_value(schema, arguments, "$")
+
+
+def _validate_value(schema: Mapping[str, object], value: object, path: str) -> None:
+    schema_type = schema["type"]
+    valid = {
+        "object": isinstance(value, Mapping),
+        "string": isinstance(value, str),
+        "number": isinstance(value, (int, float)) and not isinstance(value, bool),
+        "integer": isinstance(value, int) and not isinstance(value, bool),
+        "boolean": isinstance(value, bool),
+        "array": isinstance(value, (list, tuple)),
+    }[str(schema_type)]
+    if not valid:
+        raise ValueError(f"Invalid type for tool argument {path}; expected {schema_type}.")
+    if "enum" in schema and value not in schema["enum"]:
+        raise ValueError(f"Value for tool argument {path} is not an allowed option.")
+
+    if schema_type == "object":
+        properties = schema.get("properties", {})
+        assert isinstance(properties, Mapping)
+        required = schema.get("required", [])
+        assert isinstance(required, list)
+        unknown = set(value) - set(properties)  # type: ignore[arg-type]
+        if unknown:
+            raise ValueError(f"Unknown tool argument(s) at {path}: {sorted(unknown)}.")
+        missing = set(required) - set(value)  # type: ignore[arg-type]
+        if missing:
+            raise ValueError(f"Missing required tool argument(s) at {path}: {sorted(missing)}.")
+        for key, child_schema in properties.items():
+            if key in value:
+                assert isinstance(child_schema, Mapping)
+                _validate_value(child_schema, value[key], f"{path}.{key}")  # type: ignore[index]
+    elif schema_type == "array":
+        item_schema = schema.get("items")
+        assert isinstance(item_schema, Mapping)
+        for index, item in enumerate(value):  # type: ignore[union-attr]
+            _validate_value(item_schema, item, f"{path}[{index}]")
+    elif schema_type in {"number", "integer"}:
+        numeric = float(value)  # type: ignore[arg-type]
+        if "minimum" in schema and numeric < float(schema["minimum"]):
+            raise ValueError(f"Tool argument {path} is below its minimum.")
+        if "maximum" in schema and numeric > float(schema["maximum"]):
+            raise ValueError(f"Tool argument {path} exceeds its maximum.")
+    elif schema_type == "string":
+        if "minLength" in schema and len(value) < int(schema["minLength"]):  # type: ignore[arg-type]
+            raise ValueError(f"Tool argument {path} is too short.")
+        if "maxLength" in schema and len(value) > int(schema["maxLength"]):  # type: ignore[arg-type]
+            raise ValueError(f"Tool argument {path} is too long.")
+
+
+class ToolRegistry:
+    """Immutable-by-convention registry populated by trusted application code."""
+
+    def __init__(self) -> None:
+        self._tools: dict[str, ApplicationTool] = {}
+
+    def register(self, tool: ApplicationTool) -> None:
+        if not isinstance(tool, ApplicationTool):
+            raise TypeError("Only ApplicationTool instances can be registered.")
+        if tool.name in self._tools:
+            raise ValueError(f"Tool {tool.name!r} is already registered.")
+        self._tools[tool.name] = tool
+
+    def get(self, name: str) -> ApplicationTool:
+        try:
+            return self._tools[name]
+        except KeyError as exc:
+            raise KeyError(f"Tool {name!r} is not allowlisted.") from exc
+
+    def model_tools(self) -> tuple[ModelTool, ...]:
+        """Return provider-neutral descriptions; handlers are never exposed."""
+        return tuple(
+            ModelTool(
+                name=tool.name,
+                description=tool.description,
+                input_schema=tool.input_schema,
+                requires_confirmation=tool.mutating,
+            )
+            for tool in self._tools.values()
+        )
+
+    def __len__(self) -> int:
+        return len(self._tools)
