@@ -5,6 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
+from awavesq.application.agent.project_tools import create_project_summary_tool
 from awavesq.application.project_session import ActiveProjectSession
 from awavesq.domain.project import Project
 
@@ -41,3 +42,15 @@ def test_active_project_session_replacement_is_thread_safe() -> None:
 
     active = asyncio.run(session.get_active_project())
     assert active in projects
+
+
+def test_active_project_session_supplies_project_summary_tool() -> None:
+    project = Project(name="Session-backed assistant context")
+    session = ActiveProjectSession(project)
+    tool = create_project_summary_tool(session)
+
+    result = asyncio.run(tool.handler({}))
+
+    assert result["available"] is True
+    assert result["project"]["name"] == project.name
+    assert tool.local_only is True
