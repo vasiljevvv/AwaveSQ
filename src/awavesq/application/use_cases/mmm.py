@@ -13,6 +13,7 @@ from awavesq.domain.measurement import MmmSettings
 @dataclass(frozen=True, slots=True)
 class MmmAnalysisResult:
     frequencies_hz: np.ndarray
+    valid_mask: np.ndarray
     raw_response_db: np.ndarray
     normalized_response_db: np.ndarray
     segments_averaged: int
@@ -29,6 +30,11 @@ class MmmAnalysisResult:
             values = np.array(getattr(self, name), dtype=np.float64, copy=True)
             values.setflags(write=False)
             object.__setattr__(self, name, values)
+        mask = np.array(self.valid_mask, dtype=bool, copy=True)
+        if mask.shape != self.frequencies_hz.shape:
+            raise ValueError("MMM validity mask must match the frequency axis.")
+        mask.setflags(write=False)
+        object.__setattr__(self, "valid_mask", mask)
 
 
 class AnalyzeMmm:
@@ -68,6 +74,7 @@ class AnalyzeMmm:
             coherence = quality.temporal_coherence
         return MmmAnalysisResult(
             frequencies_hz=frequencies,
+            valid_mask=np.isfinite(raw),
             raw_response_db=raw,
             normalized_response_db=normalized,
             segments_averaged=segments,
