@@ -251,6 +251,6 @@ def load_project(path: str | Path) -> tuple[Project, dict[str, np.ndarray]]:
             return project, arrays
     except (
         OSError, RuntimeError, zipfile.BadZipFile, json.JSONDecodeError,
-        KeyError, TypeError, AttributeError, OverflowError,
+        KeyError, TypeError, AttributeError, OverflowError, EOFError,
     ) as error:
         raise ValueError(f"Cannot load AwaveSQ project: {error}") from error
