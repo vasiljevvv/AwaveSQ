@@ -420,7 +420,7 @@ def test_confirmation_audit_failure_does_not_leave_an_orphaned_pending_action() 
         executor = ToolExecutor(registry, FailingAudit("confirmation_requested"))
         with pytest.raises(OSError, match="simulated audit storage failure"):
             await executor.execute(
-                ModelToolCall("orphan", "update_profile", {})
+                ModelToolCall("orphan", "update_profile", {}), mode=AgentMode.EXECUTOR
             )
         assert executor._pending == {}
         assert invoked is False
