@@ -505,6 +505,11 @@ def _estimate_direct_arrival(
             ))
     confidence_reference = max(noise_threshold, local_peak * 0.05, np.finfo(float).tiny)
     confidence_db = 20.0 * math.log10(local_peak / confidence_reference)
+    if confidence_db < 6.0:
+        raise ValueError(
+            f"Недостаточная достоверность прямого прихода: {confidence_db:.1f} dB "
+            "над оценённым предшествующим шумом."
+        )
     return fractional, max(0.0, confidence_db)
 
 
