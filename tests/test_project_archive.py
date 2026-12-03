@@ -258,6 +258,28 @@ def test_project_archive_failed_save_preserves_existing_file(tmp_path) -> None:
     assert list(tmp_path.glob("existing.awavesq.*.tmp")) == []
 
 
+def test_project_archive_fsync_failure_preserves_existing_file(tmp_path, monkeypatch) -> None:
+    measurement_id = str(uuid.uuid4())
+    project = Project(
+        "fsync failure",
+        measurements=(
+            ProjectMeasurement(measurement_id, "trace", "recording", 48_000, 4, 1),
+        ),
+    )
+    destination = tmp_path / "existing.awavesq"
+    destination.write_bytes(b"previous archive")
+
+    def fail_fsync(_file_descriptor: int) -> None:
+        raise OSError("simulated storage flush failure")
+
+    monkeypatch.setattr("awavesq.infrastructure.project_archive.os.fsync", fail_fsync)
+    with pytest.raises(OSError, match="storage flush"):
+        save_project(project, {measurement_id: np.zeros(4)}, destination)
+
+    assert destination.read_bytes() == b"previous archive"
+    assert list(tmp_path.glob("existing.awavesq.*.tmp")) == []
+
+
 def test_project_archive_rejects_duplicate_zip_entries(tmp_path) -> None:
     path = tmp_path / "duplicate.awavesq"
     with zipfile.ZipFile(path, "w") as archive:
