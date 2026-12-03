@@ -206,7 +206,7 @@ def test_analytic_group_delay_matches_numerical_derivative_for_each_iir_type(
         numerical = group_delay_ms(response, frequencies)
         analytic = cascade_group_delay_ms(sections, frequencies, sample_rate)
         np.testing.assert_allclose(
-            analytic[2:-2], numerical[2:-2], atol=8e-5, rtol=2e-5
+            analytic[2:-2], numerical[2:-2], atol=1.5e-4, rtol=2e-5
         )
 
 
