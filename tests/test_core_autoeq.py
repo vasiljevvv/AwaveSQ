@@ -210,6 +210,10 @@ def test_autoeq_downweights_low_confidence_measurement_regions() -> None:
     )
     assert result.initial_rms_error_db < 0.5
     assert result.filters == ()
+    assert result.confidence_weights is not None
+    assert np.any(result.confidence_weights < 1.0)
+    with pytest.raises(ValueError):
+        result.confidence_weights[0] = 0.0
 
 
 def test_autoeq_rejects_invalid_confidence_weights() -> None:
