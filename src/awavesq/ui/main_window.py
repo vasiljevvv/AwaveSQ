@@ -1,0 +1,401 @@
+"""Main PySide6 application shell for project-level AwaveSQ workflows.
+
+The shell exposes only operations backed by existing application services. Audio
+capture, measurement analysis and device writes are deliberately not simulated.
+"""
+from __future__ import annotations
+
+from pathlib import Path
+
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import (
+    QAbstractItemView,
+    QFileDialog,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QListWidget,
+    QMainWindow,
+    QMessageBox,
+    QPushButton,
+    QStackedWidget,
+    QTableWidget,
+    QTableWidgetItem,
+    QVBoxLayout,
+    QWidget,
+    QInputDialog,
+)
+
+from awavesq.domain.project import Project
+from awavesq.infrastructure.project_storage import ProjectArchiveStorage
+
+
+class AwaveSQMainWindow(QMainWindow):
+    """Project shell with explicit create/open/save and honest feature status."""
+
+    def __init__(self, storage: ProjectArchiveStorage | None = None) -> None:
+        super().__init__()
+        self._storage = storage or ProjectArchiveStorage()
+        self._project: Project | None = None
+        self._measurement_arrays: dict[str, object] = {}
+        self._project_path: Path | None = None
+        self._provider_window: QWidget | None = None
+
+        self.setWindowTitle("AwaveSQ")
+        self.setMinimumSize(1080, 700)
+        self.resize(1280, 820)
+
+        central = QWidget()
+        self.setCentralWidget(central)
+        root = QVBoxLayout(central)
+        root.setContentsMargins(18, 16, 18, 18)
+        root.setSpacing(14)
+
+        header = QHBoxLayout()
+        brand = QVBoxLayout()
+        title = QLabel("AwaveSQ")
+        title.setObjectName("appTitle")
+        subtitle = QLabel("Измерения и настройка автомобильной аудиосистемы")
+        subtitle.setObjectName("muted")
+        brand.addWidget(title)
+        brand.addWidget(subtitle)
+        header.addLayout(brand)
+        header.addStretch(1)
+
+        self.new_button = QPushButton("Новый проект")
+        self.open_button = QPushButton("Открыть")
+        self.save_button = QPushButton("Сохранить")
+        self.providers_button = QPushButton("AI-провайдеры")
+        header.addWidget(self.new_button)
+        header.addWidget(self.open_button)
+        header.addWidget(self.save_button)
+        header.addWidget(self.providers_button)
+        root.addLayout(header)
+
+        body = QHBoxLayout()
+        body.setSpacing(14)
+        self.navigation = QListWidget()
+        self.navigation.setObjectName("navigation")
+        self.navigation.setFixedWidth(205)
+        self.navigation.addItems(
+            ["Обзор", "Измерения", "DSP-профили", "Целевые кривые", "AI-ассистент"]
+        )
+        self.navigation.setCurrentRow(0)
+        body.addWidget(self.navigation)
+
+        self.pages = QStackedWidget()
+        self.pages.addWidget(self._build_overview_page())
+        self.pages.addWidget(
+            self._build_table_page(
+                "Измерения",
+                ("Название", "Тип", "Частота дискретизации", "Отсчёты", "Каналы"),
+            )
+        )
+        self.pages.addWidget(
+            self._build_table_page(
+                "DSP-профили",
+                ("Профиль", "Частота дискретизации", "Каналы", "PEQ", "Shelves", "All-Pass"),
+            )
+        )
+        self.pages.addWidget(
+            self._build_table_page("Целевые кривые", ("Название", "Точек", "Диапазон частот", "Диапазон уровня"))
+        )
+        self.pages.addWidget(self._build_assistant_page())
+        body.addWidget(self.pages, 1)
+        root.addLayout(body, 1)
+
+        self.status = QLabel("Проект не открыт")
+        self.status.setObjectName("statusBarText")
+        root.addWidget(self.status)
+
+        self.new_button.clicked.connect(self._new_project_dialog)
+        self.open_button.clicked.connect(self._open_dialog)
+        self.save_button.clicked.connect(self._save_dialog)
+        self.navigation.currentRowChanged.connect(self.pages.setCurrentIndex)
+        self.providers_button.clicked.connect(self._open_provider_settings)
+
+        self.setStyleSheet(
+            """
+            QMainWindow, QWidget { background: #0b1220; color: #e5e7eb; }
+            QLabel#appTitle { color: #f9fafb; font-size: 27px; font-weight: 700; }
+            QLabel#muted { color: #94a3b8; font-size: 12px; }
+            QLabel#statusBarText { color: #94a3b8; border-top: 1px solid #253247; padding-top: 8px; }
+            QListWidget { background: #111c2e; border: 1px solid #253247; border-radius: 10px; padding: 8px; }
+            QListWidget::item { padding: 12px 10px; border-radius: 7px; }
+            QListWidget::item:selected { background: #1d4ed8; color: white; }
+            QPushButton { background: #1e3a5f; color: #f8fafc; border: 1px solid #31527a;
+                          border-radius: 7px; padding: 9px 13px; font-weight: 600; }
+            QPushButton:hover { background: #244b78; }
+            QTableWidget { background: #111c2e; alternate-background-color: #152238;
+                           border: 1px solid #253247; border-radius: 9px; gridline-color: #253247; }
+            QHeaderView::section { background: #1b2b42; color: #cbd5e1; padding: 8px; border: 0; }
+            QLineEdit { background: #111c2e; border: 1px solid #334155; border-radius: 6px; padding: 8px; }
+            """
+        )
+        self._refresh()
+
+    def _build_overview_page(self) -> QWidget:
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(20, 18, 20, 18)
+        self.project_heading = QLabel("Проект не открыт")
+        self.project_heading.setObjectName("appTitle")
+        layout.addWidget(self.project_heading)
+        self.project_description = QLabel(
+            "Создайте новый проект или откройте существующий файл .awavesq."
+        )
+        self.project_description.setWordWrap(True)
+        self.project_description.setObjectName("muted")
+        layout.addWidget(self.project_description)
+
+        self.summary_labels: dict[str, QLabel] = {}
+        cards = QHBoxLayout()
+        for key, caption in (
+            ("measurements", "Измерения"),
+            ("profiles", "DSP-профили"),
+            ("targets", "Целевые кривые"),
+            ("autoeq", "Результаты AutoEQ"),
+        ):
+            card = QWidget()
+            card.setStyleSheet(
+                "background:#142238;border:1px solid #253b58;border-radius:10px;"
+            )
+            card_layout = QVBoxLayout(card)
+            value = QLabel("—")
+            value.setStyleSheet("font-size:26px;font-weight:700;color:#f8fafc;border:0;")
+            label = QLabel(caption)
+            label.setObjectName("muted")
+            label.setStyleSheet("border:0;")
+            card_layout.addWidget(value)
+            card_layout.addWidget(label)
+            cards.addWidget(card)
+            self.summary_labels[key] = value
+        layout.addLayout(cards)
+
+        self.project_details = QLabel(
+            "Проектные данные будут показаны здесь. Измерения и настройки хранятся "
+            "внутри файла проекта; ключи AI-провайдеров — отдельно в системном хранилище."
+        )
+        self.project_details.setWordWrap(True)
+        self.project_details.setAlignment(Qt.AlignmentFlag.AlignTop)
+        self.project_details.setStyleSheet(
+            "background:#111c2e;border:1px solid #253247;border-radius:9px;padding:16px;"
+        )
+        layout.addWidget(self.project_details, 1)
+        return page
+
+    def _build_table_page(self, heading: str, columns: tuple[str, ...]) -> QWidget:
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        title = QLabel(heading)
+        title.setObjectName("appTitle")
+        layout.addWidget(title)
+        table = QTableWidget(0, len(columns))
+        table.setHorizontalHeaderLabels(list(columns))
+        table.setAlternatingRowColors(True)
+        table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        table.horizontalHeader().setStretchLastSection(True)
+        layout.addWidget(table, 1)
+        if heading == "Измерения":
+            self.measurements_table = table
+        elif heading == "DSP-профили":
+            self.profiles_table = table
+        else:
+            self.targets_table = table
+        return page
+
+    def _build_assistant_page(self) -> QWidget:
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        title = QLabel("AI-ассистент")
+        title.setObjectName("appTitle")
+        layout.addWidget(title)
+        message = QLabel(
+            "Интеграция моделей и уровней полномочий Observer / Advisor / Executor "
+            "подготовлена на уровне application services. Окно диалога ещё не подключено "
+            "к основной оболочке. Локальная модель и журнал диалога также не реализованы.
+
+"
+            "До подключения интерфейса ассистент не получает данные проекта автоматически. "
+            "Облачные запросы не выполняются без явного выбора провайдера и проверки соединения."
+        )
+        message.setWordWrap(True)
+        message.setAlignment(Qt.AlignmentFlag.AlignTop)
+        message.setStyleSheet(
+            "background:#111c2e;border:1px solid #253247;border-radius:9px;padding:18px;"
+        )
+        layout.addWidget(message)
+        layout.addStretch(1)
+        return page
+
+    @property
+    def active_project(self) -> Project | None:
+        return self._project
+
+    @property
+    def project_path(self) -> Path | None:
+        return self._project_path
+
+    def _new_project_dialog(self) -> None:
+        name, accepted = QInputDialog.getText(self, "Новый проект", "Название проекта:")
+        if not accepted:
+            return
+        if not name.strip():
+            QMessageBox.warning(self, "AwaveSQ", "Название проекта не может быть пустым.")
+            return
+        self._set_project(Project(name=name.strip()), {}, None)
+
+    def _open_dialog(self) -> None:
+        filename, _ = QFileDialog.getOpenFileName(
+            self, "Открыть проект", "", "AwaveSQ project (*.awavesq)"
+        )
+        if filename:
+            self._open_from_path(Path(filename))
+
+    def _open_from_path(self, path: Path) -> bool:
+        try:
+            project, arrays = self._storage.load(path)
+        except Exception as exc:
+            QMessageBox.critical(self, "Не удалось открыть проект", str(exc))
+            return False
+        self._set_project(project, arrays, path)
+        return True
+
+    def _save_dialog(self) -> None:
+        if self._project is None:
+            QMessageBox.information(self, "AwaveSQ", "Сначала создайте или откройте проект.")
+            return
+        path = self._project_path
+        if path is None:
+            filename, _ = QFileDialog.getSaveFileName(
+                self,
+                "Сохранить проект",
+                f"{self._project.name}.awavesq",
+                "AwaveSQ project (*.awavesq)",
+            )
+            if not filename:
+                return
+            path = Path(filename)
+            if path.suffix.lower() != ".awavesq":
+                path = path.with_suffix(".awavesq")
+        if self._save_to_path(path):
+            self.status.setText(f"Сохранено: {path}")
+
+    def _save_to_path(self, path: Path) -> bool:
+        if self._project is None:
+            return False
+        try:
+            self._storage.save(self._project, self._measurement_arrays, path)
+        except Exception as exc:
+            QMessageBox.critical(self, "Не удалось сохранить проект", str(exc))
+            return False
+        self._project_path = path
+        return True
+
+    def _set_project(
+        self, project: Project, arrays: dict[str, object], path: Path | None
+    ) -> None:
+        self._project = project
+        self._measurement_arrays = arrays
+        self._project_path = path
+        self._refresh()
+
+    def _refresh(self) -> None:
+        project = self._project
+        has_project = project is not None
+        self.save_button.setEnabled(has_project)
+        if not has_project:
+            self.project_heading.setText("Проект не открыт")
+            self.project_description.setText(
+                "Создайте новый проект или откройте существующий файл .awavesq."
+            )
+            for label in self.summary_labels.values():
+                label.setText("—")
+            self.project_details.setText("Нет активного проекта.")
+            for table in (self.measurements_table, self.profiles_table, self.targets_table):
+                table.setRowCount(0)
+            self.status.setText("Проект не открыт")
+            return
+
+        assert project is not None
+        self.project_heading.setText(project.name)
+        self.project_description.setText(
+            f"Создан: {project.created_at}    Изменён: {project.modified_at}"
+        )
+        self.summary_labels["measurements"].setText(str(len(project.measurements)))
+        self.summary_labels["profiles"].setText(str(len(project.dsp_profiles)))
+        self.summary_labels["targets"].setText(str(len(project.target_curves)))
+        self.summary_labels["autoeq"].setText(str(len(project.autoeq_results)))
+        self.project_details.setText(
+            f"ID проекта: {project.project_id}\n"
+            f"Версия схемы: {project.schema_version}\n"
+            f"Массивов измерений загружено: {len(self._measurement_arrays)}\n"
+            f"Путь: {self._project_path or 'ещё не сохранён'}\n\n"
+            "Пока нет подключённого аудиозахвата. Открытие и сохранение архивов "
+            ".awavesq работают через существующий слой хранения."
+        )
+
+        self.measurements_table.setRowCount(len(project.measurements))
+        for row, item in enumerate(project.measurements):
+            values = (
+                item.name,
+                item.kind,
+                f"{item.sample_rate_hz:,} Hz".replace(",", " "),
+                str(item.sample_count),
+                str(item.channel_count),
+            )
+            self._set_table_row(self.measurements_table, row, values)
+
+        self.profiles_table.setRowCount(len(project.dsp_profiles))
+        for row, profile in enumerate(project.dsp_profiles):
+            values = (
+                profile.name,
+                f"{profile.sample_rate_hz:,} Hz".replace(",", " "),
+                str(len(profile.channels)),
+                str(sum(len(ch.eq_bands) for ch in profile.channels)),
+                str(sum(len(ch.shelf_bands) for ch in profile.channels)),
+                str(sum(len(ch.all_pass_bands) for ch in profile.channels)),
+            )
+            self._set_table_row(self.profiles_table, row, values)
+
+        self.targets_table.setRowCount(len(project.target_curves))
+        for row, curve in enumerate(project.target_curves):
+            values = (
+                curve.name,
+                str(len(curve.frequencies_hz)),
+                f"{curve.frequencies_hz[0]:g}–{curve.frequencies_hz[-1]:g} Hz",
+                f"{min(curve.levels_db):g}–{max(curve.levels_db):g} dB",
+            )
+            self._set_table_row(self.targets_table, row, values)
+        self.status.setText(
+            f"Открыт проект «{project.name}»"
+            + (f" — {self._project_path}" if self._project_path else " — не сохранён")
+        )
+
+    @staticmethod
+    def _set_table_row(table: QTableWidget, row: int, values: tuple[str, ...]) -> None:
+        for column, value in enumerate(values):
+            table.setItem(row, column, QTableWidgetItem(value))
+
+    def _open_provider_settings(self) -> None:
+        try:
+            from awavesq.infrastructure.cloud_provider_settings_service import (
+                build_windows_cloud_provider_settings_service,
+            )
+            from awavesq.ui.ai_provider_settings import CloudProviderSettingsWidget
+
+            service = build_windows_cloud_provider_settings_service()
+        except Exception as exc:
+            QMessageBox.warning(
+                self,
+                "Настройки AI-провайдеров",
+                f"Окно настроек недоступно: {exc}",
+            )
+            return
+        if self._provider_window is not None:
+            self._provider_window.close()
+        self._provider_window = CloudProviderSettingsWidget(service)
+        self._provider_window.setWindowTitle("AwaveSQ — AI-провайдеры")
+        self._provider_window.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        self._provider_window.show()
