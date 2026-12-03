@@ -125,6 +125,17 @@ class DspProfile:
             isinstance(channel, DspChannelConfig) for channel in self.channels
         ):
             raise ValueError("DSP profile channels must be a non-empty tuple of channel configs.")
+        nyquist_hz = self.sample_rate_hz / 2.0
+        for channel in self.channels:
+            frequencies = (
+                *(band.frequency_hz for band in channel.eq_bands),
+                *(band.frequency_hz for band in channel.shelf_bands),
+                *(band.frequency_hz for band in channel.all_pass_bands),
+            )
+            if any(frequency >= nyquist_hz for frequency in frequencies):
+                raise ValueError(
+                    f"DSP filter frequencies must be below Nyquist ({nyquist_hz:g} Hz)."
+                )
         channel_ids = [channel.channel_id for channel in self.channels]
         if len(channel_ids) != len(set(channel_ids)):
             raise ValueError("DSP profile channel IDs must be unique.")
