@@ -35,7 +35,7 @@ def test_dispatcher_limits_calls_and_rejects_duplicate_ids_before_execution() ->
             },
             False, handler,
         ))
-        dispatcher = ToolCallDispatcher(ToolExecutor(registry, NullAudit()), max_calls_per_response=1)
+        dispatcher = ToolCallDispatcher(ToolExecutor(registry, NullAudit()), max_calls_per_response=4)
         duplicate = ModelResponse(
             ModelBackend.LOCAL,
             "test",
@@ -44,10 +44,13 @@ def test_dispatcher_limits_calls_and_rejects_duplicate_ids_before_execution() ->
                 ModelToolCall("same", "read_item", {"name": "b"}),
             ),
         )
-        with pytest.raises(ValueError, match="per-turn"):
+        with pytest.raises(ValueError, match="duplicate"):
             await dispatcher.dispatch(duplicate)
         assert invoked == []
 
+        limited_dispatcher = ToolCallDispatcher(
+            ToolExecutor(registry, NullAudit()), max_calls_per_response=1
+        )
         one = ModelResponse(
             ModelBackend.LOCAL,
             "test",
@@ -57,7 +60,7 @@ def test_dispatcher_limits_calls_and_rejects_duplicate_ids_before_execution() ->
             ),
         )
         with pytest.raises(ValueError, match="per-turn"):
-            await dispatcher.dispatch(one)
+            await limited_dispatcher.dispatch(one)
         assert invoked == []
 
     asyncio.run(scenario())
