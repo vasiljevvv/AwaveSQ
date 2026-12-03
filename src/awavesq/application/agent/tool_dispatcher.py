@@ -1,6 +1,7 @@
 """Bounded dispatcher for structured model tool calls."""
 from __future__ import annotations
 
+from awavesq.application.agent.policy import AgentMode
 from awavesq.application.agent.tool_executor import (
     ToolExecutionResult,
     ToolExecutionStatus,
@@ -22,7 +23,14 @@ class ToolCallDispatcher:
         self._executor = executor
         self._max_calls = max_calls_per_response
 
-    async def dispatch(self, response: ModelResponse) -> tuple[ToolExecutionResult, ...]:
+    async def dispatch(
+        self,
+        response: ModelResponse,
+        *,
+        mode: AgentMode = AgentMode.OBSERVER,
+    ) -> tuple[ToolExecutionResult, ...]:
+        if not isinstance(mode, AgentMode):
+            raise TypeError("mode must be an AgentMode.")
         if not isinstance(response, ModelResponse):
             raise TypeError("response must be a ModelResponse.")
         if not isinstance(response.backend, ModelBackend):
@@ -51,14 +59,17 @@ class ToolCallDispatcher:
         results: list[ToolExecutionResult] = []
         for call in calls:
             try:
-                result = await self._executor.execute(call, backend=response.backend)
-            except PermissionError:
-                await self._executor.record_rejection(call, "local_backend_required")
+                result = await self._executor.execute(
+                    call, backend=response.backend, mode=mode
+                )
+            except PermissionError as exc:
+                reason = str(exc)
+                await self._executor.record_rejection(call, reason)
                 result = ToolExecutionResult(
                     call_id=call.call_id,
                     tool_name=call.name,
                     status=ToolExecutionStatus.REJECTED,
-                    error_code="local_backend_required",
+                    error_code=reason,
                 )
             except KeyError:
                 await self._executor.record_rejection(call, "tool_not_allowlisted")
