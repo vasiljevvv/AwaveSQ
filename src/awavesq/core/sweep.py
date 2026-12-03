@@ -102,14 +102,15 @@ def _validate_sample_rate(sample_rate: int) -> int:
 def _log_sweep(sample_rate: int, duration_seconds: float, f_start_hz: float,
                f_end_hz: float, level_dbfs: float) -> np.ndarray:
     rate = _validate_sample_rate(sample_rate)
-    duration = float(duration_seconds)
-    f0, f1 = float(f_start_hz), float(f_end_hz)
-    level = float(level_dbfs)
-    if not np.isfinite(duration) or duration < 0.25 or duration > 30.0:
+    duration = _finite_real(duration_seconds, "Длительность Sweep")
+    f0 = _finite_real(f_start_hz, "Начальная частота Sweep")
+    f1 = _finite_real(f_end_hz, "Конечная частота Sweep")
+    level = _finite_real(level_dbfs, "Уровень Sweep")
+    if duration < 0.25 or duration > 30.0:
         raise ValueError("Длительность Sweep должна быть в диапазоне 0,25…30 секунд.")
     if not (0 < f0 < f1 < rate / 2.0):
         raise ValueError("Границы частот Sweep должны быть положительными и ниже Nyquist.")
-    if not np.isfinite(level) or not -40.0 <= level <= -1.0:
+    if not -40.0 <= level <= -1.0:
         raise ValueError("Пиковый уровень Sweep должен быть от −40 до −1 dBFS.")
     count = int(round(duration * rate))
     time_axis = np.arange(count, dtype=np.float64) / rate
@@ -132,13 +133,15 @@ def _log_sweep(sample_rate: int, duration_seconds: float, f_start_hz: float,
 def _make_marker(sample_rate: int, duration_seconds: float,
                  f_start_hz: float, f_end_hz: float, level_dbfs: float) -> np.ndarray:
     rate = _validate_sample_rate(sample_rate)
-    duration = float(duration_seconds)
-    f0, f1, level = float(f_start_hz), float(f_end_hz), float(level_dbfs)
-    if not np.isfinite(duration) or not 0.008 <= duration <= 0.2:
+    duration = _finite_real(duration_seconds, "Длительность временного маркера")
+    f0 = _finite_real(f_start_hz, "Начальная частота маркера")
+    f1 = _finite_real(f_end_hz, "Конечная частота маркера")
+    level = _finite_real(level_dbfs, "Уровень маркера")
+    if not 0.008 <= duration <= 0.2:
         raise ValueError("Длительность временного маркера должна быть 8…200 мс.")
     if not 0 < f0 < f1 < rate / 2.0:
         raise ValueError("Частоты временного маркера должны быть ниже Nyquist.")
-    if not np.isfinite(level) or not -40.0 <= level <= -1.0:
+    if not -40.0 <= level <= -1.0:
         raise ValueError("Уровень временного маркера должен быть от −40 до −1 dBFS.")
     count = int(round(duration * rate))
     time_axis = np.arange(count, dtype=np.float64) / rate
@@ -178,8 +181,8 @@ def build_sweep_stimulus(
         raise TypeError("Канал Sweep должен быть целым индексом 0 или 1.")
     if sweep_channel not in (0, 1):
         raise ValueError("Канал Sweep должен быть 0 (L) или 1 (R).")
-    guard = int(round(float(guard_seconds) * rate))
-    tail = int(round(float(tail_seconds) * rate))
+    guard = int(round(_finite_real(guard_seconds, "Guard") * rate))
+    tail = int(round(_finite_real(tail_seconds, "Tail") * rate))
     if guard < int(0.02 * rate) or tail < int(0.1 * rate):
         raise ValueError("Guard должен быть ≥20 мс, хвост записи — ≥100 мс.")
     sweep = _log_sweep(
@@ -445,8 +448,8 @@ class PhaseAlignment:
 
 def phase_at_frequency(analysis: SweepAnalysis, frequency_hz: float) -> float:
     """Interpolate unwrapped phase on a logarithmic frequency axis."""
-    frequency = float(frequency_hz)
-    if not math.isfinite(frequency) or frequency <= 0:
+    frequency = _finite_real(frequency_hz, "Частота анализа фазы")
+    if frequency <= 0:
         raise ValueError("Частота для анализа фазы должна быть положительной.")
     f = np.asarray(analysis.frequencies_hz, dtype=float)
     phase = np.asarray(analysis.phase_rad, dtype=float)
@@ -483,12 +486,10 @@ def calculate_phase_alignment(
     delay the measured channel by the absolute value. The arrival-time
     difference selects the physically nearest 2π phase-cycle solution.
     """
-    reference = float(reference_phase_rad)
-    measured = float(measured_phase_rad)
-    frequency = float(frequency_hz)
-    arrival = float(arrival_difference_ms) / 1000.0
-    if not all(map(math.isfinite, (reference, measured, frequency, arrival))):
-        raise ValueError("Фазовые данные и задержка должны быть конечными числами.")
+    reference = _finite_real(reference_phase_rad, "Опорная фаза")
+    measured = _finite_real(measured_phase_rad, "Измеренная фаза")
+    frequency = _finite_real(frequency_hz, "Частота сведения")
+    arrival = _finite_real(arrival_difference_ms, "Разность времени прихода") / 1000.0
     if frequency <= 0:
         raise ValueError("Частота сведения должна быть положительной.")
     phase_delta = reference - measured
@@ -533,9 +534,9 @@ def coherent_sum_responses(
     """
     if not isinstance(analyses, dict) or len(analyses) < 2:
         raise ValueError("Для когерентного суммирования нужны минимум два Sweep-измерения.")
-    low = float(frequency_min_hz)
-    high = float(frequency_max_hz)
-    if not (math.isfinite(low) and math.isfinite(high) and 0 < low < high):
+    low = _finite_real(frequency_min_hz, "Нижняя частота суммирования")
+    high = _finite_real(frequency_max_hz, "Верхняя частота суммирования")
+    if not (0 < low < high):
         raise ValueError("Частотное окно суммирования некорректно.")
     if isinstance(points, bool) or not isinstance(points, int):
         raise TypeError("Количество точек сетки должно быть целым числом.")
@@ -554,9 +555,12 @@ def coherent_sum_responses(
     for component_id, analysis in analyses.items():
         if not isinstance(component_id, str) or not component_id.strip():
             raise ValueError("ID каждого Sweep-измерения должен быть непустой строкой.")
-        f = np.asarray(analysis.frequencies_hz, dtype=float)
-        m = np.asarray(analysis.magnitude_db, dtype=float)
-        p = np.asarray(analysis.phase_rad, dtype=float)
+        raw_f, raw_m, raw_p = (np.asarray(analysis.frequencies_hz),
+                               np.asarray(analysis.magnitude_db),
+                               np.asarray(analysis.phase_rad))
+        if any(array.dtype.kind not in "iuf" for array in (raw_f, raw_m, raw_p)):
+            raise TypeError(f"Sweep для {component_id} должен содержать вещественные числовые массивы.")
+        f, m, p = (np.asarray(array, dtype=float) for array in (raw_f, raw_m, raw_p))
         if f.ndim != 1 or m.shape != f.shape or p.shape != f.shape:
             raise ValueError(f"Частота, АЧХ и фаза Sweep для {component_id} должны иметь одинаковую 1D-форму.")
         valid = np.isfinite(f) & np.isfinite(m) & np.isfinite(p) & (f > 0)
@@ -584,12 +588,10 @@ def coherent_sum_responses(
     for component_id, (f, magnitude, phase) in cleaned.items():
         mag = np.interp(np.log(grid), np.log(f), magnitude)
         ph = np.interp(np.log(grid), np.log(f), phase)
-        gain = float(gains_db.get(component_id, 0.0))
-        delay = float(delays_ms.get(component_id, 0.0))
-        rotation = float(phase_rotation_deg.get(component_id, 0.0))
-        if not math.isfinite(gain) or not math.isfinite(delay):
-            raise ValueError(f"{component_id}: Gain и Delay должны быть конечными числами.")
-        if not math.isfinite(rotation) or not 0.0 <= rotation <= 360.0 or not np.isclose(rotation / 6.0, round(rotation / 6.0), atol=1e-8):
+        gain = _finite_real(gains_db.get(component_id, 0.0), f"{component_id}: Gain")
+        delay = _finite_real(delays_ms.get(component_id, 0.0), f"{component_id}: Delay")
+        rotation = _finite_real(phase_rotation_deg.get(component_id, 0.0), f"{component_id}: Phase Rotation")
+        if not 0.0 <= rotation <= 360.0 or not np.isclose(rotation / 6.0, round(rotation / 6.0), atol=1e-8):
             raise ValueError(f"{component_id}: Phase Rotation должен быть 0…360° с шагом 6°.")
         inverted = polarity_inverted.get(component_id, False)
         if not isinstance(inverted, bool):
@@ -633,11 +635,11 @@ def coherent_sum_crossover_pair(
         raise ValueError("Для сведения нужны два разных динамика.")
     if first_id not in analyses or second_id not in analyses:
         raise ValueError("Нет Sweep-измерения одного из выбранных динамиков.")
-    center = float(crossover_hz)
-    width = float(octave_width)
-    if not math.isfinite(center) or center <= 0:
+    center = _finite_real(crossover_hz, "Частота раздела")
+    width = _finite_real(octave_width, "Ширина окна")
+    if center <= 0:
         raise ValueError("Частота раздела должна быть положительной.")
-    if not math.isfinite(width) or not 0 < width <= 4:
+    if not 0 < width <= 4:
         raise ValueError("Ширина окна должна быть больше 0 и не более 4 октав.")
     ratio = 2.0 ** (width / 2.0)
     return coherent_sum_responses(
