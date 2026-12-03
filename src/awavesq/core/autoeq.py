@@ -67,6 +67,8 @@ class AutoEqResult:
     filters: tuple[AutoEqFilter, ...]
     initial_rms_error_db: float
     final_rms_error_db: float
+    peak_boost_db: float
+    recommended_preamp_db: float
     converged: bool
     optimizer_evaluations: int
 
@@ -272,6 +274,8 @@ def design_auto_eq(
         converged = trial_rms <= settings.stop_error_db
 
     final_rms = _rms(target_grid - current_corrected)
+    total_eq_gain_db = current_corrected - measured_grid
+    peak_boost = max(0.0, float(np.max(total_eq_gain_db)))
     return AutoEqResult(
         frequencies_hz=grid,
         measured_smoothed_db=measured_grid,
@@ -281,6 +285,8 @@ def design_auto_eq(
         filters=tuple(accepted),
         initial_rms_error_db=initial_rms,
         final_rms_error_db=final_rms,
+        peak_boost_db=peak_boost,
+        recommended_preamp_db=-peak_boost,
         converged=converged,
         optimizer_evaluations=total_evaluations,
     )
