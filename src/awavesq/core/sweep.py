@@ -461,7 +461,7 @@ def _estimate_direct_arrival(
     """Estimate first direct-wave onset separately from the global IR peak.
 
     Search is centred on the known pre-roll position. The onset threshold is
-    the greater of 2% of the local peak and an 8-MAD pre-arrival noise bound.
+    the greater of 5% of the local peak and an 8-MAD pre-arrival noise bound.
     This rejects low-level deconvolution pre-ringing while allowing a direct
     arrival weaker than a later reflection. The returned confidence is the
     local peak-to-noise threshold ratio in dB.
@@ -490,7 +490,7 @@ def _estimate_direct_arrival(
         noise_threshold = noise_median + 8.0 * noise_mad
     else:
         noise_threshold = 0.0
-    threshold = max(local_peak * 0.02, noise_threshold, np.finfo(float).tiny)
+    threshold = max(local_peak * 0.05, noise_threshold, np.finfo(float).tiny)
     candidates = np.flatnonzero(envelope[start:end] >= threshold)
     if candidates.size == 0:
         raise ValueError("Не удалось определить начало прямого акустического прихода.")
@@ -503,7 +503,7 @@ def _estimate_direct_arrival(
             fractional = index - 1 + float(np.clip(
                 (threshold - previous) / (current - previous), 0.0, 1.0
             ))
-    confidence_reference = max(noise_threshold, local_peak * 0.02, np.finfo(float).tiny)
+    confidence_reference = max(noise_threshold, local_peak * 0.05, np.finfo(float).tiny)
     confidence_db = 20.0 * math.log10(local_peak / confidence_reference)
     return fractional, max(0.0, confidence_db)
 
