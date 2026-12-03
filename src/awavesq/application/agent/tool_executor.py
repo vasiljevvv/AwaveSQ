@@ -403,3 +403,20 @@ def _safe_digest_arguments(arguments: object) -> str:
     except (RecursionError, TypeError, ValueError):
         canonical = f"<unserializable:{type(arguments).__name__}>"
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def model_safe_tool_result(result: ToolExecutionResult) -> dict[str, object]:
+    """Build a model-facing result without leaking UI approval capabilities."""
+    if not isinstance(result, ToolExecutionResult):
+        raise TypeError("result must be a ToolExecutionResult.")
+    payload: dict[str, object] = {
+        "call_id": result.call_id,
+        "tool_name": result.tool_name,
+        "status": result.status.value,
+    }
+    if result.output is not None:
+        payload["output"] = _json_compatible(result.output)
+    if result.error_code is not None:
+        payload["error_code"] = result.error_code
+    # confirmation_id is intentionally UI/application-only and never returned.
+    return payload
