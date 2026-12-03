@@ -293,3 +293,55 @@ def test_sweep_analysis_rejects_multichannel_recording() -> None:
     recording = np.zeros((stimulus.audio.shape[0], 2), dtype=np.float32)
     with pytest.raises(ValueError, match="монофоническим"):
         sweep.analyze_sweep_recording(recording, stimulus)
+
+
+
+def test_phase_interpolation_rejects_mismatched_vector_shapes() -> None:
+    base = _analysis(0.0)
+    malformed = sweep.SweepAnalysis(
+        frequencies_hz=base.frequencies_hz,
+        magnitude_db=base.magnitude_db,
+        phase_rad=np.zeros(10),
+        group_delay_ms=base.group_delay_ms,
+        impulse_response=base.impulse_response,
+        impulse_time_seconds=base.impulse_time_seconds,
+        arrival_delay_ms=0.0,
+        clock_drift_ppm=0.0,
+        timing_markers=base.timing_markers,
+    )
+    with pytest.raises(ValueError, match="одинаковую одномерную форму"):
+        sweep.phase_at_frequency(malformed, 1_000.0)
+
+
+def test_phase_interpolation_rejects_duplicate_frequency_bins() -> None:
+    base = _analysis(0.0)
+    malformed = sweep.SweepAnalysis(
+        frequencies_hz=np.array([100.0, 200.0, 200.0, 400.0]),
+        magnitude_db=np.zeros(4),
+        phase_rad=np.zeros(4),
+        group_delay_ms=np.zeros(4),
+        impulse_response=base.impulse_response,
+        impulse_time_seconds=base.impulse_time_seconds,
+        arrival_delay_ms=0.0,
+        clock_drift_ppm=0.0,
+        timing_markers=base.timing_markers,
+    )
+    with pytest.raises(ValueError, match="дубликаты"):
+        sweep.phase_at_frequency(malformed, 200.0)
+
+
+def test_coherent_sum_rejects_mismatched_frequency_magnitude_phase_shapes() -> None:
+    base = _analysis(0.0)
+    malformed = sweep.SweepAnalysis(
+        frequencies_hz=base.frequencies_hz,
+        magnitude_db=np.zeros(10),
+        phase_rad=base.phase_rad,
+        group_delay_ms=base.group_delay_ms,
+        impulse_response=base.impulse_response,
+        impulse_time_seconds=base.impulse_time_seconds,
+        arrival_delay_ms=0.0,
+        clock_drift_ppm=0.0,
+        timing_markers=base.timing_markers,
+    )
+    with pytest.raises(ValueError, match="одинаковую 1D-форму"):
+        sweep.coherent_sum_responses({"a": base, "b": malformed})
