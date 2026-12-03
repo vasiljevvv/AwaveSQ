@@ -639,7 +639,7 @@ def analyze_sweep_recording(
     magnitude = 20.0 * np.log10(np.maximum(spectrum_magnitude, 1e-12))
     phase = np.unwrap(np.angle(spectrum))
     # Frequency-dependent noise floor estimated from the pre-arrival IR.
-    noise_ir = np.asarray(ir, dtype=np.float64) * gate
+    noise_ir = np.asarray(ir, dtype=np.float64).copy()
     noise_end = max(0, int(math.floor(arrival_samples - 0.005 * stimulus.sample_rate)))
     noise_ir[noise_end:] = 0.0
     noise_spectrum = np.abs(np.fft.rfft(noise_ir, n=fft_size))
