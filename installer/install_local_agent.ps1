@@ -29,7 +29,7 @@ function Install-Ollama {
         if ($signature.Status -ne [System.Management.Automation.SignatureStatus]::Valid) {
             throw "Ollama installer Authenticode signature is not valid."
         }
-        if ($signature.SignerCertificate.Subject -notmatch "Ollama") {
+        if ($signature.SignerCertificate.Subject -notmatch "(^|, )O=Ollama Inc\.(,|$)") {
             throw "Ollama installer signer does not match the expected publisher."
         }
         Write-Log "Installing Ollama for the current Windows user."
