@@ -23,6 +23,9 @@ dev = [
 desktop = [
   "PySide6-Essentials>=6.7,<7",
 ]
+build = [
+  "PyInstaller>=6.10,<7",
+]
 
 [project.scripts]
 awavesq = "awavesq.ui.launch_app:main"
