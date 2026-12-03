@@ -14,6 +14,8 @@ from awavesq.application.ports.ai_model import (
 from awavesq.infrastructure.ai_providers import (
     GigaChatConfig,
     GigaChatModel,
+    DeepSeekConfig,
+    DeepSeekModel,
     YandexAIConfig,
     YandexAIModel,
 )
@@ -160,3 +162,98 @@ def test_gigachat_refreshes_oauth_and_parses_function_call() -> None:
 def test_provider_config_rejects_non_https_endpoint() -> None:
     with pytest.raises(ValueError, match="HTTPS"):
         YandexAIConfig("key", "folder", "model", endpoint="http://example.test")
+
+
+
+def test_deepseek_adapter_uses_chat_completions_and_function_tools() -> None:
+    transport = FakeTransport(
+        [
+            json.dumps(
+                {
+                    "model": "deepseek-flash",
+                    "choices": [
+                        {
+                            "message": {
+                                "role": "assistant",
+                                "content": "",
+                                "tool_calls": [
+                                    {
+                                        "id": "call-deepseek-1",
+                                        "type": "function",
+                                        "function": {
+                                            "name": "read_status",
+                                            "arguments": "{\\"scope\\":\\"active\\"}",
+                                        },
+                                    }
+                                ],
+                            },
+                            "finish_reason": "tool_calls",
+                        }
+                    ],
+                }
+            ).encode()
+        ]
+    )
+    model = DeepSeekModel(DeepSeekConfig("secret"), transport=transport)
+    request = ModelRequest(
+        messages=(ModelMessage("user", "Check status"),),
+        tools=(
+            ModelTool(
+                "read_status",
+                "Read status",
+                {"type": "object", "properties": {"scope": {"type": "string"}}},
+            ),
+        ),
+    )
+
+    import asyncio
+
+    response = asyncio.run(model.complete(request))
+
+    assert response.backend is ModelBackend.CLOUD
+    assert response.model_id == "deepseek-flash"
+    assert response.tool_calls[0].name == "read_status"
+    assert response.tool_calls[0].arguments == {"scope": "active"}
+    sent = transport.calls[0]
+    assert sent["url"] == "https://api.deepseek.com/chat/completions"
+    assert sent["headers"]["Authorization"] == "Bearer secret"
+    assert sent["body"]["tools"][0]["function"]["name"] == "read_status"
+    assert sent["body"]["tool_choice"] == "auto"
+    assert sent["body"]["thinking"] == {"type": "disabled"}
+
+
+def test_deepseek_non_tool_request_respects_thinking_setting() -> None:
+    transport = FakeTransport(
+        [
+            json.dumps(
+                {
+                    "model": "deepseek-v4-pro",
+                    "choices": [
+                        {
+                            "message": {"role": "assistant", "content": "Ready."},
+                            "finish_reason": "stop",
+                        }
+                    ],
+                }
+            ).encode()
+        ]
+    )
+    model = DeepSeekModel(
+        DeepSeekConfig("secret", model="deepseek-v4-pro", thinking_enabled=True),
+        transport=transport,
+    )
+
+    import asyncio
+
+    response = asyncio.run(
+        model.complete(ModelRequest(messages=(ModelMessage("user", "Hello"),)))
+    )
+    assert response.text == "Ready."
+    assert transport.calls[0]["body"]["thinking"] == {"type": "enabled"}
+
+
+def test_deepseek_config_rejects_invalid_endpoint_and_boolean_timeout() -> None:
+    with pytest.raises(ValueError, match="HTTPS"):
+        DeepSeekConfig("secret", endpoint="http://api.deepseek.com")
+    with pytest.raises(ValueError, match="timeout_seconds"):
+        DeepSeekConfig("secret", timeout_seconds=True)
