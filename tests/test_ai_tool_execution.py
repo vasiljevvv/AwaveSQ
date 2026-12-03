@@ -17,7 +17,7 @@ from awavesq.application.agent.tool_registry import (
     ToolRegistry,
     validate_tool_arguments,
 )
-from awavesq.application.ports.ai_model import ModelToolCall
+from awavesq.application.ports.ai_model import ModelBackend, ModelToolCall
 
 
 class RecordingAudit:
@@ -74,7 +74,7 @@ def test_registry_rejects_duplicate_and_untrusted_tool_names() -> None:
         ApplicationTool("../shell", "Bad", {
             "type": "object", "properties": {}, "additionalProperties": False,
         }, False, handler)
-    assert registry.model_tools()[0].requires_confirmation is False
+    assert registry.model_tools(backend=ModelBackend.LOCAL)[0].requires_confirmation is False
     with pytest.raises(ValueError, match="object at its root"):
         ApplicationTool("bad_schema", "Bad schema", {"type": "string"}, False, handler)
 
