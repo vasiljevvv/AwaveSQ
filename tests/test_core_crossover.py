@@ -1,7 +1,11 @@
 import numpy as np
 import pytest
 
-from awavesq.core.crossover import acoustic_crossover_target, synthesize_acoustic_crossover
+from awavesq.core.crossover import (
+    _design_lr_sections,
+    acoustic_crossover_target,
+    synthesize_acoustic_crossover,
+)
 from awavesq.core.filters import frequency_response, high_pass, magnitude_db
 
 
@@ -164,3 +168,14 @@ def test_acoustic_target_remains_finite_for_extreme_frequency_ratio() -> None:
         np.array([1e-200, 1e200]), 1e-200, 8, "lowpass", "LR"
     )
     assert np.all(np.isfinite(target))
+
+
+@pytest.mark.parametrize("order", [2, 4, 6, 8])
+def test_linkwitz_riley_iir_sections_match_ideal_target(order: int) -> None:
+    frequencies = np.geomspace(100.0, 18_000.0, 600)
+    sections = _design_lr_sections(48_000.0, 1_000.0, order, "lowpass")
+    actual_db = magnitude_db(frequency_response(sections, frequencies, 48_000.0))
+    target_db = 20.0 * np.log10(
+        acoustic_crossover_target(frequencies, 1_000.0, order, "lowpass", "LR")
+    )
+    np.testing.assert_allclose(actual_db, target_db, atol=1e-8, rtol=0.0)
