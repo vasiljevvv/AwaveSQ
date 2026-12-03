@@ -24,6 +24,7 @@
 - `domain.dsp` / `infrastructure.dsp_json`: validated vendor-neutral DSP profile model, strict JSON type validation, versioned round-trip and atomic file replacement. This is an interchange format, not a claimed native Awave A10D file.
 - `domain.project` / `infrastructure.project_archive`: immutable project aggregate and versioned ZIP persistence. Includes UI-independent target-curve points. NPY headers, dtype, shape, declared metadata and exact payload length are validated before NumPy loads measurement arrays; manifest, entry count, individual arrays and total uncompressed archive size are bounded; pickle loading is disabled.
 - `application.use_cases.target_curve`: converts numerical-core target curves into immutable project values and updates the project modification timestamp without introducing core dependencies into the domain.
+- `domain.project.ProjectAutoEqResult` / `application.use_cases.store_autoeq_result`: stores AutoEQ filter parameters and quality metrics, links each result to its source measurement and target curve, and stores the five-column response trace (frequency, smoothed measurement, target, corrected response, residual) as a normal project measurement array.
 - `application.use_cases`: typed orchestration entry points for MMM and Sweep.
 
 ## Rules
