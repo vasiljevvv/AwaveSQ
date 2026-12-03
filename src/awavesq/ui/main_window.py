@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from pathlib import Path
+import sys
 
 import numpy as np
 
@@ -33,6 +34,7 @@ from awavesq.application.ports.assistant_conversation import AssistantConversati
 from awavesq.application.ports.cloud_provider_settings import CloudProviderSettingsPort
 from awavesq.application.ports.project_storage import ProjectStoragePort
 from awavesq.domain.project import Project
+from awavesq.ui.agent_status import AgentStatusWidget
 
 
 class AwaveSQMainWindow(QMainWindow):
@@ -76,6 +78,10 @@ class AwaveSQMainWindow(QMainWindow):
         brand.addWidget(subtitle)
         header.addLayout(brand)
         header.addStretch(1)
+        self.agent_status_widget: AgentStatusWidget | None = None
+        if sys.platform == "win32":
+            self.agent_status_widget = AgentStatusWidget(self)
+            header.addWidget(self.agent_status_widget)
 
         self.new_button = QPushButton("Новый проект")
         self.open_button = QPushButton("Открыть")
