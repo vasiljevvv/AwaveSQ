@@ -73,7 +73,7 @@ class RunAssistantTurn:
 
         request = ModelRequest(
             messages=messages,
-            tools=self._registry.model_tools(),
+            tools=self._registry.model_tools(backend=backend),
             response_token_limit=response_token_limit,
         )
         response = await model.complete(request)
