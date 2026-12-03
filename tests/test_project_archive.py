@@ -1,5 +1,6 @@
 import json
 from io import BytesIO
+import struct
 import uuid
 import zipfile
 
@@ -278,6 +279,23 @@ def test_project_archive_fsync_failure_preserves_existing_file(tmp_path, monkeyp
 
     assert destination.read_bytes() == b"previous archive"
     assert list(tmp_path.glob("existing.awavesq.*.tmp")) == []
+
+
+def test_project_archive_rejects_corrupted_deflate_stream(tmp_path) -> None:
+    project, arrays = _project()
+    path = save_project(project, arrays, tmp_path / "valid-compressed.awavesq")
+    with zipfile.ZipFile(path, "r") as archive:
+        info = archive.getinfo(f"arrays/{project.measurements[0].measurement_id}.npy")
+        header = path.read_bytes()
+        filename_length, extra_length = struct.unpack_from("<HH", header, info.header_offset + 26)
+        data_offset = info.header_offset + 30 + filename_length + extra_length
+        corrupted = bytearray(header)
+        corrupted[data_offset + max(1, info.compress_size // 2)] ^= 0xFF
+    damaged_path = tmp_path / "corrupted-deflate.awavesq"
+    damaged_path.write_bytes(corrupted)
+
+    with pytest.raises(ValueError, match="Cannot load AwaveSQ project"):
+        load_project(damaged_path)
 
 
 def test_project_archive_rejects_duplicate_zip_entries(tmp_path) -> None:
