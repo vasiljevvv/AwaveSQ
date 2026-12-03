@@ -149,3 +149,9 @@ before the first asynchronous audit write. This closes a time-of-check/time-of-u
 gap in which a provider-owned mapping could otherwise be mutated while the
 application awaited audit persistence. The executor and any pending approval
 retain the validated snapshot, not the original provider-owned mapping.
+
+
+The validator also places explicit complexity limits on schema/argument nesting,
+collection sizes, and string lengths. Non-finite numeric values, unsupported
+schema keywords, oversized values, and recursive/cyclic argument structures
+are rejected before any handler or audit-dependent side effect can run.
