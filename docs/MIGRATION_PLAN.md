@@ -61,7 +61,8 @@ This interchange document is not a native Awave A10D preset. A vendor-specific a
 
 Initial versioned project storage is now present on the new architecture branch:
 
-- Immutable project aggregate with UUID identity, timezone-aware timestamps, typed MMM/Sweep/AutoEQ settings, measurement descriptors and DSP profiles.
+- Immutable project aggregate with UUID identity, timezone-aware timestamps, typed MMM/Sweep/AutoEQ settings, measurement descriptors, DSP profiles and persistent target-curve points.
+- Application use case converts core TargetCurve values into domain-owned immutable target-curve records without coupling the domain to NumPy.
 - `.awavesq` archive with a versioned JSON manifest and separate NumPy `.npy` payloads.
 - Numeric arrays are stored without pickle and validated for dtype, dimensions, finite values and declared sample/channel counts.
 - Archive loading rejects unsupported versions, duplicate or unsafe paths, unexpected entries and oversized uncompressed archives.
