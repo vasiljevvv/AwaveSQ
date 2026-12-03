@@ -91,9 +91,13 @@ def test_settings_widget_connection_test_runs_without_blocking_event_loop(applic
     loop = QEventLoop()
     widget._test.click()
     assert widget._worker is not None
-    widget._worker.finished.connect(loop.quit)
+    poll = QTimer()
+    poll.setInterval(10)
+    poll.timeout.connect(lambda: loop.quit() if widget._worker.isFinished() else None)
+    poll.start()
     QTimer.singleShot(5_000, loop.quit)
     loop.exec()
+    poll.stop()
 
     assert service.checked == [CloudProvider.DEEPSEEK]
     assert "ui-smoke-model" in widget._status.text()
