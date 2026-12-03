@@ -27,6 +27,7 @@ class ToolExecutionStatus(StrEnum):
     FAILED = "failed"
     COMPLETED_AUDIT_FAILED = "completed_audit_failed"
     FAILED_AUDIT_FAILED = "failed_audit_failed"
+    COMPLETED_OUTPUT_INVALID = "completed_output_invalid"
 
 
 @dataclass(frozen=True, slots=True)
@@ -247,19 +248,6 @@ class ToolExecutor:
         )
         try:
             output = await tool.handler(call.arguments)
-            if not isinstance(output, Mapping):
-                raise TypeError("Tool handler must return a mapping.")
-            detached_output = _json_compatible(output)
-            if not isinstance(detached_output, dict):
-                raise TypeError("Tool handler output must be a JSON object.")
-            encoded_output = json.dumps(
-                detached_output,
-                ensure_ascii=False,
-                allow_nan=False,
-                separators=(",", ":"),
-            )
-            if len(encoded_output.encode("utf-8")) > 1_000_000:
-                raise ValueError("Tool handler output exceeds the 1 MB limit.")
         except Exception as exc:
             try:
                 await self._audit(
@@ -280,6 +268,43 @@ class ToolExecutor:
                 call_id=call.call_id,
                 tool_name=tool.name,
                 status=ToolExecutionStatus.FAILED,
+                error_code=type(exc).__name__,
+            )
+
+        try:
+            if not isinstance(output, Mapping):
+                raise TypeError("Tool handler must return a mapping.")
+            detached_output = _json_compatible(output)
+            if not isinstance(detached_output, dict):
+                raise TypeError("Tool handler output must be a JSON object.")
+            encoded_output = json.dumps(
+                detached_output,
+                ensure_ascii=False,
+                allow_nan=False,
+                separators=(",", ":"),
+            )
+            if len(encoded_output.encode("utf-8")) > 1_000_000:
+                raise ValueError("Tool handler output exceeds the 1 MB limit.")
+        except Exception as exc:
+            try:
+                await self._audit(
+                    "tool_completed_output_invalid",
+                    tool.name,
+                    call.call_id,
+                    digest,
+                    type(exc).__name__,
+                )
+            except Exception:
+                return ToolExecutionResult(
+                    call_id=call.call_id,
+                    tool_name=tool.name,
+                    status=ToolExecutionStatus.COMPLETED_AUDIT_FAILED,
+                    error_code="audit_persistence_failed_after_execution",
+                )
+            return ToolExecutionResult(
+                call_id=call.call_id,
+                tool_name=tool.name,
+                status=ToolExecutionStatus.COMPLETED_OUTPUT_INVALID,
                 error_code=type(exc).__name__,
             )
 
