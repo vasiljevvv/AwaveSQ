@@ -210,3 +210,6 @@ The MMM overflow regression test initially produced an expected NumPy `RuntimeWa
 ### Sweep measurement-vector integrity
 
 `phase_at_frequency()` and `coherent_sum_responses()` now reject non-finite measurement vectors instead of silently dropping invalid bins and continuing with a partial response. Negative frequency bins are rejected explicitly; the DC bin remains permissible and is excluded from logarithmic interpolation/summation. Added parameterized regression tests for NaN in frequency, magnitude and phase vectors, plus negative frequency axes.
+
+
+The `np.errstate` cleanup passed full Ubuntu and Windows lint/test jobs in CI run 253. The only remaining pytest warning in that run is the intentional duplicate-ZIP-entry warning from the archive security test.
