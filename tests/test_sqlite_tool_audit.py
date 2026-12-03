@@ -40,9 +40,9 @@ def test_sqlite_audit_sink_persists_metadata_only(tmp_path) -> None:
         "a" * 64,
         "validated",
     )
-    assert "arguments" not in {
-        item[1] for item in sqlite3.connect(path).execute("PRAGMA table_info(tool_audit)")
-    }
+    with sqlite3.connect(path) as connection:
+        columns = {item[1] for item in connection.execute("PRAGMA table_info(tool_audit)")}
+    assert "arguments" not in columns
 
 
 def test_sqlite_audit_sink_bounds_retained_records(tmp_path) -> None:
