@@ -23,6 +23,8 @@ class ToolExecutionStatus(StrEnum):
     CONFIRMATION_REQUIRED = "confirmation_required"
     REJECTED = "rejected"
     FAILED = "failed"
+    COMPLETED_AUDIT_FAILED = "completed_audit_failed"
+    FAILED_AUDIT_FAILED = "failed_audit_failed"
 
 
 @dataclass(frozen=True, slots=True)
@@ -137,32 +139,58 @@ class ToolExecutor:
     async def _run(
         self, tool: ApplicationTool, call: ModelToolCall, digest: str
     ) -> ToolExecutionResult:
+        # A durable start record is a prerequisite for invoking a handler.
+        # If it cannot be written, the operation is not attempted.
+        await self._audit(
+            "tool_execution_started", tool.name, call.call_id, digest, "started"
+        )
         try:
             output = await tool.handler(call.arguments)
             if not isinstance(output, Mapping):
                 raise TypeError("Tool handler must return a mapping.")
         except Exception as exc:
-            await self._audit(
-                "tool_failed",
-                tool.name,
-                call.call_id,
-                digest,
-                type(exc).__name__,
-            )
+            try:
+                await self._audit(
+                    "tool_failed",
+                    tool.name,
+                    call.call_id,
+                    digest,
+                    type(exc).__name__,
+                )
+            except Exception:
+                return ToolExecutionResult(
+                    call_id=call.call_id,
+                    tool_name=tool.name,
+                    status=ToolExecutionStatus.FAILED_AUDIT_FAILED,
+                    error_code="handler_failed_audit_unavailable",
+                )
             return ToolExecutionResult(
                 call_id=call.call_id,
                 tool_name=tool.name,
                 status=ToolExecutionStatus.FAILED,
                 error_code=type(exc).__name__,
             )
-        await self._audit(
-            "tool_completed", tool.name, call.call_id, digest, "success"
-        )
+
+        detached_output = dict(output)
+        try:
+            await self._audit(
+                "tool_completed", tool.name, call.call_id, digest, "success"
+            )
+        except Exception:
+            # The handler has already returned. Never report a plain failure:
+            # callers must not blindly retry a possibly completed mutation.
+            return ToolExecutionResult(
+                call_id=call.call_id,
+                tool_name=tool.name,
+                status=ToolExecutionStatus.COMPLETED_AUDIT_FAILED,
+                output=detached_output,
+                error_code="audit_persistence_failed_after_execution",
+            )
         return ToolExecutionResult(
             call_id=call.call_id,
             tool_name=tool.name,
             status=ToolExecutionStatus.COMPLETED,
-            output=dict(output),
+            output=detached_output,
         )
 
     async def _audit(
