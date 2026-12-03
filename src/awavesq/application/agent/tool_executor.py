@@ -348,7 +348,9 @@ def _json_compatible(value: object, depth: int = 0) -> object:
         if value.bit_length() > 4_096:
             raise ValueError("Tool argument/output integer exceeds the numeric size limit.")
         return value
-    if isinstance(value, float) and math.isfinite(value):
+    if isinstance(value, float):
+        if not math.isfinite(value):
+            raise ValueError("Tool argument/output numbers must be finite.")
         return value
     raise TypeError(f"Unsupported tool argument value: {type(value).__name__}.")
 
