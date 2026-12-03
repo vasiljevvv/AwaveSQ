@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import os
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -11,6 +12,7 @@ pytest.importorskip("PySide6")
 import numpy as np
 from PySide6.QtWidgets import QApplication
 
+from awavesq.application.project_session import ActiveProjectSession
 from awavesq.domain.project import Project, ProjectMeasurement
 from awavesq.infrastructure.project_storage import ProjectArchiveStorage
 from awavesq.ui.main_window import AwaveSQMainWindow
@@ -77,4 +79,15 @@ def test_navigation_switches_project_pages(application) -> None:
     window.navigation.setCurrentRow(4)
     assert window.pages.currentIndex() == 4
 
+    window.close()
+
+
+def test_main_window_publishes_active_project_to_shared_session(application) -> None:
+    session = ActiveProjectSession()
+    window = AwaveSQMainWindow(project_session=session)
+    project = Project(name="Shared context")
+
+    window._set_project(project, {}, None)
+
+    assert asyncio.run(session.get_active_project()) is project
     window.close()
