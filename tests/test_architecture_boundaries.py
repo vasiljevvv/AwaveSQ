@@ -10,6 +10,11 @@ FORBIDDEN_FOR_CORE = {
 }
 FORBIDDEN_FOR_APPLICATION = {
     "PySide6", "PyQt6", "PyQt5", "matplotlib", "awavesq.ui",
+    "openai", "anthropic", "ollama", "llama_cpp",
+}
+FORBIDDEN_FOR_DOMAIN = {
+    "numpy", "scipy", "openai", "anthropic", "ollama", "llama_cpp",
+    "awavesq.core", "awavesq.application", "awavesq.infrastructure", "awavesq.ui",
 }
 
 
@@ -40,4 +45,10 @@ def test_core_has_no_hardware_ui_filesystem_or_presentation_dependencies() -> No
 
 def test_application_has_no_ui_or_presentation_dependencies() -> None:
     violations = _find_violations(SOURCE_ROOT / "application", FORBIDDEN_FOR_APPLICATION)
+    assert not violations, "\\n".join(sorted(violations))
+
+
+
+def test_domain_has_no_numeric_framework_ai_provider_or_outer_layer_dependencies() -> None:
+    violations = _find_violations(SOURCE_ROOT / "domain", FORBIDDEN_FOR_DOMAIN)
     assert not violations, "\\n".join(sorted(violations))
