@@ -4,7 +4,7 @@
 
 `domain` is the innermost layer. It contains immutable, unit-explicit settings and validation rules and depends only on the Python standard library.
 
-`core` contains deterministic numerical algorithms. It may depend on NumPy and SciPy, but not on UI frameworks, audio devices, storage or operating-system services.
+`core` contains deterministic numerical algorithms. It may depend on NumPy and SciPy, but not on domain/application packages, UI frameworks, audio devices, storage or operating-system services. Configuration is passed through primitive parameters or core-owned protocols.
 
 `application` coordinates use cases through typed inputs/outputs and ports. It may call domain and core APIs, but must not import UI frameworks or concrete hardware adapters.
 
@@ -20,6 +20,7 @@
 - `core.sweep`: stimulus generation, matched-filter timing markers, clock-drift correction, deconvolution, phase/group-delay analysis and coherent response summation. Migrated from the legacy pure module.
 - `core.filters`: RBJ peaking EQ, second-order low-pass/high-pass biquads, stability validation and complex cascade response.
 - `core.target_curves`: validated target data and logarithmic interpolation with extrapolation disabled by default.
+- `core.autoeq`: constrained RBJ PEQ optimization with up to 31 filters, asymmetric boost/cut bounds, Q limits, log-frequency smoothing and no target extrapolation.
 - `application.use_cases`: typed orchestration entry points for MMM and Sweep.
 
 ## Rules
