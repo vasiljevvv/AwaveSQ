@@ -9,11 +9,10 @@ import math
 import re
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
-from typing import TypeAlias
 
 from awavesq.application.ports.ai_model import ModelTool
 
-ToolHandler: TypeAlias = Callable[
+type ToolHandler = Callable[
     [Mapping[str, object]], Awaitable[Mapping[str, object]]
 ]
 _NAME_PATTERN = re.compile(r"^[a-z][a-z0-9_]{1,63}$")
