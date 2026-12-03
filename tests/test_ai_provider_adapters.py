@@ -257,3 +257,27 @@ def test_deepseek_config_rejects_invalid_endpoint_and_boolean_timeout() -> None:
         DeepSeekConfig("secret", endpoint="http://api.deepseek.com")
     with pytest.raises(ValueError, match="timeout_seconds"):
         DeepSeekConfig("secret", timeout_seconds=True)
+
+
+
+def test_provider_configurations_do_not_expose_secrets_in_repr() -> None:
+    configs = (
+        YandexAIConfig("yandex-secret", "folder", "gpt://folder/model"),
+        GigaChatConfig("gigachat-secret"),
+        DeepSeekConfig("deepseek-secret"),
+    )
+    for config, secret in zip(
+        configs,
+        ("yandex-secret", "gigachat-secret", "deepseek-secret"),
+        strict=True,
+    ):
+        assert secret not in repr(config)
+
+
+def test_provider_configs_reject_boolean_timeouts() -> None:
+    with pytest.raises(ValueError, match="timeout_seconds"):
+        YandexAIConfig("key", "folder", "gpt://folder/model", timeout_seconds=True)
+    with pytest.raises(ValueError, match="timeout_seconds"):
+        GigaChatConfig("key", timeout_seconds=True)
+    with pytest.raises(ValueError, match="timeout_seconds"):
+        DeepSeekConfig("key", timeout_seconds=True)
