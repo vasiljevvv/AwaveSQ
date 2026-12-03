@@ -6,6 +6,7 @@ from collections.abc import Mapping
 import pytest
 
 from awavesq.application.agent.assistant import RunAssistantTurn
+from awavesq.application.agent.policy import AgentMode
 from awavesq.application.agent.tool_dispatcher import ToolCallDispatcher
 from awavesq.application.agent.tool_executor import ToolAuditEvent, ToolExecutor
 from awavesq.application.agent.tool_registry import ApplicationTool, ToolRegistry
@@ -72,6 +73,7 @@ def test_assistant_turn_routes_sensitive_context_to_local_and_dispatches_tools()
             preference=RoutePreference.CLOUD_PREFERRED,
             sensitivity=DataSensitivity.SENSITIVE,
             availability=BackendAvailability(cloud=True, local=True),
+            mode=AgentMode.OBSERVER,
         )
         assert result.backend is ModelBackend.LOCAL
         assert len(local.requests) == 1
@@ -102,6 +104,7 @@ def test_assistant_turn_fails_closed_when_local_adapter_missing() -> None:
                 preference=RoutePreference.AUTO,
                 sensitivity=DataSensitivity.SENSITIVE,
                 availability=BackendAvailability(cloud=True, local=True),
+            mode=AgentMode.OBSERVER,
             )
         assert cloud.requests == []
 
@@ -128,6 +131,7 @@ def test_assistant_turn_rejects_adapter_backend_mismatch() -> None:
                 preference=RoutePreference.LOCAL_ONLY,
                 sensitivity=DataSensitivity.STANDARD,
                 availability=BackendAvailability(cloud=False, local=True),
+                mode=AgentMode.OBSERVER,
             )
 
     asyncio.run(scenario())
@@ -163,6 +167,7 @@ def test_cloud_model_does_not_receive_local_only_tool_schemas() -> None:
             preference=RoutePreference.CLOUD_PREFERRED,
             sensitivity=DataSensitivity.STANDARD,
             availability=BackendAvailability(cloud=True, local=False),
+            mode=AgentMode.OBSERVER,
         )
         assert result.backend is ModelBackend.CLOUD
         assert cloud.requests[0].tools == ()
