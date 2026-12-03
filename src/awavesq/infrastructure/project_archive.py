@@ -229,13 +229,19 @@ def save_project(
                 channels = 1 if array.ndim == 1 else array.shape[1]
                 if array.shape[0] != record.sample_count or channels != record.channel_count:
                     raise ValueError("Measurement array shape does not match its project metadata.")
-                buffer = BytesIO()
-                np.save(buffer, np.asarray(array, dtype=np.float64), allow_pickle=False)
-                payload = buffer.getvalue()
-                total_uncompressed += len(payload)
+                # Stream the NPY payload directly into the ZIP member. Building a
+                # BytesIO first would temporarily duplicate large measurement data.
+                with archive.open(
+                    f"arrays/{record.measurement_id}.npy", "w"
+                ) as array_stream:
+                    np.lib.format.write_array(
+                        array_stream,
+                        np.asarray(array, dtype=np.float64),
+                        allow_pickle=False,
+                    )
+                total_uncompressed += archive.filelist[-1].file_size
                 if total_uncompressed > _MAX_ARCHIVE_BYTES:
                     raise ValueError("Project archive exceeds the maximum uncompressed size.")
-                archive.writestr(f"arrays/{record.measurement_id}.npy", payload)
         temporary.replace(destination)
     except Exception:
         temporary.unlink(missing_ok=True)
