@@ -17,6 +17,7 @@ class AnalyzeAutoEq:
         measured_response_db: np.ndarray,
         target: TargetCurve,
         settings: AutoEqSettings | None = None,
+        valid_mask: np.ndarray | None = None,
     ) -> AutoEqResult:
         if settings is None:
             settings = AutoEqSettings()
@@ -25,4 +26,5 @@ class AnalyzeAutoEq:
             measured_response_db,
             target,
             settings,
+            valid_mask=valid_mask,
         )
