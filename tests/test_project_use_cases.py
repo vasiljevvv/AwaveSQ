@@ -70,7 +70,7 @@ def test_store_autoeq_result_persists_provenance_filters_and_response_trace(tmp_
             ProjectTargetCurve(target_id, "Reference", (20.0, 20_000.0), (6.0, 2.0)),
         ),
     )
-    source_array = np.column_stack((np.geomspace(20.0, 20_000.0, 32), np.zeros(32)))
+    source_array = np.zeros(32, dtype=np.float64)
     grid = np.geomspace(20.0, 20_000.0, 64)
     measured = np.linspace(5.0, 1.0, 64)
     target = np.linspace(6.0, 2.0, 64)
