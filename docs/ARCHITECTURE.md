@@ -22,7 +22,8 @@
 - `core.target_curves`: validated target data and logarithmic interpolation with extrapolation disabled by default.
 - `core.autoeq`: constrained RBJ PEQ optimization with up to 31 filters, asymmetric boost/cut bounds, Q limits, log-frequency smoothing and no target extrapolation.
 - `domain.dsp` / `infrastructure.dsp_json`: validated vendor-neutral DSP profile model, strict JSON type validation, versioned round-trip and atomic file replacement. This is an interchange format, not a claimed native Awave A10D file.
-- `domain.project` / `infrastructure.project_archive`: immutable project aggregate and versioned ZIP persistence. NPY headers, dtype, shape, declared metadata and exact payload length are validated before NumPy loads measurement arrays; pickle loading is disabled.
+- `domain.project` / `infrastructure.project_archive`: immutable project aggregate and versioned ZIP persistence. Includes UI-independent target-curve points. NPY headers, dtype, shape, declared metadata and exact payload length are validated before NumPy loads measurement arrays; pickle loading is disabled.
+- `application.use_cases.target_curve`: converts numerical-core target curves into immutable project values and updates the project modification timestamp without introducing core dependencies into the domain.
 - `application.use_cases`: typed orchestration entry points for MMM and Sweep.
 
 ## Rules
