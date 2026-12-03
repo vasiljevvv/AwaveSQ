@@ -255,3 +255,22 @@ def test_mmm_quality_arrays_are_read_only() -> None:
     )
     with pytest.raises(ValueError):
         quality.temporal_coherence[0] = 0.0
+
+
+def test_mmm_keeps_unexcited_frequency_bins_invalid() -> None:
+    rng = np.random.default_rng(20261207)
+    spectrum = np.fft.rfft(rng.standard_normal(4_096))
+    frequencies = np.fft.rfftfreq(4_096, 1.0 / 48_000)
+    spectrum[frequencies > 500.0] = 0.0
+    loop = np.fft.irfft(spectrum, n=4_096)
+    reference = np.tile(loop, 4)
+    measured = 0.5 * reference
+    axis, response, normalized, _ = analyze_mmm_recording(
+        measured, reference, 48_000,
+        segment_length=4_096, hop_length=4_096,
+        reference_band_hz=(100.0, 300.0),
+    )
+    unexcited = axis > 1_000.0
+    assert np.count_nonzero(unexcited) > 0
+    assert np.isnan(response[unexcited]).all()
+    assert np.isnan(normalized[unexcited]).all()
