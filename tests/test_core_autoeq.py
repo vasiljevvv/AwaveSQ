@@ -1,0 +1,81 @@
+import numpy as np
+import pytest
+
+from awavesq.core.autoeq import design_auto_eq
+from awavesq.core.filters import frequency_response, magnitude_db, peaking_eq
+from awavesq.core.target_curves import TargetCurve
+from awavesq.domain.autoeq import AutoEqSettings
+
+
+def _flat_target(low: float = 20.0, high: float = 20_000.0) -> TargetCurve:
+    return TargetCurve(np.geomspace(low, high, 300), np.zeros(300), "Flat")
+
+
+def test_autoeq_reduces_a_synthetic_peaking_error() -> None:
+    frequencies = np.geomspace(20.0, 20_000.0, 800)
+    defect = peaking_eq(48_000, 1_000.0, 5.0, 1.2)
+    measured = magnitude_db(frequency_response([defect], frequencies, 48_000))
+    settings = AutoEqSettings(
+        frequency_min_hz=100.0,
+        frequency_max_hz=10_000.0,
+        max_filters=3,
+        smoothing_octaves=0.0,
+        max_nfev=160,
+    )
+    result = design_auto_eq(frequencies, measured, _flat_target(), settings)
+    assert result.filters
+    assert result.final_rms_error_db < result.initial_rms_error_db * 0.25
+    assert result.filters[0].gain_db < 0.0
+    assert all(0.5 <= item.q <= 8.0 for item in result.filters)
+    assert result.peak_boost_db >= 0.0
+    assert result.recommended_preamp_db == -result.peak_boost_db
+
+
+def test_autoeq_flat_response_needs_no_filters() -> None:
+    frequencies = np.geomspace(20.0, 20_000.0, 400)
+    result = design_auto_eq(frequencies, np.zeros(400), _flat_target())
+    assert result.filters == ()
+    assert result.initial_rms_error_db < 1e-10
+    assert result.final_rms_error_db < 1e-10
+    assert result.converged
+    assert result.peak_boost_db == 0.0
+    assert result.recommended_preamp_db == 0.0
+
+
+def test_autoeq_never_exceeds_configured_boost_and_filter_count() -> None:
+    frequencies = np.geomspace(20.0, 20_000.0, 500)
+    defect = peaking_eq(48_000, 1_000.0, -12.0, 1.0)
+    measured = magnitude_db(frequency_response([defect], frequencies, 48_000))
+    settings = AutoEqSettings(
+        frequency_min_hz=100.0,
+        frequency_max_hz=10_000.0,
+        max_filters=2,
+        max_boost_db=2.0,
+        smoothing_octaves=0.0,
+        max_nfev=100,
+    )
+    result = design_auto_eq(frequencies, measured, _flat_target(), settings)
+    assert len(result.filters) <= 2
+    assert all(item.gain_db <= 2.0 + 1e-8 for item in result.filters)
+    assert all(item.gain_db >= -12.0 - 1e-8 for item in result.filters)
+
+
+def test_autoeq_rejects_target_extrapolation() -> None:
+    frequencies = np.geomspace(20.0, 20_000.0, 300)
+    target = _flat_target(100.0, 10_000.0)
+    with pytest.raises(ValueError, match="outside target range"):
+        design_auto_eq(frequencies, np.zeros(300), target)
+
+
+def test_autoeq_rejects_non_monotonic_frequency_axis() -> None:
+    frequencies = np.geomspace(20.0, 20_000.0, 300)
+    frequencies[100] = frequencies[99]
+    with pytest.raises(ValueError, match="strictly increasing"):
+        design_auto_eq(frequencies, np.zeros(300), _flat_target())
+
+
+def test_autoeq_result_arrays_are_read_only() -> None:
+    frequencies = np.geomspace(20.0, 20_000.0, 300)
+    result = design_auto_eq(frequencies, np.zeros(300), _flat_target())
+    with pytest.raises(ValueError):
+        result.corrected_db[0] = 5.0
