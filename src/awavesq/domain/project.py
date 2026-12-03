@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 import uuid
 
 from awavesq.domain.autoeq import AutoEqSettings
-from awavesq.domain.dsp import DspProfile
+from awavesq.domain.dsp import DspEqBand, DspProfile
 from awavesq.domain.measurement import MmmSettings, SweepSettings
 
 
@@ -48,7 +48,7 @@ class ProjectMeasurement:
             raise ValueError("measurement_id must be a UUID.") from error
         if not isinstance(self.name, str) or not self.name.strip():
             raise ValueError("Measurement name cannot be empty.")
-        if not isinstance(self.kind, str) or self.kind not in {"mmm", "sweep", "response", "impulse", "recording"}:
+        if not isinstance(self.kind, str) or self.kind not in {"mmm", "sweep", "response", "impulse", "recording", "autoeq_response"}:
             raise ValueError("Unsupported measurement kind.")
         for field_name, value, minimum in (
             ("sample_rate_hz", self.sample_rate_hz, 8_000),
@@ -91,6 +91,57 @@ class ProjectTargetCurve:
                 raise ValueError("Target levels must be finite and within ±100 dB.")
 
 
+
+@dataclass(frozen=True, slots=True)
+class ProjectAutoEqResult:
+    """Persisted AutoEQ analysis metadata linked to source, target and response data."""
+
+    result_id: str
+    name: str
+    source_measurement_id: str
+    target_curve_id: str
+    response_measurement_id: str
+    sample_rate_hz: int
+    filters: tuple[DspEqBand, ...]
+    initial_rms_error_db: float
+    final_rms_error_db: float
+    peak_boost_db: float
+    recommended_preamp_db: float
+    converged: bool
+    optimizer_evaluations: int
+
+    def __post_init__(self) -> None:
+        for field_name in ("result_id", "source_measurement_id", "target_curve_id", "response_measurement_id"):
+            try:
+                uuid.UUID(getattr(self, field_name))
+            except (ValueError, TypeError, AttributeError) as error:
+                raise ValueError(f"{field_name} must be a UUID.") from error
+        if not isinstance(self.name, str) or not self.name.strip():
+            raise ValueError("AutoEQ result name cannot be empty.")
+        if isinstance(self.sample_rate_hz, bool) or not isinstance(self.sample_rate_hz, int):
+            raise TypeError("AutoEQ result sample rate must be an integer.")
+        if self.sample_rate_hz < 8_000:
+            raise ValueError("AutoEQ result sample rate must be at least 8000 Hz.")
+        if not isinstance(self.filters, tuple) or not all(isinstance(item, DspEqBand) for item in self.filters):
+            raise TypeError("AutoEQ result filters must be a tuple of DspEqBand.")
+        if len(self.filters) > 31:
+            raise ValueError("AutoEQ result cannot contain more than 31 filters.")
+        for field_name in ("initial_rms_error_db", "final_rms_error_db", "peak_boost_db", "recommended_preamp_db"):
+            value = getattr(self, field_name)
+            if not _finite_number(value):
+                raise ValueError(f"{field_name} must be finite.")
+        if self.initial_rms_error_db < 0 or self.final_rms_error_db < 0 or self.peak_boost_db < 0:
+            raise ValueError("AutoEQ error and peak boost metrics cannot be negative.")
+        if not -24.0 <= self.recommended_preamp_db <= 0.0:
+            raise ValueError("AutoEQ recommended preamp must be in the range -24..0 dB.")
+        if not isinstance(self.converged, bool):
+            raise TypeError("AutoEQ converged must be a boolean.")
+        if isinstance(self.optimizer_evaluations, bool) or not isinstance(self.optimizer_evaluations, int):
+            raise TypeError("AutoEQ optimizer evaluations must be an integer.")
+        if self.optimizer_evaluations < 0:
+            raise ValueError("AutoEQ optimizer evaluations cannot be negative.")
+
+
 @dataclass(frozen=True, slots=True)
 class Project:
     name: str
@@ -104,6 +155,7 @@ class Project:
     measurements: tuple[ProjectMeasurement, ...] = ()
     dsp_profiles: tuple[DspProfile, ...] = ()
     target_curves: tuple[ProjectTargetCurve, ...] = ()
+    autoeq_results: tuple[ProjectAutoEqResult, ...] = ()
     schema_version: int = 1
 
     def __post_init__(self) -> None:
@@ -147,3 +199,22 @@ class Project:
         target_ids = [item.target_curve_id for item in self.target_curves]
         if len(target_ids) != len(set(target_ids)):
             raise ValueError("Project target curve IDs must be unique.")
+        if not isinstance(self.autoeq_results, tuple) or not all(
+            isinstance(item, ProjectAutoEqResult) for item in self.autoeq_results
+        ):
+            raise TypeError("Project autoeq_results must be a tuple of ProjectAutoEqResult.")
+        result_ids = [item.result_id for item in self.autoeq_results]
+        if len(result_ids) != len(set(result_ids)):
+            raise ValueError("Project AutoEQ result IDs must be unique.")
+        measurement_by_id = {item.measurement_id: item for item in self.measurements}
+        target_id_set = set(target_ids)
+        for result in self.autoeq_results:
+            if result.source_measurement_id not in measurement_by_id:
+                raise ValueError("AutoEQ result references a missing source measurement.")
+            if result.target_curve_id not in target_id_set:
+                raise ValueError("AutoEQ result references a missing target curve.")
+            response = measurement_by_id.get(result.response_measurement_id)
+            if response is None or response.kind != "autoeq_response":
+                raise ValueError("AutoEQ result references a missing response measurement.")
+            if response.channel_count != 5 or response.sample_rate_hz != result.sample_rate_hz:
+                raise ValueError("AutoEQ response measurement metadata is inconsistent.")
