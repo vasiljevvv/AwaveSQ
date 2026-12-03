@@ -429,3 +429,6 @@ Cloud transport errors expose only HTTP status codes. Provider response bodies a
 - Added a Windows composition-root helper using the per-user preferences file and Windows Credential Manager.
 - Added tests for persisted provider selection, cloud model construction, missing-key local fallback and startup with no configured model.
 - The full measurement UI, assistant conversation view, and actual local-model adapter are not yet implemented. The provider-settings window is a separate development UI, not a finished application shell.
+
+
+Runtime clarification: a selected provider with no stored key is marked unavailable. If a local adapter is configured, routing may use it according to the selected privacy policy; the runtime never substitutes another cloud provider. Without any available permitted model, the request fails closed.
