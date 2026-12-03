@@ -57,6 +57,23 @@ def test_project_archive_round_trip(tmp_path) -> None:
         np.testing.assert_array_equal(restored[key], arrays[key])
 
 
+def test_measurement_array_loader_accepts_seekable_stream() -> None:
+    measurement = ProjectMeasurement(
+        str(uuid.uuid4()), "streamed", "recording", 48_000, 6, 2
+    )
+    expected = np.asfortranarray(np.arange(12, dtype=np.float64).reshape(6, 2))
+    buffer = BytesIO()
+    np.save(buffer, expected, allow_pickle=False)
+    payload = buffer.getvalue()
+
+    restored = _load_measurement_array(
+        BytesIO(payload), measurement, payload_size=len(payload)
+    )
+
+    np.testing.assert_array_equal(restored, expected)
+    assert not restored.flags.writeable
+
+
 def test_project_archive_rejects_missing_or_extra_arrays(tmp_path) -> None:
     project, arrays = _project()
     with pytest.raises(ValueError, match="match project"):
