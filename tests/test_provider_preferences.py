@@ -58,6 +58,11 @@ def test_preferences_reject_unknown_keys_and_schema_versions(tmp_path) -> None:
     with pytest.raises(ValueError, match="schema version"):
         store.load()
 
+    data["schema_version"] = 1.0
+    path.write_text(json.dumps(data), encoding="utf-8")
+    with pytest.raises(ValueError, match="schema version"):
+        store.load()
+
 
 def test_preferences_reject_invalid_provider_and_wrong_types(tmp_path) -> None:
     path = tmp_path / "settings.json"
@@ -87,3 +92,15 @@ def test_preferences_are_written_atomically_without_secret_fields(tmp_path) -> N
     content = path.read_text(encoding="utf-8")
     assert "secret" not in content.lower()
     assert not list(tmp_path.glob("*.tmp"))
+
+
+def test_preferences_reject_oversized_and_duplicate_key_files(tmp_path) -> None:
+    path = tmp_path / "settings.json"
+    store = JsonCloudProviderPreferencesStore(path)
+    path.write_text(" " * 16_385, encoding="utf-8")
+    with pytest.raises(ValueError, match="size limit"):
+        store.load()
+
+    path.write_text('{"schema_version":1,"schema_version":1}', encoding="utf-8")
+    with pytest.raises(ValueError, match="invalid JSON"):
+        store.load()
