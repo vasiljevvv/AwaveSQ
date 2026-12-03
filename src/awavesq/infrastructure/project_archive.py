@@ -85,7 +85,11 @@ def _project_from_manifest(manifest: dict[str, Any]) -> Project:
     if not isinstance(data, dict):
         raise ValueError("Project manifest payload must be an object.")
     mmm_data = data.get("mmm_settings", {})
+    if not isinstance(mmm_data, dict):
+        raise ValueError("mmm_settings must be an object.")
     acquisition = mmm_data.get("acquisition", {})
+    if not isinstance(acquisition, dict):
+        raise ValueError("MMM acquisition settings must be an object.")
     mmm_values = dict(mmm_data)
     mmm_values["acquisition"] = MeasurementSettings(**acquisition)
     measurements = data.get("measurements", [])
@@ -188,5 +192,8 @@ def load_project(path: str | Path) -> tuple[Project, dict[str, np.ndarray]]:
                 array.setflags(write=False)
                 arrays[record.measurement_id] = array
             return project, arrays
-    except (OSError, zipfile.BadZipFile, json.JSONDecodeError, KeyError, TypeError) as error:
+    except (
+        OSError, RuntimeError, zipfile.BadZipFile, json.JSONDecodeError,
+        KeyError, TypeError, AttributeError, OverflowError,
+    ) as error:
         raise ValueError(f"Cannot load AwaveSQ project: {error}") from error
