@@ -74,7 +74,7 @@ class CloudProviderSettingsWidget(QWidget):
         self.provider_combo.addItem("YandexGPT", CloudProvider.YANDEX)
         self.provider_combo.addItem("GigaChat", CloudProvider.GIGACHAT)
         self.provider_combo.addItem("DeepSeek", CloudProvider.DEEPSEEK)
-        root.addWidget(QLabel("Активный провайдер"))
+        root.addWidget(QLabel("Выбранный провайдер"))
         root.addWidget(self.provider_combo)
 
         self.pages = QStackedWidget()
