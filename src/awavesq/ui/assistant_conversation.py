@@ -252,7 +252,16 @@ class AssistantConversationWidget(QWidget):
 
     def _turn_failed(self, error_type: str) -> None:
         self.transcript.appendPlainText(f"Ошибка запроса: {error_type}")
-        self.status.setText("Запрос не выполнен. Проверьте провайдера и настройки соединения.")
+        if self.route_combo.currentData() == "local":
+            self.status.setText(
+                "Локальный запрос не выполнен. Проверьте, что Ollama запущена "
+                "на 127.0.0.1:11434 и модель qwen3:8b загружена."
+            )
+        else:
+            self.status.setText(
+                "Облачный запрос не выполнен. Проверьте выбранного провайдера, "
+                "ключ доступа и соединение."
+            )
 
     def closeEvent(self, event: QCloseEvent) -> None:
         if self._worker is not None and self._worker.isRunning():
