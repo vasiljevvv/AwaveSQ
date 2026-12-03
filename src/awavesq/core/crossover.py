@@ -117,9 +117,10 @@ def synthesize_acoustic_crossover(
 ) -> CrossoverSolution:
     """Fit a cascade of IIR biquads to one measured acoustic crossover edge.
 
-    Fitting is performed in dB over a local log-frequency window. LR uses
-    repeated fixed-Q second-order Butterworth sections with a shared Fc;
-    Butterworth permits independently fitted section Fc/Q values.
+    Fitting is performed in dB over a local log-frequency window. LR-N is
+    constructed as two cascaded Butterworth N/2 prototypes, preserving the
+    textbook -6 dB acoustic magnitude at Fc. Butterworth permits independently
+    fitted section Fc/Q values.
     """
     frequencies = _axis(frequencies_hz, minimum=32)
     measured_raw = np.asarray(measured_response_db)
