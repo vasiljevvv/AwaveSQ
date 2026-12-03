@@ -14,7 +14,7 @@ CI success confirms the tested code paths, not acoustic validity or hardware ope
 
 ## Verification actually observed
 
-- Code verification commit `76998b2562dc1209546d4ec05c317a24a8c370a8`; subsequent commits through `9a5455ba9745f124ceef6e05bbf114c619211005` changed the audit documentation only.
+- Code verification commit `76998b2562dc1209546d4ec05c317a24a8c370a8`; subsequent commits changed the audit documentation only.
 - Main CI run `47216831484`: Ubuntu and Windows jobs completed successfully.
 - Ubuntu tests: **381 passed, 5 skipped**.
 - Windows tests: **381 passed, 5 skipped**.
