@@ -56,4 +56,5 @@ class AnalyzeAutoEq:
             target,
             settings,
             valid_mask=measurement.valid_mask,
+            confidence_weights=measurement.resolution_confidence,
         )
