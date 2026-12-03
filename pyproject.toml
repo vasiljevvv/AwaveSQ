@@ -25,6 +25,7 @@ desktop = [
 ]
 
 [project.scripts]
+awavesq = "awavesq.ui.launch_app:main"
 awavesq-ai-settings = "awavesq.ui.launch_ai_settings:main"
 
 [tool.setuptools.packages.find]
