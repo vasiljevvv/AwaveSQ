@@ -32,16 +32,18 @@ def _is_finite_number(value: object) -> bool:
         return False
 
 
-def _freeze_schema(value: object) -> object:
+def _freeze_schema(value: object, depth: int = 0) -> object:
     """Recursively detach and freeze a schema supplied by trusted app code."""
+    if depth > _MAX_SCHEMA_DEPTH:
+        raise ValueError(f"Schema values exceed {_MAX_SCHEMA_DEPTH} nesting levels.")
     if isinstance(value, Mapping):
         if any(not isinstance(key, str) for key in value):
             raise TypeError("Schema object keys must be strings.")
         return MappingProxyType(
-            {key: _freeze_schema(child) for key, child in value.items()}
+            {key: _freeze_schema(child, depth + 1) for key, child in value.items()}
         )
     if isinstance(value, (list, tuple)):
-        return tuple(_freeze_schema(child) for child in value)
+        return tuple(_freeze_schema(child, depth + 1) for child in value)
     if isinstance(value, float) and not math.isfinite(value):
         raise ValueError("Schema numeric values must be finite.")
     if value is None or isinstance(value, (str, int, float, bool)):
