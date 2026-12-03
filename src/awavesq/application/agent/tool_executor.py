@@ -310,14 +310,16 @@ class ToolExecutor:
         )
 
 
-def _json_compatible(value: object) -> object:
+def _json_compatible(value: object, depth: int = 0) -> object:
     """Copy supported argument values into detached JSON-compatible objects."""
+    if depth > 16:
+        raise ValueError("Tool argument nesting exceeds 16 levels.")
     if isinstance(value, Mapping):
         if any(not isinstance(key, str) for key in value):
             raise TypeError("Tool argument object keys must be strings.")
-        return {key: _json_compatible(child) for key, child in value.items()}
+        return {key: _json_compatible(child, depth + 1) for key, child in value.items()}
     if isinstance(value, (list, tuple)):
-        return [_json_compatible(child) for child in value]
+        return [_json_compatible(child, depth + 1) for child in value]
     if value is None or isinstance(value, (str, bool, int)):
         return value
     if isinstance(value, float) and math.isfinite(value):
@@ -345,6 +347,6 @@ def _safe_digest_arguments(arguments: object) -> str:
             ensure_ascii=False,
             allow_nan=False,
         )
-    except (TypeError, ValueError):
+    except (RecursionError, TypeError, ValueError):
         canonical = f"<unserializable:{type(arguments).__name__}>"
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
