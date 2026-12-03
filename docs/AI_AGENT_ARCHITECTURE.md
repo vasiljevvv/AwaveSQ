@@ -419,3 +419,13 @@ Cloud transport errors expose only HTTP status codes. Provider response bodies a
 - The current credential-vault composition adapter uses Windows Credential Manager and deliberately fails on other operating systems; macOS/Linux secure-store adapters are not implemented.
 - Hardened `RunAssistantTurn`: a cloud route now requires an explicit `CloudProvider`. It no longer defaults silently to Yandex. A regression test covers the missing-selection case.
 - CI for the new settings service, UI integration and explicit-provider requirement is pending for the current branch head. The last confirmed full cross-platform run is CI #489 on the previous head.
+
+
+## Assistant runtime composition — 2026-12-04
+
+- Added `AssistantRuntimeFactory`, which reads the persisted provider choice, loads only that provider's credential and constructs the `RunAssistantTurn` model registry. It never tries a different cloud provider.
+- If a provider is selected but has no saved key, cloud availability is false. A configured local adapter may be used according to the existing routing/privacy policy; otherwise the request fails closed. No other cloud provider is selected as fallback.
+- Added `AssistantRuntime.execute()` to pass the persisted provider choice and backend availability explicitly into the application use case.
+- Added a Windows composition-root helper using the per-user preferences file and Windows Credential Manager.
+- Added tests for persisted provider selection, cloud model construction, missing-key local fallback and startup with no configured model.
+- The full measurement UI, assistant conversation view, and actual local-model adapter are not yet implemented. The provider-settings window is a separate development UI, not a finished application shell.
