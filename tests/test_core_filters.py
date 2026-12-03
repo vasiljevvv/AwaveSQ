@@ -89,3 +89,13 @@ def test_frequency_response_rejects_text_frequency_axis() -> None:
 def test_magnitude_db_rejects_non_finite_complex_response() -> None:
     with pytest.raises(ValueError, match="finite"):
         magnitude_db(np.array([1.0 + 0.0j, complex(float("nan"), 0.0)]))
+
+
+@pytest.mark.parametrize("coefficients", [
+    (True, 0.0, 0.0, 0.0, 0.0),
+    ("1.0", 0.0, 0.0, 0.0, 0.0),
+    (1.0, 0.0, 0.0, float("inf"), 0.0),
+])
+def test_biquad_rejects_boolean_text_and_non_finite_coefficients(coefficients) -> None:
+    with pytest.raises((TypeError, ValueError)):
+        Biquad(*coefficients)
