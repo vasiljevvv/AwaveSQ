@@ -145,6 +145,8 @@ def build_sweep_stimulus(
 ) -> SweepStimulus:
     """Create stereo playback: reference markers on R and sweep on selected L/R."""
     rate = _validate_sample_rate(sample_rate)
+    if isinstance(sweep_channel, bool) or not isinstance(sweep_channel, (int, np.integer)):
+        raise TypeError("Канал Sweep должен быть целым индексом 0 или 1.")
     if sweep_channel not in (0, 1):
         raise ValueError("Канал Sweep должен быть 0 (L) или 1 (R).")
     guard = int(round(float(guard_seconds) * rate))
@@ -208,8 +210,17 @@ def detect_timing_markers(
         raise TypeError("Расстояние между маркерами должно быть целым числом отсчётов.")
     expected = int(expected_separation_samples)
     sample_rate = _validate_sample_rate(sample_rate)
+    if isinstance(max_drift_ppm, (bool, np.bool_)) or not isinstance(
+        max_drift_ppm, (int, float, np.integer, np.floating)
+    ):
+        raise TypeError("Допустимый clock drift должен быть числовым значением.")
     if not math.isfinite(max_drift_ppm) or max_drift_ppm <= 0:
         raise ValueError("Допустимый clock drift должен быть положительным конечным числом.")
+    if first_search_samples is not None and (
+        isinstance(first_search_samples, bool)
+        or not isinstance(first_search_samples, (int, np.integer))
+    ):
+        raise TypeError("Окно поиска должно быть целым числом отсчётов.")
     if signal.size < reference.size * 2 or reference.size < 32:
         raise ValueError("Запись слишком короткая для обнаружения двух временных маркеров.")
     if expected <= reference.size:
