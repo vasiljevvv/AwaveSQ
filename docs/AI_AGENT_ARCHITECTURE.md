@@ -170,3 +170,8 @@ This preflight check is an additional guard, not a substitute for transactional
 concurrency control. Any future mutating handler must also compare the expected
 project/profile revision atomically at the write boundary, so state cannot
 change between preflight and commit.
+
+
+The approval guard receives its own detached copy of the validated arguments.
+It cannot rewrite the arguments that will later be passed to the approved
+handler. The pending execution retains the original validated snapshot.
