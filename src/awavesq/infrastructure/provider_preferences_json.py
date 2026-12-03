@@ -54,7 +54,8 @@ class JsonCloudProviderPreferencesStore:
             raise ValueError("Cloud provider settings file is invalid JSON.") from exc
         if not isinstance(data, dict) or set(data) != _KEYS:
             raise ValueError("Cloud provider settings have an unsupported structure.")
-        if data["schema_version"] != _SCHEMA_VERSION:
+        version = data["schema_version"]
+        if isinstance(version, bool) or version != _SCHEMA_VERSION:
             raise ValueError("Unsupported cloud provider settings schema version.")
         selected = data["selected_provider"]
         try:
