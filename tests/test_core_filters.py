@@ -99,3 +99,8 @@ def test_magnitude_db_rejects_non_finite_complex_response() -> None:
 def test_biquad_rejects_boolean_text_and_non_finite_coefficients(coefficients) -> None:
     with pytest.raises((TypeError, ValueError)):
         Biquad(*coefficients)
+
+
+def test_magnitude_db_rejects_floor_below_float64_safe_range() -> None:
+    with pytest.raises(ValueError, match="supported range"):
+        magnitude_db(np.array([0.0 + 0.0j]), floor_db=-10_000.0)
