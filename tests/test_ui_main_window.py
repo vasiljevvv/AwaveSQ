@@ -27,7 +27,7 @@ def application():
 
 
 def test_main_window_starts_without_fabricated_project(application) -> None:
-    window = AwaveSQMainWindow()
+    window = AwaveSQMainWindow(storage=ProjectArchiveStorage())
 
     assert window.active_project is None
     assert window.save_button.isEnabled() is False
@@ -39,7 +39,7 @@ def test_main_window_starts_without_fabricated_project(application) -> None:
 
 
 def test_main_window_saves_and_reopens_project_archive(application, tmp_path) -> None:
-    window = AwaveSQMainWindow()
+    window = AwaveSQMainWindow(storage=ProjectArchiveStorage())
     measurement = ProjectMeasurement(
         measurement_id="e4f2c8a4-c64e-4e8d-a5a2-f1e7a9e3a1c8",
         name="Front left MMM",
@@ -71,7 +71,7 @@ def test_main_window_saves_and_reopens_project_archive(application, tmp_path) ->
 
 
 def test_navigation_switches_project_pages(application) -> None:
-    window = AwaveSQMainWindow()
+    window = AwaveSQMainWindow(storage=ProjectArchiveStorage())
 
     window.navigation.setCurrentRow(2)
     assert window.pages.currentIndex() == 2
@@ -84,7 +84,7 @@ def test_navigation_switches_project_pages(application) -> None:
 
 def test_main_window_publishes_active_project_to_shared_session(application) -> None:
     session = ActiveProjectSession()
-    window = AwaveSQMainWindow(project_session=session)
+    window = AwaveSQMainWindow(storage=ProjectArchiveStorage(), project_session=session)
     project = Project(name="Shared context")
 
     window._set_project(project, {}, None)
