@@ -1,8 +1,6 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Mapping
-
 import pytest
 
 from awavesq.application.agent.cloud_credentials import CloudProviderCredentials
@@ -31,11 +29,14 @@ class MemoryCredentials:
     def __init__(self) -> None:
         self.data: dict[CloudProvider, str] = {}
 
-    def save(self, provider: CloudProvider, value: str) -> None:
-        self.data[provider] = value
+    def get_secret(self, service: str, account: str) -> str | None:
+        return self.data.get(CloudProvider(account))
 
-    def load(self, provider: CloudProvider) -> str | None:
-        return self.data.get(provider)
+    def set_secret(self, service: str, account: str, secret: str) -> None:
+        self.data[CloudProvider(account)] = secret
+
+    def delete_secret(self, service: str, account: str) -> None:
+        self.data.pop(CloudProvider(account), None)
 
 
 class FakeTransport:
@@ -59,7 +60,7 @@ class FakeFactory:
 def test_factory_constructs_each_explicit_provider() -> None:
     store = MemoryCredentials()
     for provider in CloudProvider:
-        store.save(provider, provider.value + "-secret")
+        store.set_secret("AwaveSQ.CloudAI", provider.value, provider.value + "-secret")
     credentials = CloudProviderCredentials(store)  # type: ignore[arg-type]
     factory = ConfiguredCloudModelFactory(
         credentials=credentials,
