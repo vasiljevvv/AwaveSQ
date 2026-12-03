@@ -2,15 +2,25 @@
 
 ## Dependency direction
 
-`domain` is the innermost layer. It contains immutable, unit-explicit models and validation rules and depends only on the Python standard library.
+`domain` is the innermost layer. It contains immutable, unit-explicit settings and validation rules and depends only on the Python standard library.
 
-`core` contains deterministic numerical algorithms. It may depend on numerical libraries such as NumPy and SciPy, but not on UI frameworks, audio devices, storage or operating-system services.
+`core` contains deterministic numerical algorithms. It may depend on NumPy and SciPy, but not on UI frameworks, audio devices, storage or operating-system services.
 
-`application` coordinates use cases through typed inputs/outputs and ports. It must not import UI frameworks or concrete hardware adapters.
+`application` coordinates use cases through typed inputs/outputs and ports. It may call domain and core APIs, but must not import UI frameworks or concrete hardware adapters.
 
-`infrastructure` implements ports for audio devices, microphone calibration, project storage, DSP exchange and external file formats.
+`infrastructure` implements ports for audio devices, microphone calibration files, project storage, DSP exchange and external file formats.
 
 `ui` is a replaceable presentation adapter. It collects user input, invokes application use cases and renders returned data. It does not own calculations or measurement state.
+
+## Implemented numerical modules
+
+- `core.mmm`: deterministic periodic pink-noise generation and magnitude-response analysis on a 1/48-octave frequency axis.
+- `core.calibration`: validated, immutable microphone-correction curve with logarithmic interpolation and no extrapolation outside the supplied range.
+- `infrastructure.calibration_files`: REW-style two-column calibration-file parser.
+- `core.sweep`: stimulus generation, matched-filter timing markers, clock-drift correction, deconvolution, phase/group-delay analysis and coherent response summation. Migrated from the legacy pure module.
+- `core.filters`: RBJ peaking EQ, second-order low-pass/high-pass biquads, stability validation and complex cascade response.
+- `core.target_curves`: validated target data and logarithmic interpolation with extrapolation disabled by default.
+- `application.use_cases`: typed orchestration entry points for MMM and Sweep.
 
 ## Rules
 
@@ -20,7 +30,8 @@
 4. Core and domain tests must run without Qt or physical audio hardware.
 5. Hardware tests are separate from CI and must be performed with real interfaces and microphones.
 6. No installer is produced until the architecture, tests and Windows packaging have passed audit.
+7. A module is not considered production-ready solely because its API and unit tests exist; real-device validation and regression comparisons remain separate gates.
 
 ## Current implementation boundary
 
-The initial foundation includes immutable measurement settings, an audio-capture protocol, the pure MMM stimulus/analysis functions, and the numerical calibration-curve model. Audio recording, calibration-file loading, Sweep, AutoEQ and the graphical interface are not implemented yet. MMM numerical characterization tests have been added, but CI has not yet reported a run for this branch.
+The numerical foundation and first application use cases are present. Hardware audio capture/playback, device discovery, the full AutoEQ optimizer, DSP export, project persistence, UI and installer remain unimplemented. CI is configured for Linux and Windows; the latest observed Linux run passed lint and reported 58 passing tests plus one assertion-message mismatch. That mismatch has been corrected in the branch head, but a green run for the corrected head has not yet been observed.
