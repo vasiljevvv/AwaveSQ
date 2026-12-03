@@ -249,6 +249,17 @@ class ToolExecutor:
             output = await tool.handler(call.arguments)
             if not isinstance(output, Mapping):
                 raise TypeError("Tool handler must return a mapping.")
+            detached_output = _json_compatible(output)
+            if not isinstance(detached_output, dict):
+                raise TypeError("Tool handler output must be a JSON object.")
+            encoded_output = json.dumps(
+                detached_output,
+                ensure_ascii=False,
+                allow_nan=False,
+                separators=(",", ":"),
+            )
+            if len(encoded_output.encode("utf-8")) > 1_000_000:
+                raise ValueError("Tool handler output exceeds the 1 MB limit.")
         except Exception as exc:
             try:
                 await self._audit(
@@ -272,7 +283,6 @@ class ToolExecutor:
                 error_code=type(exc).__name__,
             )
 
-        detached_output = dict(output)
         try:
             await self._audit(
                 "tool_completed", tool.name, call.call_id, digest, "success"
@@ -319,12 +329,24 @@ def _json_compatible(value: object, depth: int = 0) -> object:
     if depth > 16:
         raise ValueError("Tool argument nesting exceeds 16 levels.")
     if isinstance(value, Mapping):
+        if len(value) > 1_024:
+            raise ValueError("Tool argument/output object exceeds the collection size limit.")
         if any(not isinstance(key, str) for key in value):
             raise TypeError("Tool argument object keys must be strings.")
         return {key: _json_compatible(child, depth + 1) for key, child in value.items()}
     if isinstance(value, (list, tuple)):
+        if len(value) > 1_024:
+            raise ValueError("Tool argument/output array exceeds the collection size limit.")
         return [_json_compatible(child, depth + 1) for child in value]
-    if value is None or isinstance(value, (str, bool, int)):
+    if isinstance(value, str):
+        if len(value) > 65_536:
+            raise ValueError("Tool argument/output string exceeds the size limit.")
+        return value
+    if isinstance(value, bool) or value is None:
+        return value
+    if isinstance(value, int):
+        if value.bit_length() > 4_096:
+            raise ValueError("Tool argument/output integer exceeds the numeric size limit.")
         return value
     if isinstance(value, float) and math.isfinite(value):
         return value
