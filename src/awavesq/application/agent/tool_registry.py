@@ -38,6 +38,8 @@ class ApplicationTool:
         if not callable(self.handler):
             raise TypeError("Tool handler must be callable.")
         _validate_schema_definition(self.input_schema)
+        if self.input_schema.get("type") != "object":
+            raise ValueError("Tool input schema must have an object at its root.")
 
 
 def _validate_schema_definition(schema: object, path: str = "$") -> None:
