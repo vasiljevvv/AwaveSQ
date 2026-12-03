@@ -51,7 +51,19 @@ class SweepAnalysis:
     timing_markers: TimingMarkers
 
 
+def _as_mono_signal(values: np.ndarray, name: str, *, dtype: type = np.float64) -> np.ndarray:
+    """Accept mono vectors (or N×1 captures), never flatten interleaved channels."""
+    signal = np.asarray(values, dtype=dtype)
+    if signal.ndim == 2 and signal.shape[1] == 1:
+        signal = signal[:, 0]
+    if signal.ndim != 1:
+        raise ValueError(f"{name} должен быть монофоническим одномерным сигналом.")
+    return signal
+
+
 def _validate_sample_rate(sample_rate: int) -> int:
+    if isinstance(sample_rate, bool) or not isinstance(sample_rate, (int, np.integer)):
+        raise TypeError("Частота дискретизации Sweep должна быть целым числом.")
     rate = int(sample_rate)
     if rate < 8000:
         raise ValueError("Частота дискретизации Sweep должна быть не ниже 8 кГц.")
@@ -190,9 +202,14 @@ def detect_timing_markers(
     sample_rate: int = 48000,
 ) -> TimingMarkers:
     """Detect pre/post acoustic markers with matched filtering and estimate clock drift."""
-    signal = np.asarray(recording, dtype=np.float64).reshape(-1)
-    reference = np.asarray(marker, dtype=np.float64).reshape(-1)
+    signal = _as_mono_signal(recording, "Запись")
+    reference = _as_mono_signal(marker, "Временной маркер")
+    if isinstance(expected_separation_samples, bool) or not isinstance(expected_separation_samples, (int, np.integer)):
+        raise TypeError("Расстояние между маркерами должно быть целым числом отсчётов.")
     expected = int(expected_separation_samples)
+    sample_rate = _validate_sample_rate(sample_rate)
+    if not math.isfinite(max_drift_ppm) or max_drift_ppm <= 0:
+        raise ValueError("Допустимый clock drift должен быть положительным конечным числом.")
     if signal.size < reference.size * 2 or reference.size < 32:
         raise ValueError("Запись слишком короткая для обнаружения двух временных маркеров.")
     if expected <= reference.size:
@@ -246,7 +263,7 @@ def correct_clock_drift(
     recording: np.ndarray, markers: TimingMarkers
 ) -> tuple[np.ndarray, float]:
     """Resample the recording to the output-clock timebase using both markers."""
-    signal = np.asarray(recording, dtype=np.float32).reshape(-1)
+    signal = _as_mono_signal(recording, "Запись", dtype=np.float32)
     if signal.size < 2:
         raise ValueError("Запись слишком короткая для коррекции clock drift.")
     if not np.all(np.isfinite(signal)):
@@ -270,14 +287,20 @@ def deconvolve_sweep(
     tail_samples: int | None = None,
 ) -> tuple[np.ndarray, float]:
     """Extract an impulse response and arrival delay from a recorded sweep."""
-    signal = np.asarray(recording, dtype=np.float64).reshape(-1)
-    excitation = np.asarray(sweep, dtype=np.float64).reshape(-1)
-    inverse = np.asarray(inverse_sweep, dtype=np.float64).reshape(-1)
+    signal = _as_mono_signal(recording, "Запись")
+    excitation = _as_mono_signal(sweep, "Sweep")
+    inverse = _as_mono_signal(inverse_sweep, "Обратный фильтр")
+    if isinstance(sweep_start_sample, bool) or not isinstance(sweep_start_sample, (int, np.integer)):
+        raise TypeError("Позиция Sweep должна быть целым числом отсчётов.")
     start = int(sweep_start_sample)
     if excitation.size < 128 or inverse.shape != excitation.shape:
         raise ValueError("Sweep и обратный фильтр имеют некорректную длину.")
     if start < 0 or start + excitation.size > signal.size:
         raise ValueError("Позиция Sweep выходит за границы записи.")
+    if tail_samples is not None and (
+        isinstance(tail_samples, bool) or not isinstance(tail_samples, (int, np.integer))
+    ):
+        raise TypeError("Длина хвоста должна быть целым числом отсчётов.")
     tail = int(tail_samples if tail_samples is not None else signal.size - start - excitation.size)
     if tail < 0:
         raise ValueError("Хвост записи не может быть отрицательным.")
@@ -298,7 +321,7 @@ def analyze_sweep_recording(
     max_drift_ppm: float = 5000.0,
 ) -> SweepAnalysis:
     """Correct clock drift, deconvolve the sweep, and return magnitude/phase/arrival."""
-    signal = np.asarray(recording, dtype=np.float32).reshape(-1)
+    signal = _as_mono_signal(recording, "Запись", dtype=np.float32)
     expected_delta = stimulus.marker_end_sample - stimulus.marker_start_sample
     markers = detect_timing_markers(
         signal, stimulus.reference_marker, expected_delta,
