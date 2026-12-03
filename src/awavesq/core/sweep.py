@@ -412,11 +412,62 @@ def deconvolve_sweep(
     return impulse.astype(np.float32), float(peak_index + fractional_offset)
 
 
+def _impulse_response_gate(
+    impulse: np.ndarray,
+    arrival_samples: float,
+    sample_rate: int,
+    *,
+    pre_ms: float = 5.0,
+    post_ms: float = 500.0,
+    fade_ms: float = 20.0,
+) -> np.ndarray:
+    """Apply an arrival-centred asymmetric gate without tapering the IR origin.
+
+    The direct arrival is kept at unity. A short pre-arrival cosine ramp
+    suppresses pre-ringing/noise; a longer post-arrival cosine ramp controls
+    the reflection tail. This avoids applying a full-record Hann window whose
+    coefficient can be near zero at an early direct arrival.
+    """
+    values = _as_mono_signal(impulse, "Импульсная характеристика")
+    rate = _validate_sample_rate(sample_rate)
+    arrival = _finite_real(arrival_samples, "Позиция прямого прихода")
+    pre = _finite_real(pre_ms, "Предварительное окно")
+    post = _finite_real(post_ms, "Окно после прямого прихода")
+    fade = _finite_real(fade_ms, "Длительность плавного спада")
+    if values.size < 32 or not np.all(np.isfinite(values)):
+        raise ValueError("Импульсная характеристика должна содержать не менее 32 конечных отсчётов.")
+    if not 0.0 <= arrival < values.size:
+        raise ValueError("Позиция прямого прихода выходит за границы импульсной характеристики.")
+    if pre < 0.0 or post <= 0.0 or fade <= 0.0 or fade > post:
+        raise ValueError("Параметры окна должны удовлетворять: pre ≥ 0, post > 0, 0 < fade ≤ post.")
+
+    arrival_index = int(round(arrival))
+    start = max(0, int(math.floor(arrival - pre * rate / 1000.0)))
+    end = min(values.size, int(math.ceil(arrival + post * rate / 1000.0)))
+    if end - start < 4 or arrival_index >= end:
+        raise ValueError("Недостаточная длина импульсной характеристики для заданного окна.")
+
+    window = np.zeros(values.size, dtype=np.float64)
+    if arrival_index > start:
+        ramp = np.linspace(0.0, np.pi / 2.0, arrival_index - start, endpoint=True)
+        window[start:arrival_index] = np.sin(ramp) ** 2
+    window[arrival_index:end] = 1.0
+
+    fade_count = min(max(2, int(round(fade * rate / 1000.0))), end - arrival_index)
+    fade_start = end - fade_count
+    fade_phase = np.linspace(0.0, np.pi, fade_count, endpoint=True)
+    window[fade_start:end] *= 0.5 * (1.0 + np.cos(fade_phase))
+    return window
+
+
 def analyze_sweep_recording(
     recording: np.ndarray,
     stimulus: SweepStimulus,
     *,
     max_drift_ppm: float = 5000.0,
+    ir_gate_pre_ms: float = 5.0,
+    ir_gate_post_ms: float = 500.0,
+    ir_gate_fade_ms: float = 20.0,
 ) -> SweepAnalysis:
     """Correct clock drift, deconvolve the sweep, and return magnitude/phase/arrival."""
     signal = _as_mono_signal(recording, "Запись", dtype=np.float32)
@@ -455,8 +506,16 @@ def analyze_sweep_recording(
     ir, arrival_samples = deconvolve_sweep(
         corrected, stimulus.sweep, stimulus.inverse_sweep, sweep_start
     )
+    gate = _impulse_response_gate(
+        ir,
+        arrival_samples,
+        stimulus.sample_rate,
+        pre_ms=ir_gate_pre_ms,
+        post_ms=ir_gate_post_ms,
+        fade_ms=ir_gate_fade_ms,
+    )
     fft_size = 1 << int(np.ceil(np.log2(max(4096, ir.size))))
-    spectrum = np.fft.rfft(ir * np.hanning(ir.size), n=fft_size)
+    spectrum = np.fft.rfft(ir * gate, n=fft_size)
     frequencies = np.fft.rfftfreq(fft_size, 1.0 / stimulus.sample_rate)
     magnitude = 20.0 * np.log10(np.maximum(np.abs(spectrum), 1e-12))
     phase = np.unwrap(np.angle(spectrum))
