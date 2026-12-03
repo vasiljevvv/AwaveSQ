@@ -468,7 +468,7 @@ def test_deconvolution_estimates_fractional_sample_arrival() -> None:
         start_frequency_hz=40.0, end_frequency_hz=18_000.0,
     )
     fractional_delay = 32.35
-    tap_indices = np.arange(-32, 33, dtype=np.float64)
+    tap_indices = np.arange(65, dtype=np.float64)
     delay_kernel = np.sinc(tap_indices - fractional_delay) * np.hanning(65)
     delay_kernel /= np.sum(delay_kernel)
     recording = fftconvolve(stimulus.sweep, delay_kernel, mode="full")
