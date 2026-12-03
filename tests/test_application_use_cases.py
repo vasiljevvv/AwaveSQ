@@ -24,6 +24,9 @@ def test_analyze_mmm_use_case_applies_domain_settings() -> None:
     assert result.reference_clipped_fraction == 0.0
     assert result.valid_mask.shape == result.frequencies_hz.shape
     assert result.valid_mask.all()
+    assert result.resolution_confidence.shape == result.frequencies_hz.shape
+    assert np.all((result.resolution_confidence >= 0.0) & (result.resolution_confidence <= 1.0))
+    assert result.resolution_confidence[0] < result.resolution_confidence[-1]
     assert result.response_fft_bin_spacing_hz == pytest.approx(48_000 / 4_096)
     assert result.resolution_limited_below_hz > 100.0
     with pytest.raises(ValueError):
@@ -130,6 +133,7 @@ def test_autoeq_from_mmm_uses_validity_and_rejects_clipping() -> None:
         AutoEqSettings(max_filters=2, smoothing_octaves=0.0),
     )
     assert result.valid_mask is not None
+    assert result.confidence_weights is not None
     assert np.count_nonzero(result.valid_mask) >= 16
 
     clipped = 0.5 * reference
