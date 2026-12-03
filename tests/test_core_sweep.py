@@ -496,3 +496,44 @@ def test_timing_marker_detection_is_invariant_to_dc_offset() -> None:
     assert (offset.first_sample, offset.second_sample) == (first, second)
     assert offset.correlation_first == pytest.approx(baseline.correlation_first, abs=1e-8)
     assert offset.correlation_second == pytest.approx(baseline.correlation_second, abs=1e-8)
+
+
+@pytest.mark.parametrize("field", ["frequencies_hz", "magnitude_db", "phase_rad"])
+def test_coherent_sum_rejects_non_finite_measurement_vectors(field) -> None:
+    base = _analysis(0.0)
+    values = {
+        "frequencies_hz": base.frequencies_hz.copy(),
+        "magnitude_db": base.magnitude_db.copy(),
+        "phase_rad": base.phase_rad.copy(),
+    }
+    values[field][10] = np.nan
+    malformed = sweep.SweepAnalysis(
+        frequencies_hz=values["frequencies_hz"],
+        magnitude_db=values["magnitude_db"],
+        phase_rad=values["phase_rad"],
+        group_delay_ms=base.group_delay_ms,
+        impulse_response=base.impulse_response,
+        impulse_time_seconds=base.impulse_time_seconds,
+        arrival_delay_ms=0.0,
+        clock_drift_ppm=0.0,
+        timing_markers=base.timing_markers,
+    )
+    with pytest.raises(ValueError, match="NaN/Inf"):
+        sweep.coherent_sum_responses({"valid": base, "invalid": malformed})
+
+
+def test_phase_interpolation_rejects_negative_frequency_bins() -> None:
+    base = _analysis(0.0)
+    malformed = sweep.SweepAnalysis(
+        frequencies_hz=np.array([-100.0, 100.0, 200.0]),
+        magnitude_db=np.zeros(3),
+        phase_rad=np.zeros(3),
+        group_delay_ms=np.zeros(3),
+        impulse_response=base.impulse_response,
+        impulse_time_seconds=base.impulse_time_seconds,
+        arrival_delay_ms=0.0,
+        clock_drift_ppm=0.0,
+        timing_markers=base.timing_markers,
+    )
+    with pytest.raises(ValueError, match="отрицательные частоты"):
+        sweep.phase_at_frequency(malformed, 150.0)
