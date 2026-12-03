@@ -186,7 +186,10 @@ def design_auto_eq(
     if confidence_weights is None:
         source_weights = np.ones(frequencies.size, dtype=np.float64)
     else:
-        source_weights = np.asarray(confidence_weights, dtype=np.float64)
+        raw_weights = np.asarray(confidence_weights)
+        if raw_weights.dtype.kind not in "iuf":
+            raise TypeError("AutoEQ confidence_weights must contain real numeric values.")
+        source_weights = np.asarray(raw_weights, dtype=np.float64)
         if source_weights.ndim != 1 or source_weights.shape != frequencies.shape:
             raise ValueError("AutoEQ confidence_weights must match the frequency axis.")
         if not np.all(np.isfinite(source_weights)) or np.any(source_weights < 0.0) or np.any(source_weights > 1.0):
