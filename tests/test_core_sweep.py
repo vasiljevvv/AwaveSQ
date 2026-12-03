@@ -477,3 +477,22 @@ def test_deconvolution_estimates_fractional_sample_arrival() -> None:
         recording, stimulus.sweep, stimulus.inverse_sweep, 0
     )
     assert arrival == pytest.approx(fractional_delay, abs=0.25)
+
+
+def test_timing_marker_detection_is_invariant_to_dc_offset() -> None:
+    marker = sweep._make_marker(48_000, 0.025, 1_500.0, 12_000.0, -12.0)
+    recording = np.zeros(30_000, dtype=np.float64)
+    first, second = 1_000, 16_000
+    recording[first:first + marker.size] = marker
+    recording[second:second + marker.size] = marker
+    baseline = sweep.detect_timing_markers(
+        recording, marker, second - first,
+        first_search_samples=5_000, sample_rate=48_000,
+    )
+    offset = sweep.detect_timing_markers(
+        recording + 2.5, marker, second - first,
+        first_search_samples=5_000, sample_rate=48_000,
+    )
+    assert (offset.first_sample, offset.second_sample) == (first, second)
+    assert offset.correlation_first == pytest.approx(baseline.correlation_first, abs=1e-8)
+    assert offset.correlation_second == pytest.approx(baseline.correlation_second, abs=1e-8)
