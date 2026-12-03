@@ -63,11 +63,16 @@ class AnalyzeCrossoverPair:
             raise ValueError(f"Missing Sweep analysis for channel: {exc.args[0]}") from exc
         if not isinstance(reference, SweepAnalysis) or not isinstance(measured, SweepAnalysis):
             raise TypeError("Both channels must contain SweepAnalysis values.")
-        if reference.timing_reference_id is None or reference.timing_session_id is None:
-            raise ValueError(
-                "Фазовое согласование запрещено: у измерения отсутствует ID временной опоры "
-                "или сессии. Повторите Sweep с общей временной опорой."
-            )
+        for channel_id, analysis in (
+            (reference_channel_id, reference),
+            (measured_channel_id, measured),
+        ):
+            if analysis.timing_reference_id is None or analysis.timing_session_id is None:
+                raise ValueError(
+                    f"Фазовое согласование запрещено: у измерения {channel_id} "
+                    "отсутствует ID временной опоры или сессии. "
+                    "Повторите Sweep с общей временной опорой."
+                )
         if (reference.timing_reference_id, reference.timing_session_id) != (
             measured.timing_reference_id, measured.timing_session_id
         ):
