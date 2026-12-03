@@ -14,11 +14,21 @@ function Write-Log {
     Add-Content -LiteralPath $LogPath -Value $line -Encoding UTF8
 }
 function Find-Ollama {
-    $command = Get-Command "ollama.exe" -ErrorAction SilentlyContinue
-    if ($command) { return $command.Source }
     $candidate = Join-Path $env:LOCALAPPDATA "Programs\Ollama\ollama.exe"
     if (Test-Path -LiteralPath $candidate -PathType Leaf) { return $candidate }
+    $command = Get-Command "ollama.exe" -ErrorAction SilentlyContinue
+    if ($command -and $command.Source) { return $command.Source }
     return $null
+}
+function Assert-OllamaSignature {
+    param([Parameter(Mandatory = $true)][string]$Executable)
+    $signature = Get-AuthenticodeSignature -FilePath $Executable
+    if ($signature.Status -ne [System.Management.Automation.SignatureStatus]::Valid) {
+        throw "Ollama executable Authenticode signature is not valid."
+    }
+    if ($signature.SignerCertificate.Subject -notmatch "(^|, )O=Ollama Inc\.(,|$)") {
+        throw "Ollama executable signer does not match the expected publisher."
+    }
 }
 function Install-Ollama {
     $downloadPath = Join-Path $env:TEMP ("OllamaSetup-" + [guid]::NewGuid().ToString("N") + ".exe")
@@ -68,6 +78,7 @@ try {
         $ollama = Find-Ollama
     }
     if (-not $ollama) { throw "Ollama executable was not found after installation." }
+    Assert-OllamaSignature -Executable $ollama
     Wait-OllamaApi -Executable $ollama -TimeoutSeconds $StartupTimeoutSeconds
     $existing = & $ollama list 2>&1
     if ($LASTEXITCODE -ne 0) { throw "Could not query the local Ollama model list." }
