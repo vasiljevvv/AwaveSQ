@@ -11,7 +11,7 @@ from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
 
-from awavesq.application.ports.ai_model import ModelTool
+from awavesq.application.ports.ai_model import ModelBackend, ModelTool
 
 type ToolHandler = Callable[
     [Mapping[str, object]], Awaitable[Mapping[str, object]]
@@ -68,6 +68,7 @@ class ApplicationTool:
     mutating: bool
     handler: ToolHandler
     approval_check: ToolApprovalCheck | None = None
+    local_only: bool = False
 
     def __post_init__(self) -> None:
         if not isinstance(self.name, str) or not _NAME_PATTERN.fullmatch(self.name):
@@ -84,6 +85,8 @@ class ApplicationTool:
             )
         if self.approval_check is not None and not callable(self.approval_check):
             raise TypeError("approval_check must be callable.")
+        if not isinstance(self.local_only, bool):
+            raise TypeError("local_only must be boolean.")
         _validate_schema_definition(self.input_schema)
         if self.input_schema.get("type") != "object":
             raise ValueError("Tool input schema must have an object at its root.")
@@ -246,16 +249,22 @@ class ToolRegistry:
         except KeyError as exc:
             raise KeyError(f"Tool {name!r} is not allowlisted.") from exc
 
-    def model_tools(self) -> tuple[ModelTool, ...]:
-        """Return detached provider-neutral descriptions; handlers stay private."""
+    def model_tools(
+        self, *, backend: ModelBackend | None = None
+    ) -> tuple[ModelTool, ...]:
+        """Return detached tool descriptions permitted for the selected backend."""
+        if backend is not None and not isinstance(backend, ModelBackend):
+            raise TypeError("backend must be a ModelBackend or None.")
         return tuple(
             ModelTool(
                 name=tool.name,
                 description=tool.description,
                 input_schema=_thaw_schema(tool.input_schema),
                 requires_confirmation=tool.mutating,
+                requires_local=tool.local_only,
             )
             for tool in self._tools.values()
+            if not (tool.local_only and backend is ModelBackend.CLOUD)
         )
 
     def __len__(self) -> int:
