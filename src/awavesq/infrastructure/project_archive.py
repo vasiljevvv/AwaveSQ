@@ -178,6 +178,7 @@ def _project_from_manifest(manifest: dict[str, Any]) -> Project:
                 target_curve_id=item["target_curve_id"],
                 response_measurement_id=item["response_measurement_id"],
                 sample_rate_hz=item["sample_rate_hz"],
+                settings=AutoEqSettings(**item["settings"]),
                 filters=tuple(DspEqBand(**band) for band in item["filters"]),
                 initial_rms_error_db=item["initial_rms_error_db"],
                 final_rms_error_db=item["final_rms_error_db"],
