@@ -173,3 +173,8 @@ The timing-marker detector previously divided the matched-filter output only by 
 Sweep generation, phase-alignment and coherent-sum numeric parameters now reject booleans/text/complex values instead of silently coercing them. Coherent summation also rejects complex-valued frequency/response arrays rather than discarding imaginary components. These checks are covered by new negative tests.
 
 The matched-filter change passed lint and tests on both Ubuntu and Windows in CI run 234. The additional scalar/type-validation commits were pushed after that run started and require a fresh CI run on the latest head.
+
+
+### Ruff correction during the Sweep validation pass
+
+The first CI attempt for the scalar-validation patch caught a missing `_finite_real` helper definition (Ruff F821); tests were correctly skipped because lint is a prerequisite. The helper has now been added at module scope. A fresh full CI run is required before treating this correction as verified.
