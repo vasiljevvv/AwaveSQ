@@ -151,3 +151,16 @@ def test_dsp_profile_reader_rejects_off_grid_phase_rotation() -> None:
     payload["channels"][0]["phase_rotation_deg"] = 6.00005
     with pytest.raises(ValueError, match="Invalid DSP profile"):
         profile_from_dict(payload)
+
+
+@pytest.mark.parametrize(
+    "channel",
+    [
+        DspChannelConfig("left", eq_bands=(DspEqBand(24_000.0, -2.0, 1.0),)),
+        DspChannelConfig("left", shelf_bands=(DspShelfBand("high_shelf", 24_001.0, 1.0),)),
+        DspChannelConfig("left", all_pass_bands=(DspAllPassBand(25_000.0, 0.8),)),
+    ],
+)
+def test_dsp_profile_rejects_filter_frequencies_at_or_above_nyquist(channel) -> None:
+    with pytest.raises(ValueError, match="below Nyquist"):
+        DspProfile("invalid", 48_000, (channel,))
