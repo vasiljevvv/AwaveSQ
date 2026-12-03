@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 import math
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 import uuid
 
 from awavesq.domain.autoeq import AutoEqSettings
@@ -148,8 +148,8 @@ class ProjectAutoEqResult:
 class Project:
     name: str
     project_id: str = field(default_factory=lambda: str(uuid.uuid4()))
-    created_at: str = field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
-    modified_at: str = field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
+    created_at: str = field(default_factory=lambda: datetime.now(UTC).isoformat())
+    modified_at: str = field(default_factory=lambda: datetime.now(UTC).isoformat())
     notes: str = ""
     mmm_settings: MmmSettings = field(default_factory=MmmSettings)
     sweep_settings: SweepSettings = field(default_factory=SweepSettings)
