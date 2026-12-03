@@ -30,7 +30,10 @@ def _project() -> tuple[Project, dict[str, np.ndarray]]:
         notes="Baseline measurements",
         measurements=(
             ProjectMeasurement(first_id, "Left wideband", "mmm", 48_000, 256, 1),
-            ProjectMeasurement(second_id, "Stereo sweep", "sweep", 48_000, 512, 2),
+            ProjectMeasurement(
+                second_id, "Stereo sweep", "sweep", 48_000, 512, 2,
+                timing_reference_id="right_cdt", timing_session_id="session-001",
+            ),
         ),
         dsp_profiles=(
             DspProfile(
@@ -319,3 +322,18 @@ def test_project_archive_rejects_duplicate_zip_entries(tmp_path) -> None:
         archive.writestr("manifest.json", "{}")
     with pytest.raises(ValueError, match="duplicate entries"):
         load_project(path)
+
+
+
+def test_project_measurement_requires_complete_sweep_timing_identity() -> None:
+    measurement_id = str(uuid.uuid4())
+    with pytest.raises(ValueError, match="must be supplied together"):
+        ProjectMeasurement(
+            measurement_id, "Sweep", "sweep", 48_000, 512, 1,
+            timing_reference_id="right_cdt",
+        )
+    with pytest.raises(ValueError, match="only valid for Sweep"):
+        ProjectMeasurement(
+            str(uuid.uuid4()), "MMM", "mmm", 48_000, 512, 1,
+            timing_reference_id="right_cdt", timing_session_id="session-001",
+        )
