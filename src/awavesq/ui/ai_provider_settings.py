@@ -5,6 +5,7 @@ import asyncio
 from dataclasses import replace
 
 from PySide6.QtCore import QThread, Signal
+from PySide6.QtGui import QCloseEvent
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -28,9 +29,12 @@ class _ConnectionWorker(QThread):
     failed = Signal(str)
 
     def __init__(
-        self, service: CloudProviderSettingsPort, provider: CloudProvider
+        self,
+        service: CloudProviderSettingsPort,
+        provider: CloudProvider,
+        parent: QWidget | None = None,
     ) -> None:
-        super().__init__()
+        super().__init__(parent)
         self._service = service
         self._provider = provider
 
@@ -260,7 +264,7 @@ class CloudProviderSettingsWidget(QWidget):
             return
         self._set_busy(True)
         self._status.setText("Проверка соединения…")
-        self._worker = _ConnectionWorker(self._service, provider)
+        self._worker = _ConnectionWorker(self._service, provider, self)
         self._worker.completed.connect(self._connection_succeeded)
         self._worker.failed.connect(self._connection_failed)
         self._worker.finished.connect(lambda: self._set_busy(False))
@@ -281,3 +285,8 @@ class CloudProviderSettingsWidget(QWidget):
         self._delete.setDisabled(busy)
         self._test.setDisabled(busy)
         self.provider_combo.setDisabled(busy)
+
+    def closeEvent(self, event: QCloseEvent) -> None:
+        if self._worker is not None and self._worker.isRunning():
+            self._worker.wait()
+        super().closeEvent(event)
