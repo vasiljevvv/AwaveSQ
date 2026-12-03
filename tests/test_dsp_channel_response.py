@@ -121,3 +121,14 @@ def test_calculate_channel_response_rejects_coerced_frequency_dtypes(
         CalculateDspChannelResponse().execute(
             DspChannelConfig(channel_id="left"), frequencies, 48_000
         )
+
+
+def test_calculated_channel_response_arrays_are_immutable() -> None:
+    frequencies = np.geomspace(20.0, 20_000.0, 256)
+    result = CalculateDspChannelResponse().execute(
+        DspChannelConfig(channel_id="front_left"), frequencies, 48_000
+    )
+    with pytest.raises(ValueError):
+        result.magnitude_db[0] = 1.0
+    with pytest.raises(ValueError):
+        result.complex_response[0] = 0.0
