@@ -34,4 +34,4 @@
 
 ## Current implementation boundary
 
-The numerical foundation and first application use cases are present. Hardware audio capture/playback, device discovery, the full AutoEQ optimizer, DSP export, project persistence, UI and installer remain unimplemented. CI is configured for Linux and Windows; the latest observed Linux run passed lint and reported 58 passing tests plus one assertion-message mismatch. That mismatch has been corrected in the branch head, but a green run for the corrected head has not yet been observed.
+The numerical foundation and first application use cases are present. Hardware audio capture/playback, device discovery, the full AutoEQ optimizer, DSP export, project persistence, UI and installer remain unimplemented. CI is configured for Linux and Windows. The corrected head commit passed lint and all 59 tests on both Ubuntu and Windows with Python 3.12.
