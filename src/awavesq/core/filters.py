@@ -155,3 +155,81 @@ def magnitude_db(response: np.ndarray, floor_db: float = -160.0) -> np.ndarray:
         raise ValueError("Magnitude floor must be in the supported range -6000..0 dB.")
     magnitude = np.abs(values)
     return 20.0 * np.log10(np.maximum(magnitude, 10.0 ** (floor / 20.0)))
+
+
+def _shelf_filter(
+    sample_rate_hz: float,
+    frequency_hz: float,
+    gain_db: float,
+    slope: float,
+    *,
+    high: bool,
+) -> Biquad:
+    """Design an RBJ high/low shelf using the Audio EQ Cookbook S parameter."""
+    sample_rate, frequency, _ = _validate_design(sample_rate_hz, frequency_hz, 1.0)
+    gain = _finite_real(gain_db, "Shelf gain")
+    shelf_slope = _finite_real(slope, "Shelf slope")
+    if not -24.0 <= gain <= 24.0:
+        raise ValueError("Shelf gain must be in the range -24..24 dB.")
+    if not 0.1 <= shelf_slope <= 1.0:
+        raise ValueError("Shelf slope S must be in the range 0.1..1.0.")
+    amplitude = 10.0 ** (gain / 40.0)
+    omega = 2.0 * math.pi * frequency / sample_rate
+    cosine = math.cos(omega)
+    sine = math.sin(omega)
+    radicand = (amplitude + 1.0 / amplitude) * (1.0 / shelf_slope - 1.0) + 2.0
+    alpha = sine / 2.0 * math.sqrt(radicand)
+    beta = 2.0 * math.sqrt(amplitude) * alpha
+
+    if high:
+        b0 = amplitude * ((amplitude + 1.0) + (amplitude - 1.0) * cosine + beta)
+        b1 = -2.0 * amplitude * ((amplitude - 1.0) + (amplitude + 1.0) * cosine)
+        b2 = amplitude * ((amplitude + 1.0) + (amplitude - 1.0) * cosine - beta)
+        a0 = (amplitude + 1.0) - (amplitude - 1.0) * cosine + beta
+        a1 = 2.0 * ((amplitude - 1.0) - (amplitude + 1.0) * cosine)
+        a2 = (amplitude + 1.0) - (amplitude - 1.0) * cosine - beta
+    else:
+        b0 = amplitude * ((amplitude + 1.0) - (amplitude - 1.0) * cosine + beta)
+        b1 = 2.0 * amplitude * ((amplitude - 1.0) - (amplitude + 1.0) * cosine)
+        b2 = amplitude * ((amplitude + 1.0) - (amplitude - 1.0) * cosine - beta)
+        a0 = (amplitude + 1.0) + (amplitude - 1.0) * cosine + beta
+        a1 = -2.0 * ((amplitude - 1.0) + (amplitude + 1.0) * cosine)
+        a2 = (amplitude + 1.0) + (amplitude - 1.0) * cosine - beta
+
+    return Biquad(b0 / a0, b1 / a0, b2 / a0, a1 / a0, a2 / a0)
+
+
+def low_shelf(
+    sample_rate_hz: float, frequency_hz: float, gain_db: float, slope: float = 1.0
+) -> Biquad:
+    """Design a second-order RBJ low-shelf IIR biquad."""
+    return _shelf_filter(
+        sample_rate_hz, frequency_hz, gain_db, slope, high=False
+    )
+
+
+def high_shelf(
+    sample_rate_hz: float, frequency_hz: float, gain_db: float, slope: float = 1.0
+) -> Biquad:
+    """Design a second-order RBJ high-shelf IIR biquad."""
+    return _shelf_filter(
+        sample_rate_hz, frequency_hz, gain_db, slope, high=True
+    )
+
+
+def all_pass(
+    sample_rate_hz: float, frequency_hz: float, q: float = 1.0 / math.sqrt(2.0)
+) -> Biquad:
+    """Design a second-order RBJ all-pass IIR section (unity magnitude)."""
+    sample_rate, frequency, quality = _validate_design(sample_rate_hz, frequency_hz, q)
+    omega = 2.0 * math.pi * frequency / sample_rate
+    cosine = math.cos(omega)
+    alpha = math.sin(omega) / (2.0 * quality)
+    a0 = 1.0 + alpha
+    return Biquad(
+        b0=(1.0 - alpha) / a0,
+        b1=(-2.0 * cosine) / a0,
+        b2=(1.0 + alpha) / a0,
+        a1=(-2.0 * cosine) / a0,
+        a2=(1.0 - alpha) / a0,
+    )
