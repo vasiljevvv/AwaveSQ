@@ -23,6 +23,8 @@ def _analysis(magnitude_db: float, phase_rad: float = 0.0) -> sweep.SweepAnalysi
         arrival_delay_ms=0.0,
         clock_drift_ppm=0.0,
         timing_markers=sweep.TimingMarkers(0, 1, 1, 1, 0.0, 1.0, 1.0),
+        timing_reference_id="right_cdt",
+        timing_session_id="session-001",
     )
 
 
@@ -143,6 +145,8 @@ def test_phase_interpolation_is_log_frequency_and_rejects_extrapolation() -> Non
         arrival_delay_ms=0.0,
         clock_drift_ppm=0.0,
         timing_markers=analysis.timing_markers,
+        timing_reference_id="right_cdt",
+        timing_session_id="session-001",
     )
     assert abs(sweep.phase_at_frequency(analysis, 1_000.0) - 1.0) < 1e-12
     with pytest.raises(ValueError, match="вне измеренного диапазона"):
@@ -174,6 +178,8 @@ def test_coherent_sum_rejects_non_overlapping_frequency_bands() -> None:
         impulse_time_seconds=np.arange(64) / 48_000,
         arrival_delay_ms=0.0, clock_drift_ppm=0.0,
         timing_markers=first.timing_markers,
+        timing_reference_id="right_cdt",
+        timing_session_id="session-001",
     )
     with pytest.raises(ValueError, match="общего частотного диапазона"):
         sweep.coherent_sum_responses({"a": first, "b": second})
@@ -193,6 +199,8 @@ def test_coherent_sum_rejects_duplicate_frequency_bins() -> None:
         impulse_time_seconds=np.arange(64) / 48_000,
         arrival_delay_ms=0.0, clock_drift_ppm=0.0,
         timing_markers=base.timing_markers,
+        timing_reference_id="right_cdt",
+        timing_session_id="session-001",
     )
     with pytest.raises(ValueError, match="дубликаты"):
         sweep.coherent_sum_responses({"valid": base, "invalid": invalid})
@@ -307,6 +315,8 @@ def test_phase_interpolation_rejects_mismatched_vector_shapes() -> None:
         arrival_delay_ms=0.0,
         clock_drift_ppm=0.0,
         timing_markers=base.timing_markers,
+        timing_reference_id="right_cdt",
+        timing_session_id="session-001",
     )
     with pytest.raises(ValueError, match="одинаковую одномерную форму"):
         sweep.phase_at_frequency(malformed, 1_000.0)
@@ -324,6 +334,8 @@ def test_phase_interpolation_rejects_duplicate_frequency_bins() -> None:
         arrival_delay_ms=0.0,
         clock_drift_ppm=0.0,
         timing_markers=base.timing_markers,
+        timing_reference_id="right_cdt",
+        timing_session_id="session-001",
     )
     with pytest.raises(ValueError, match="дубликаты"):
         sweep.phase_at_frequency(malformed, 200.0)
@@ -341,6 +353,8 @@ def test_coherent_sum_rejects_mismatched_frequency_magnitude_phase_shapes() -> N
         arrival_delay_ms=0.0,
         clock_drift_ppm=0.0,
         timing_markers=base.timing_markers,
+        timing_reference_id="right_cdt",
+        timing_session_id="session-001",
     )
     with pytest.raises(ValueError, match="одинаковую 1D-форму"):
         sweep.coherent_sum_responses({"a": base, "b": malformed})
@@ -455,6 +469,8 @@ def test_coherent_sum_rejects_boolean_gain_and_complex_measurement_arrays() -> N
         arrival_delay_ms=0.0,
         clock_drift_ppm=0.0,
         timing_markers=base.timing_markers,
+        timing_reference_id="right_cdt",
+        timing_session_id="session-001",
     )
     with pytest.raises(TypeError, match="вещественные числовые"):
         sweep.coherent_sum_responses({"a": base, "b": complex_analysis})
@@ -517,6 +533,8 @@ def test_coherent_sum_rejects_non_finite_measurement_vectors(field) -> None:
         arrival_delay_ms=0.0,
         clock_drift_ppm=0.0,
         timing_markers=base.timing_markers,
+        timing_reference_id="right_cdt",
+        timing_session_id="session-001",
     )
     with pytest.raises(ValueError, match="NaN/Inf"):
         sweep.coherent_sum_responses({"valid": base, "invalid": malformed})
@@ -534,6 +552,8 @@ def test_phase_interpolation_rejects_negative_frequency_bins() -> None:
         arrival_delay_ms=0.0,
         clock_drift_ppm=0.0,
         timing_markers=base.timing_markers,
+        timing_reference_id="right_cdt",
+        timing_session_id="session-001",
     )
     with pytest.raises(ValueError, match="отрицательные частоты"):
         sweep.phase_at_frequency(malformed, 150.0)
@@ -554,6 +574,8 @@ def test_phase_at_frequency_interpolates_in_linear_hz_for_pure_delay() -> None:
         arrival_delay_ms=delay_seconds * 1000.0,
         clock_drift_ppm=0.0,
         timing_markers=base.timing_markers,
+        timing_reference_id="right_cdt",
+        timing_session_id="session-001",
     )
     query_hz = 5_500.0
     actual = sweep.phase_at_frequency(analysis, query_hz)
@@ -576,6 +598,8 @@ def test_coherent_sum_phase_interpolation_preserves_pure_delay() -> None:
         arrival_delay_ms=delay_seconds * 1000.0,
         clock_drift_ppm=0.0,
         timing_markers=base.timing_markers,
+        timing_reference_id="right_cdt",
+        timing_session_id="session-001",
     )
     result = sweep.coherent_sum_responses(
         {"a": delayed, "b": delayed},
