@@ -126,6 +126,8 @@ class ProjectAutoEqResult:
             raise TypeError("AutoEQ result filters must be a tuple of DspEqBand.")
         if len(self.filters) > 31:
             raise ValueError("AutoEQ result cannot contain more than 31 filters.")
+        if any(band.frequency_hz >= self.sample_rate_hz / 2 for band in self.filters):
+            raise ValueError("AutoEQ result filter frequencies must be below Nyquist.")
         for field_name in ("initial_rms_error_db", "final_rms_error_db", "peak_boost_db", "recommended_preamp_db"):
             value = getattr(self, field_name)
             if not _finite_number(value):
