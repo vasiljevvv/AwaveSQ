@@ -10,7 +10,12 @@ from awavesq.domain.dsp import DspChannelConfig, DspEqBand, DspProfile
 
 
 def profile_to_dict(profile: DspProfile) -> dict[str, Any]:
-    return asdict(profile)
+    payload = asdict(profile)
+    payload["channels"] = [
+        {**channel, "eq_bands": list(channel["eq_bands"])}
+        for channel in payload["channels"]
+    ]
+    return payload
 
 
 def _require_number(value: object, field: str) -> float:
