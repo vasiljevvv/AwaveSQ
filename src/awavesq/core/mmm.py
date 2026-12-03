@@ -136,8 +136,11 @@ def analyze_mmm_recording(
         y = outgoing[start:start + segment_length]
         if not (np.all(np.isfinite(x)) and np.all(np.isfinite(y))):
             continue
-        px = np.abs(np.fft.rfft(x * window)) ** 2 / scale
-        py = np.abs(np.fft.rfft(y * window)) ** 2 / scale
+        # Overflow is checked explicitly after averaging below; suppress
+        # only the expected NumPy warning so invalid spectra fail cleanly.
+        with np.errstate(over="ignore", invalid="ignore"):
+            px = np.abs(np.fft.rfft(x * window)) ** 2 / scale
+            py = np.abs(np.fft.rfft(y * window)) ** 2 / scale
         input_power = px if input_power is None else input_power + px
         output_power = py if output_power is None else output_power + py
         segments += 1
