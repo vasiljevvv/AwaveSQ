@@ -216,3 +216,41 @@ def test_assistant_turn_uses_explicit_yandex_or_gigachat_selection() -> None:
         assert len(gigachat.requests) == 1
 
     asyncio.run(scenario())
+
+
+
+def test_assistant_turn_uses_explicit_deepseek_selection() -> None:
+    async def scenario() -> None:
+        registry = ToolRegistry()
+        deepseek = FakeModel(
+            ModelBackend.CLOUD,
+            ModelResponse(ModelBackend.CLOUD, "deepseek-flash", text="DeepSeek"),
+        )
+        yandex = FakeModel(
+            ModelBackend.CLOUD,
+            ModelResponse(ModelBackend.CLOUD, "yandex-model", text="Yandex"),
+        )
+        use_case = RunAssistantTurn(
+            models={
+                CloudProvider.DEEPSEEK: deepseek,
+                CloudProvider.YANDEX: yandex,
+            },
+            registry=registry,
+            dispatcher=ToolCallDispatcher(
+                ToolExecutor(registry, RecordingAudit())
+            ),
+        )
+        result = await use_case.execute(
+            (ModelMessage("user", "Compare two target curves."),),
+            preference=RoutePreference.CLOUD_PREFERRED,
+            sensitivity=DataSensitivity.STANDARD,
+            availability=BackendAvailability(cloud=True, local=False),
+            mode=AgentMode.OBSERVER,
+            provider=CloudProvider.DEEPSEEK,
+        )
+        assert result.provider is CloudProvider.DEEPSEEK
+        assert result.response.model_id == "deepseek-flash"
+        assert len(deepseek.requests) == 1
+        assert yandex.requests == []
+
+    asyncio.run(scenario())
