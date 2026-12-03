@@ -1,8 +1,11 @@
 """Typed, immutable measurement configuration models."""
 from __future__ import annotations
 
-from dataclasses import dataclass
+"""Typed, immutable measurement configuration models."""
+from __future__ import annotations
+
 import math
+from dataclasses import dataclass
 
 
 @dataclass(frozen=True, slots=True)
