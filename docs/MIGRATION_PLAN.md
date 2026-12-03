@@ -245,3 +245,8 @@ Regression tests now check the −6.0206 dB invariant for LR2/LR4/LR6/LR8, low/h
 
 
 The crossover target and synthesis paths now account for bilinear-transform frequency warping when a sample rate is known. This makes the digital target agree with the actual IIR response across the measured band, not only near Fc. The joint band-pass objective also calculates log-frequency weights separately across its two disjoint transition windows, avoiding an artificial weighting contribution from the unmeasured gap between them. The response-comparison tests honor the evaluator's explicit −160 dB magnitude floor.
+
+
+### Acoustic IIR crossover CI verification
+
+CI run 47162500358 passed Ruff and all 210 tests on both Ubuntu and Windows with Python 3.12. This includes the new joint band-pass application use cases, corrected Linkwitz-Riley LR2/LR4/LR6/LR8 targets and realizations, bilinear-prewarped digital target comparison, and the log-frequency weighting fix for disjoint transition windows. The run tested code commit `0447ac95b4b71aead7be1a65950c7afad83d022d`; the current branch head is a subsequent documentation-only commit.
