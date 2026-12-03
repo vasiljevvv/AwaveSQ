@@ -304,4 +304,4 @@ DSP channel response phase is returned wrapped to [-pi, pi] rather than presenti
 
 The analytic result is cross-checked against the numerical phase derivative on a dense linear-frequency grid for a mixed PEQ, all-pass and high-shelf cascade. A separate regression verifies exact recovery of 15 ms delay on a 20 Hz…20 kHz logarithmic grid.
 
-**Verification:** CI run 47191222167 passed Ruff and all 253 tests on Ubuntu/Python 3.12 for source commit `cd576af0623c948c38975012e5b06dad9837519d`. Windows is still running at the time of this documentation update; cross-platform verification is not yet complete.
+**Verification:** CI run 47191222167 passed Ruff and all 253 tests on both Ubuntu and Windows with Python 3.12 for source commit `cd576af0623c948c38975012e5b06dad9837519d`. The subsequent commit `97bcecde1884c8c1ca2bcb051fc9f9caaa90a28b` changes documentation only.
