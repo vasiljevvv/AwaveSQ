@@ -179,3 +179,12 @@ def test_linkwitz_riley_iir_sections_match_ideal_target(order: int) -> None:
         acoustic_crossover_target(frequencies, 1_000.0, order, "lowpass", "LR")
     )
     np.testing.assert_allclose(actual_db, target_db, atol=1e-8, rtol=0.0)
+
+
+def test_single_edge_synthesis_rejects_fractional_order() -> None:
+    frequencies = np.geomspace(100.0, 18_000.0, 100)
+    with pytest.raises(TypeError, match="integer"):
+        synthesize_acoustic_crossover(
+            frequencies, np.zeros_like(frequencies), 48_000, 1_000.0,
+            acoustic_order=4.5,
+        )
