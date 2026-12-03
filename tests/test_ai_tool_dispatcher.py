@@ -104,3 +104,25 @@ def test_dispatcher_rejects_unknown_tools_and_invalid_arguments_without_crashing
         ]
 
     asyncio.run(scenario())
+
+
+def test_dispatcher_rejects_malformed_tool_call_envelopes() -> None:
+    async def scenario() -> None:
+        dispatcher = ToolCallDispatcher(ToolExecutor(ToolRegistry(), NullAudit()))
+        with pytest.raises(TypeError, match="must be a tuple"):
+            await dispatcher.dispatch(ModelResponse(
+                ModelBackend.LOCAL, "test",
+                tool_calls=[ModelToolCall("c1", "read_item", {})],  # type: ignore[arg-type]
+            ))
+        with pytest.raises(TypeError, match="ModelToolCall"):
+            await dispatcher.dispatch(ModelResponse(
+                ModelBackend.LOCAL, "test",
+                tool_calls=(object(),),  # type: ignore[arg-type]
+            ))
+        with pytest.raises(ValueError, match="call ID"):
+            await dispatcher.dispatch(ModelResponse(
+                ModelBackend.LOCAL, "test",
+                tool_calls=(ModelToolCall("x" * 129, "read_item", {}),),
+            ))
+
+    asyncio.run(scenario())
