@@ -1,4 +1,4 @@
-"""Application-facing port for a user-approved AI conversation turn."""
+"""Application-facing port for a local or explicitly consented cloud AI turn."""
 from __future__ import annotations
 
 from typing import Protocol
@@ -18,5 +18,5 @@ class AssistantConversationPort(Protocol):
         mode: AgentMode,
         allow_cloud: bool,
     ) -> AssistantTurnResult:
-        """Send the supplied conversation only after explicit cloud consent."""
+        """Use local inference when allow_cloud is false; otherwise require consent."""
         ...
