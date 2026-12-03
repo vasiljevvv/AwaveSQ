@@ -14,7 +14,7 @@ import urllib.error
 import urllib.request
 import uuid
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Protocol
 from urllib.parse import urlencode
 
@@ -86,7 +86,7 @@ class UrllibTransport:
 
 @dataclass(frozen=True, slots=True)
 class YandexAIConfig:
-    api_key: str
+    api_key: str = field(repr=False)
     folder_id: str
     model_uri: str
     endpoint: str = "https://ai.api.cloud.yandex.net"
@@ -104,7 +104,7 @@ class YandexAIConfig:
 
 @dataclass(frozen=True, slots=True)
 class GigaChatConfig:
-    authorization_key: str
+    authorization_key: str = field(repr=False)
     scope: str = "GIGACHAT_API_PERS"
     model: str = "GigaChat-2"
     api_endpoint: str = "https://api.giga.chat"
