@@ -12,6 +12,7 @@ from awavesq.application.ports.ai_model import CloudProvider
 
 
 _SCHEMA_VERSION = 1
+_MAX_SETTINGS_BYTES = 16_384
 _KEYS = {
     "schema_version",
     "selected_provider",
@@ -22,6 +23,19 @@ _KEYS = {
     "deepseek_model",
     "deepseek_thinking_enabled",
 }
+
+
+def _unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("Cloud provider settings contain duplicate keys.")
+        result[key] = value
+    return result
+
+
+def _reject_json_constant(value: str) -> None:
+    raise ValueError(f"Unsupported JSON constant: {value}.")
 
 
 def default_preferences_path() -> Path:
@@ -45,17 +59,29 @@ class JsonCloudProviderPreferencesStore:
 
     def load(self) -> CloudProviderPreferences:
         try:
-            raw = self._path.read_text(encoding="utf-8")
+            with self._path.open("rb") as stream:
+                raw_bytes = stream.read(_MAX_SETTINGS_BYTES + 1)
         except FileNotFoundError:
             return CloudProviderPreferences()
+        if len(raw_bytes) > _MAX_SETTINGS_BYTES:
+            raise ValueError("Cloud provider settings file exceeds the size limit.")
         try:
-            data: Any = json.loads(raw)
-        except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+            raw = raw_bytes.decode("utf-8")
+            data: Any = json.loads(
+                raw,
+                object_pairs_hook=_unique_object,
+                parse_constant=_reject_json_constant,
+            )
+        except (json.JSONDecodeError, UnicodeDecodeError, ValueError) as exc:
             raise ValueError("Cloud provider settings file is invalid JSON.") from exc
         if not isinstance(data, dict) or set(data) != _KEYS:
             raise ValueError("Cloud provider settings have an unsupported structure.")
         version = data["schema_version"]
-        if isinstance(version, bool) or version != _SCHEMA_VERSION:
+        if (
+            isinstance(version, bool)
+            or not isinstance(version, int)
+            or version != _SCHEMA_VERSION
+        ):
             raise ValueError("Unsupported cloud provider settings schema version.")
         selected = data["selected_provider"]
         try:
