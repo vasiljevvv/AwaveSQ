@@ -95,6 +95,13 @@ class ToolExecutor:
             )
         return await self._run(tool, call, digest)
 
+    async def record_rejection(self, call: ModelToolCall, reason: str) -> None:
+        """Audit a rejected untrusted model call without storing its raw arguments."""
+        digest = _safe_digest_arguments(call.arguments)
+        await self._audit(
+            "tool_rejected", call.name, call.call_id, digest, reason
+        )
+
     async def resolve_confirmation(
         self, confirmation_id: str, *, approved: bool
     ) -> ToolExecutionResult:
@@ -180,6 +187,24 @@ class ToolExecutor:
 
 def _digest_arguments(arguments: Mapping[str, object]) -> str:
     canonical = json.dumps(
-        arguments, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+        arguments,
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=False,
+        allow_nan=False,
     )
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def _safe_digest_arguments(arguments: object) -> str:
+    try:
+        canonical = json.dumps(
+            arguments,
+            sort_keys=True,
+            separators=(",", ":"),
+            ensure_ascii=False,
+            allow_nan=False,
+        )
+    except (TypeError, ValueError):
+        canonical = f"<unserializable:{type(arguments).__name__}>"
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
