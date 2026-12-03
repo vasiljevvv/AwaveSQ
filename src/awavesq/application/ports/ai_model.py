@@ -19,6 +19,7 @@ class ModelBackend(StrEnum):
 class CloudProvider(StrEnum):
     YANDEX = "yandex"
     GIGACHAT = "gigachat"
+    DEEPSEEK = "deepseek"
 
 
 class RoutePreference(StrEnum):
