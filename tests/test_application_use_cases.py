@@ -22,6 +22,8 @@ def test_analyze_mmm_use_case_applies_domain_settings() -> None:
     assert np.all((result.temporal_coherence >= 0.0) & (result.temporal_coherence <= 1.0))
     assert result.input_clipped_fraction == 0.0
     assert result.reference_clipped_fraction == 0.0
+    assert result.valid_mask.shape == result.frequencies_hz.shape
+    assert result.valid_mask.all()
     assert result.response_fft_bin_spacing_hz == pytest.approx(48_000 / 4_096)
     assert result.resolution_limited_below_hz > 100.0
     with pytest.raises(ValueError):
@@ -108,3 +110,33 @@ def test_analyze_sweep_use_case_rejects_missing_acoustic_reference() -> None:
     )
     with pytest.raises(ValueError, match="Недостаточная достоверность временных маркеров"):
         AnalyzeSweep().execute(np.zeros(stimulus.audio.shape[0]), stimulus)
+
+
+def test_autoeq_from_mmm_uses_validity_and_rejects_clipping() -> None:
+    from awavesq.application.use_cases.autoeq import AnalyzeAutoEq
+    from awavesq.core.target_curves import TargetCurve
+    from awavesq.domain.autoeq import AutoEqSettings
+
+    rng = np.random.default_rng(20261208)
+    reference = rng.normal(0.0, 0.1, 48_000 * 2)
+    settings = MmmSettings(
+        segment_length_samples=4_096,
+        hop_length_samples=2_048,
+    )
+    measurement = AnalyzeMmm().execute(0.5 * reference, reference, settings)
+    target = TargetCurve(np.geomspace(20.0, 20_000.0, 300), np.zeros(300))
+    result = AnalyzeAutoEq().execute_from_mmm(
+        measurement, target,
+        AutoEqSettings(max_filters=2, smoothing_octaves=0.0),
+    )
+    assert result.valid_mask is not None
+    assert np.count_nonzero(result.valid_mask) >= 16
+
+    clipped = 0.5 * reference
+    clipped[100] = 1.0
+    clipped_result = AnalyzeMmm().execute(clipped, reference, settings)
+    with pytest.raises(ValueError, match="клиппинг"):
+        AnalyzeAutoEq().execute_from_mmm(
+            clipped_result, target,
+            AutoEqSettings(max_filters=2, smoothing_octaves=0.0),
+        )
