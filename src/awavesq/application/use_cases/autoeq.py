@@ -16,8 +16,10 @@ class AnalyzeAutoEq:
         frequencies_hz: np.ndarray,
         measured_response_db: np.ndarray,
         target: TargetCurve,
-        settings: AutoEqSettings = AutoEqSettings(),
+        settings: AutoEqSettings | None = None,
     ) -> AutoEqResult:
+        if settings is None:
+            settings = AutoEqSettings()
         return design_auto_eq(
             frequencies_hz,
             measured_response_db,
