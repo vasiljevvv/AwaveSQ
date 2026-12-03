@@ -71,6 +71,7 @@ class AutoEqResult:
     recommended_preamp_db: float
     converged: bool
     optimizer_evaluations: int
+    valid_mask: np.ndarray | None = None
 
     def __post_init__(self) -> None:
         for name in (
@@ -80,6 +81,10 @@ class AutoEqResult:
             values = np.array(getattr(self, name), dtype=np.float64, copy=True)
             values.setflags(write=False)
             object.__setattr__(self, name, values)
+        if self.valid_mask is not None:
+            mask = np.array(self.valid_mask, dtype=bool, copy=True)
+            mask.setflags(write=False)
+            object.__setattr__(self, "valid_mask", mask)
 
 
 def _rms(values: np.ndarray) -> float:
@@ -91,6 +96,7 @@ def design_auto_eq(
     measured_response_db: np.ndarray,
     target: TargetCurve,
     settings: AutoEqConfig | None = None,
+    valid_mask: np.ndarray | None = None,
 ) -> AutoEqResult:
     """Fit up to 31 bounded RBJ peaking filters to a target response.
 
@@ -156,20 +162,46 @@ def design_auto_eq(
     high = min(settings.frequency_max_hz, float(frequencies[-1]))
     if high <= low:
         raise ValueError("Measured response does not overlap the AutoEQ frequency range.")
+    if valid_mask is None:
+        source_valid = np.ones(frequencies.size, dtype=bool)
+    else:
+        raw_mask = np.asarray(valid_mask)
+        if raw_mask.dtype.kind != "b" or raw_mask.ndim != 1 or raw_mask.shape != frequencies.shape:
+            raise ValueError("AutoEQ valid_mask must be a boolean array matching the frequency axis.")
+        source_valid = raw_mask.astype(bool, copy=True)
+    if np.count_nonzero(source_valid) < 16:
+        raise ValueError("AutoEQ requires at least 16 valid measured frequency points.")
     grid_size = min(4_096, max(512, int(frequencies.size)))
     grid = np.geomspace(low, high, grid_size)
     log_frequencies = np.log(frequencies)
-    measured_grid = np.interp(np.log(grid), log_frequencies, measured)
+    log_grid = np.log(grid)
+    measured_grid = np.interp(
+        log_grid, log_frequencies[source_valid], measured[source_valid]
+    )
+    grid_valid = np.interp(
+        log_grid, log_frequencies, source_valid.astype(np.float64)
+    ) >= 0.999999
+    if np.count_nonzero(grid_valid) < 16:
+        raise ValueError("AutoEQ valid measurement regions do not cover enough of the requested range.")
     target_grid = interpolate_target(target, grid, allow_extrapolation=False)
 
     if settings.smoothing_octaves > 0:
         octave_step = float(np.log2(grid[1] / grid[0]))
         sigma = settings.smoothing_octaves / (2.354820045 * octave_step)
-        measured_grid = gaussian_filter1d(measured_grid, sigma=sigma, mode="nearest")
-        target_grid = gaussian_filter1d(target_grid, sigma=sigma, mode="nearest")
+        edges = np.diff(np.concatenate(([False], grid_valid, [False])).astype(np.int8))
+        starts = np.flatnonzero(edges == 1)
+        ends = np.flatnonzero(edges == -1)
+        for start, end in zip(starts, ends, strict=True):
+            if end - start > 1:
+                measured_grid[start:end] = gaussian_filter1d(
+                    measured_grid[start:end], sigma=sigma, mode="nearest"
+                )
+                target_grid[start:end] = gaussian_filter1d(
+                    target_grid[start:end], sigma=sigma, mode="nearest"
+                )
 
     initial_error = target_grid - measured_grid
-    initial_rms = _rms(initial_error)
+    initial_rms = _rms(initial_error[grid_valid])
     accepted: list[AutoEqFilter] = []
     total_evaluations = 0
     current_params = np.empty(0, dtype=np.float64)
@@ -192,7 +224,7 @@ def design_auto_eq(
         return sections, db
 
     while len(accepted) < settings.max_filters and not converged:
-        candidate_mask = np.ones(grid.size, dtype=bool)
+        candidate_mask = grid_valid.copy()
         for existing in accepted:
             candidate_mask &= (
                 np.abs(np.log2(grid / existing.frequency_hz))
@@ -241,7 +273,7 @@ def design_auto_eq(
                     )
             q_penalty = np.maximum(0.0, log_q - math.log(4.0)) * 0.05
             return np.concatenate((
-                measured_grid + eq_db - target_grid,
+                (measured_grid + eq_db - target_grid)[grid_valid],
                 gains * 0.025,
                 q_penalty,
                 np.asarray(separation_penalties, dtype=np.float64),
@@ -261,8 +293,8 @@ def design_auto_eq(
         sections, eq_db = decode(optimized.x)
         trial_corrected = measured_grid + eq_db
         trial_error = target_grid - trial_corrected
-        previous_rms = _rms(current_error)
-        trial_rms = _rms(trial_error)
+        previous_rms = _rms(current_error[grid_valid])
+        trial_rms = _rms(trial_error[grid_valid])
         if previous_rms - trial_rms < settings.min_improvement_db:
             break
 
@@ -280,7 +312,7 @@ def design_auto_eq(
         ]
         converged = trial_rms <= settings.stop_error_db
 
-    final_rms = _rms(target_grid - current_corrected)
+    final_rms = _rms((target_grid - current_corrected)[grid_valid])
     # Headroom must cover the actual cascade response, not only optimizer-grid
     # samples. Include every section center explicitly and oversample densely
     # so a narrow peak between optimizer bins cannot be missed.
@@ -298,12 +330,18 @@ def design_auto_eq(
         peak_boost = max(0.0, float(np.max(magnitude_db(cascade_response))))
     else:
         peak_boost = 0.0
+    measured_output = measured_grid.copy()
+    corrected_output = current_corrected.copy()
+    residual_output = current_corrected - target_grid
+    measured_output[~grid_valid] = np.nan
+    corrected_output[~grid_valid] = np.nan
+    residual_output[~grid_valid] = np.nan
     return AutoEqResult(
         frequencies_hz=grid,
-        measured_smoothed_db=measured_grid,
+        measured_smoothed_db=measured_output,
         target_db=target_grid,
-        corrected_db=current_corrected,
-        residual_db=current_corrected - target_grid,
+        corrected_db=corrected_output,
+        residual_db=residual_output,
         filters=tuple(accepted),
         initial_rms_error_db=initial_rms,
         final_rms_error_db=final_rms,
@@ -311,4 +349,5 @@ def design_auto_eq(
         recommended_preamp_db=-peak_boost,
         converged=converged,
         optimizer_evaluations=total_evaluations,
+        valid_mask=grid_valid,
     )
