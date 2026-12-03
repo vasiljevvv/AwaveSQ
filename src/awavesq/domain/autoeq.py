@@ -26,6 +26,17 @@ class AutoEqSettings:
             raise TypeError("sample_rate_hz must be an integer.")
         if self.sample_rate_hz < 8_000:
             raise ValueError("sample_rate_hz must be at least 8000.")
+        real_settings = (
+            self.frequency_min_hz, self.frequency_max_hz, self.max_boost_db,
+            self.max_cut_db, self.q_min, self.q_max, self.smoothing_octaves,
+            self.min_improvement_db, self.stop_error_db,
+            self.min_filter_spacing_octaves,
+        )
+        if any(
+            isinstance(value, bool) or not isinstance(value, (int, float))
+            for value in real_settings
+        ):
+            raise TypeError("AutoEQ numeric settings must be real numbers, not booleans.")
         if not 0 < self.frequency_min_hz < self.frequency_max_hz < self.sample_rate_hz / 2:
             raise ValueError("AutoEQ frequency range must be ordered and below Nyquist.")
         if isinstance(self.max_filters, bool) or not isinstance(self.max_filters, int):
