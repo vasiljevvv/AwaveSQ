@@ -133,3 +133,12 @@ Additional review on 2026-12-03 identified and addressed several silent-input ha
 New regression tests were added for stereo flattening, mono-column captures, fractional sample rates/indices, malformed Sweep vector shapes, duplicate phase bins, invalid filter inputs and dense-grid AutoEQ headroom.
 
 **Verification status:** the latest fully completed CI run (run 200) passed both Windows and Ubuntu, but it predates these additional deep-audit commits. The GitHub Actions run lookup has not yet returned a run for the current head; the new changes must not be described as CI-verified until a fresh run completes. The next verification pass must also include legacy numerical fixtures and measured hardware loopback data; synthetic unit tests alone cannot establish acoustic timing accuracy.
+
+
+### MMM audit extension
+
+- Fixed an ignored `duration_seconds` argument in the periodic pink-noise generator. The generated sample count is now derived from the requested duration and sample rate, with explicit duration/sample-count limits.
+- MMM recording analysis now rejects multichannel input instead of flattening/interleaving channels. A mono vector and an N×1 capture are accepted.
+- Added regression tests for duration at 48 kHz and 96 kHz, non-finite duration, stereo rejection and mono-column acceptance.
+
+These changes are committed but, like the other deep-audit changes above, await a fresh CI run on both supported operating systems.
