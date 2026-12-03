@@ -5,9 +5,10 @@ must never depend on an AI SDK or provider-specific message format.
 """
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Literal, Mapping, Protocol
+from typing import Literal, Protocol
 
 
 class ModelBackend(StrEnum):
