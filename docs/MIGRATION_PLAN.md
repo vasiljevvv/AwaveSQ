@@ -257,3 +257,12 @@ CI run 47162500358 passed Ruff and all 210 tests on both Ubuntu and Windows with
 The coherent acoustic summation path now enforces the A10D phase-rotation grid with zero relative tolerance: only 0…360° values on exact 6° increments are accepted. Previously NumPy's default relative tolerance could admit small off-grid values such as 6.00005°. Added tests for strict rejection and for the expected coherent sum at a valid 6° rotation.
 
 CI run 47163095805 passed Ruff and all 212 tests on Ubuntu and Windows with Python 3.12 for code commit `80a124bdf792b52228aa1a29596bde266244ee4f`.
+
+
+### RBJ shelf/all-pass filters and DSP profile controls
+
+The pure filter core now provides RBJ low-shelf, high-shelf and second-order all-pass IIR sections. Shelf gain and S-slope, and all-pass Q, are validated. Tests verify the requested shelf asymptotes, zero-gain flatness, all-pass unity magnitude with frequency-dependent phase, and invalid parameter rejection.
+
+The vendor-neutral DSP profile now has typed shelf bands, all-pass bands and per-channel phase rotation. The rotation is constrained to 0…360° in exact 6° steps. JSON serialization/deserialization preserves these controls; older profile documents without the new optional arrays or rotation field still load with neutral defaults. This is a data-model and mathematical-core capability only; it is not a claim that the generic JSON can be imported directly by Awave A10D.
+
+CI run 47163749073 passed Ruff and all 231 tests on Ubuntu and Windows with Python 3.12 for code commit `c749f66bd3662d4e9903e29d0149b8b13edeb6d2`.
