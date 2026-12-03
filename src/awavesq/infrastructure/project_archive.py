@@ -31,9 +31,19 @@ _MAX_ARCHIVE_ENTRIES = 100_001
 _MAX_ARRAY_VALUES = 100_000_000
 
 
-def _load_measurement_array(raw: bytes, record: ProjectMeasurement) -> np.ndarray:
-    """Validate an NPY header and payload size before NumPy allocates the array."""
-    buffer = BytesIO(raw)
+def _load_measurement_array(
+    raw: bytes | Any,
+    record: ProjectMeasurement,
+    *,
+    payload_size: int | None = None,
+) -> np.ndarray:
+    """Validate an NPY header before allocating, accepting bytes or a seekable stream."""
+    buffer = BytesIO(raw) if isinstance(raw, bytes) else raw
+    if payload_size is None:
+        if isinstance(raw, bytes):
+            payload_size = len(raw)
+        else:
+            raise ValueError("A streamed NPY payload must provide its uncompressed size.")
     version = np.lib.format.read_magic(buffer)
     if version == (1, 0):
         shape, _, dtype = np.lib.format.read_array_header_1_0(buffer)
@@ -51,9 +61,11 @@ def _load_measurement_array(raw: bytes, record: ProjectMeasurement) -> np.ndarra
     if value_count > _MAX_ARRAY_VALUES:
         raise ValueError("Stored measurement array exceeds the maximum value count.")
     expected_payload_bytes = value_count * dtype.itemsize
-    if len(raw) - buffer.tell() != expected_payload_bytes:
+    if payload_size - buffer.tell() != expected_payload_bytes:
         raise ValueError("Stored measurement array payload length does not match its header.")
 
+    # Rewind the seekable ZIP member and let NumPy read directly from it. This
+    # avoids archive.read(), which materializes a second full copy of the array.
     buffer.seek(0)
     array = np.load(buffer, allow_pickle=False, max_header_size=10_000)
     if not np.all(np.isfinite(array)):
@@ -286,8 +298,10 @@ def load_project(path: str | Path) -> tuple[Project, dict[str, np.ndarray]]:
                 array_info = archive.getinfo(array_name)
                 if array_info.file_size > _MAX_ARRAY_VALUES * np.dtype(np.float64).itemsize + 10_000:
                     raise ValueError("Stored measurement array exceeds the maximum payload size.")
-                raw = archive.read(array_name)
-                arrays[record.measurement_id] = _load_measurement_array(raw, record)
+                with archive.open(array_name, "r") as array_stream:
+                    arrays[record.measurement_id] = _load_measurement_array(
+                        array_stream, record, payload_size=array_info.file_size
+                    )
             return project, arrays
     except (
         OSError, RuntimeError, zipfile.BadZipFile, json.JSONDecodeError,
