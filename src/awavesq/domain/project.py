@@ -10,7 +10,7 @@ from awavesq.domain.dsp import DspProfile
 from awavesq.domain.measurement import MmmSettings, SweepSettings
 
 
-def _utc_timestamp(value: str, field_name: str) -> None:
+def _utc_timestamp(value: str, field_name: str) -> datetime:
     if not isinstance(value, str):
         raise TypeError(f"{field_name} must be an ISO-8601 string.")
     try:
@@ -19,6 +19,7 @@ def _utc_timestamp(value: str, field_name: str) -> None:
         raise ValueError(f"{field_name} must be a valid ISO-8601 timestamp.") from error
     if parsed.tzinfo is None or parsed.utcoffset() is None:
         raise ValueError(f"{field_name} must include a timezone.")
+    return parsed
 
 
 @dataclass(frozen=True, slots=True)
@@ -71,8 +72,10 @@ class Project:
             uuid.UUID(self.project_id)
         except (ValueError, TypeError, AttributeError) as error:
             raise ValueError("project_id must be a UUID.") from error
-        _utc_timestamp(self.created_at, "created_at")
-        _utc_timestamp(self.modified_at, "modified_at")
+        created = _utc_timestamp(self.created_at, "created_at")
+        modified = _utc_timestamp(self.modified_at, "modified_at")
+        if modified < created:
+            raise ValueError("modified_at cannot be earlier than created_at.")
         if not isinstance(self.notes, str):
             raise TypeError("Project notes must be a string.")
         if isinstance(self.schema_version, bool) or not isinstance(self.schema_version, int):
