@@ -77,10 +77,9 @@ class UrllibTransport:
                     raise RuntimeError("AI provider response exceeds the configured size limit.")
                 return payload
         except urllib.error.HTTPError as exc:
-            detail = exc.read(4096).decode("utf-8", errors="replace")
-            raise RuntimeError(
-                f"AI provider HTTP error {exc.code}: {detail[:1000]}"
-            ) from None
+            # Provider error bodies can echo request fragments or other sensitive
+            # context. Keep diagnostics to the status code only.
+            raise RuntimeError(f"AI provider HTTP error {exc.code}.") from None
         except urllib.error.URLError as exc:
             raise RuntimeError("AI provider connection failed.") from exc
 
