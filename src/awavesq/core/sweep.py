@@ -451,10 +451,23 @@ def coherent_sum_responses(
     high = float(frequency_max_hz)
     if not (math.isfinite(low) and math.isfinite(high) and 0 < low < high):
         raise ValueError("Частотное окно суммирования некорректно.")
-    if int(points) < 128 or int(points) > 20000:
+    if isinstance(points, bool) or not isinstance(points, int):
+        raise TypeError("Количество точек сетки должно быть целым числом.")
+    if not 128 <= points <= 20000:
         raise ValueError("Сетка суммирования должна содержать 128…20000 точек.")
+    adjustment_maps = {
+        "Gain": gains_db,
+        "Delay": delays_ms,
+        "Polarity": polarity_inverted,
+        "Phase Rotation": phase_rotation_deg,
+    }
+    for label, mapping in adjustment_maps.items():
+        if mapping is not None and not isinstance(mapping, dict):
+            raise TypeError(f"{label}: настройки должны быть словарём по ID динамика.")
     cleaned = {}
     for component_id, analysis in analyses.items():
+        if not isinstance(component_id, str) or not component_id.strip():
+            raise ValueError("ID каждого Sweep-измерения должен быть непустой строкой.")
         f = np.asarray(analysis.frequencies_hz, dtype=float)
         m = np.asarray(analysis.magnitude_db, dtype=float)
         p = np.asarray(analysis.phase_rad, dtype=float)
@@ -465,12 +478,16 @@ def coherent_sum_responses(
         f, m, p = f[valid][order], m[valid][order], p[valid][order]
         if np.any(np.diff(f) <= 0):
             raise ValueError(f"Частотная ось Sweep для {component_id} содержит дубликаты.")
-        cleaned[str(component_id)] = (f, m, p)
+        cleaned[component_id] = (f, m, p)
+    component_ids = set(cleaned)
+    for label, mapping in adjustment_maps.items():
+        if mapping is not None and not set(mapping).issubset(component_ids):
+            raise ValueError(f"{label}: настройки содержат неизвестный ID динамика.")
     common_low = max(low, *(float(values[0][0]) for values in cleaned.values()))
     common_high = min(high, *(float(values[0][-1]) for values in cleaned.values()))
     if common_high <= common_low:
         raise ValueError("Sweep-измерения не имеют общего частотного диапазона.")
-    grid = np.geomspace(common_low, common_high, int(points))
+    grid = np.geomspace(common_low, common_high, points)
     total = np.zeros(grid.size, dtype=np.complex128)
     gains_db = gains_db or {}
     delays_ms = delays_ms or {}
@@ -486,7 +503,10 @@ def coherent_sum_responses(
             raise ValueError(f"{component_id}: Gain и Delay должны быть конечными числами.")
         if not math.isfinite(rotation) or not 0.0 <= rotation <= 360.0 or not np.isclose(rotation / 6.0, round(rotation / 6.0), atol=1e-8):
             raise ValueError(f"{component_id}: Phase Rotation должен быть 0…360° с шагом 6°.")
-        polarity = -1.0 if bool(polarity_inverted.get(component_id, False)) else 1.0
+        inverted = polarity_inverted.get(component_id, False)
+        if not isinstance(inverted, bool):
+            raise TypeError(f"{component_id}: Polarity должна быть логическим значением.")
+        polarity = -1.0 if inverted else 1.0
         transfer = (10.0 ** (mag / 20.0)) * np.exp(1j * ph)
         transfer *= 10.0 ** (gain / 20.0)
         transfer *= polarity * np.exp(-1j * 2.0 * np.pi * grid * delay / 1000.0)
