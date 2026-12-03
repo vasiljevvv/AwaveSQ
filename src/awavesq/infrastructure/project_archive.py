@@ -54,6 +54,7 @@ def _load_measurement_array(raw: bytes, record: ProjectMeasurement) -> np.ndarra
     if len(raw) - buffer.tell() != expected_payload_bytes:
         raise ValueError("Stored measurement array payload length does not match its header.")
 
+    buffer.seek(0)
     array = np.load(buffer, allow_pickle=False, max_header_size=10_000)
     if not np.all(np.isfinite(array)):
         raise ValueError("Stored measurement array contains non-finite values.")
