@@ -218,3 +218,8 @@ The `np.errstate` cleanup passed full Ubuntu and Windows lint/test jobs in CI ru
 ### Sweep vector-integrity CI verification
 
 CI run 256 passed Ruff and all 178 tests on both Ubuntu and Windows (Python 3.12) for the Sweep non-finite-vector rejection and negative-frequency validation. The run also includes the preceding DC-invariant matched-filter, fractional-sample arrival, and MMM spectral-overflow changes. One pytest warning remains: the archive security test intentionally creates a duplicate ZIP entry to verify rejection.
+
+
+### Filter magnitude-floor range
+
+`magnitude_db()` now bounds its configurable floor to −6000…0 dB. The previous validation accepted any finite negative value, but sufficiently negative floors underflow `10 ** (floor_db / 20)` to exact zero in float64; a zero floor then yields `−Inf` for zero-response bins instead of a finite numerical floor. Added a regression test for an underflowing floor.
