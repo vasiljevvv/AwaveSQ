@@ -246,6 +246,7 @@ def detect_timing_markers(
     max_drift_ppm: float = 5000.0,
     first_search_samples: int | None = None,
     sample_rate: int = 48000,
+    min_correlation: float = 0.2,
 ) -> TimingMarkers:
     """Detect pre/post acoustic markers with matched filtering and estimate clock drift."""
     signal = _as_mono_signal(recording, "Запись")
@@ -265,6 +266,9 @@ def detect_timing_markers(
         or not isinstance(first_search_samples, (int, np.integer))
     ):
         raise TypeError("Окно поиска должно быть целым числом отсчётов.")
+    threshold = _finite_real(min_correlation, "Минимальная корреляция временного маркера")
+    if not 0.0 <= threshold <= 1.0:
+        raise ValueError("Минимальная корреляция временного маркера должна быть в диапазоне 0..1.")
     if signal.size < reference.size * 2 or reference.size < 32:
         raise ValueError("Запись слишком короткая для обнаружения двух временных маркеров.")
     if expected <= reference.size:
@@ -325,6 +329,15 @@ def detect_timing_markers(
     if second_high <= second_low:
         raise ValueError("Второй временной маркер отсутствует в записи.")
     second = second_low + int(np.argmax(correlation[second_low:second_high]))
+    first_score = float(correlation[first])
+    second_score = float(correlation[second])
+    if first_score < threshold or second_score < threshold:
+        raise ValueError(
+            "Недостаточная достоверность временных маркеров: "
+            f"корреляция первого/второго = {first_score:.3f}/{second_score:.3f}, "
+            f"требуется не менее {threshold:.3f}. Проверьте уровень, маршрутизацию "
+            "и акустическую пригодность опорного канала."
+        )
     observed = second - first
     drift = (observed / float(expected) - 1.0) * 1_000_000.0
     if abs(drift) > float(max_drift_ppm):
@@ -465,6 +478,7 @@ def analyze_sweep_recording(
     stimulus: SweepStimulus,
     *,
     max_drift_ppm: float = 5000.0,
+    min_marker_correlation: float = 0.2,
     ir_gate_pre_ms: float = 5.0,
     ir_gate_post_ms: float = 500.0,
     ir_gate_fade_ms: float = 20.0,
@@ -480,6 +494,7 @@ def analyze_sweep_recording(
             stimulus.marker_start_sample + int(0.10 * stimulus.sample_rate),
         ),
         sample_rate=stimulus.sample_rate,
+        min_correlation=min_marker_correlation,
     )
     corrected, drift = correct_clock_drift(signal, markers)
     # First marker is the acoustic time origin. Preserve its offset in the
