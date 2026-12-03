@@ -202,3 +202,6 @@ CI run 244 passed lint and tests on Ubuntu for the corrected fractional-delay fi
 ### MMM spectral-overflow guard
 
 MMM now checks the averaged input and reference power spectra for non-finite values before band aggregation and response interpolation. Previously, finite but unrealistically large input samples could overflow during FFT power calculation; the later invalid-bin interpolation path could conceal those infinities by replacing them with neighboring finite values. The analysis now fails explicitly instead of returning a plausible-looking but corrupted response. Added a regression test using finite extreme-amplitude input.
+
+
+The MMM overflow regression test initially produced an expected NumPy `RuntimeWarning` while exercising the overflow path. The power calculation is now scoped by `np.errstate(over='ignore', invalid='ignore')`; the subsequent explicit finite-spectrum check remains authoritative and still raises the documented `ValueError`. This suppresses only the expected low-level warning, not the validation.
