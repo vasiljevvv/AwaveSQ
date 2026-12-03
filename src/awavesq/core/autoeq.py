@@ -279,7 +279,7 @@ def design_auto_eq(
     # samples. Include every section center explicitly and oversample densely
     # so a narrow peak between optimizer bins cannot be missed.
     if accepted:
-        headroom_grid = np.geomspace(low, high, 16_384)
+        headroom_grid = np.geomspace(low, high, 65_536)
         section_centers = np.asarray(
             [item.frequency_hz for item in accepted], dtype=np.float64
         )
