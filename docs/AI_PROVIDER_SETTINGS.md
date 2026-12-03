@@ -1,6 +1,6 @@
 # Cloud AI provider settings
 
-The current standalone provider-settings window is a development UI component for Windows. It configures YandexGPT, GigaChat and DeepSeek without storing credentials in project files.
+The provider-settings window is a PySide6 development UI component for Windows. It can be opened from the main AwaveSQ window or launched separately. It configures YandexGPT, GigaChat and DeepSeek without storing credentials in project files.
 
 ## Install
 
@@ -10,7 +10,9 @@ From the repository root in PowerShell:
     .\.venv\Scripts\Activate.ps1
     python -m pip install --upgrade pip
     python -m pip install -e ".[desktop]"
-    awavesq-ai-settings
+    awavesq
+
+To launch only the provider settings page, use `awavesq-ai-settings`.
 
 The desktop extra installs PySide6 Essentials (QtCore, QtGui and QtWidgets), avoiding the larger optional Qt add-on packages. The numerical core and non-UI package do not require Qt.
 
@@ -46,4 +48,4 @@ Choose one of the model IDs currently supported by the adapter. Thinking mode ap
 
 ## Current scope
 
-This is a provider-configuration window, not yet the complete AwaveSQ desktop application. The selected provider and settings are persisted, and the connection check is wired. A Windows assistant composition root now reads the persisted provider choice and builds only that provider adapter. The complete main measurement UI and its conversation view are still under development. The current credential-store composition adapter is Windows-only; other operating systems need their own secure-store adapter.
+The main AwaveSQ project shell now supports creating empty projects, opening and saving `.awavesq` archives, and browsing measurement, DSP-profile and target-curve metadata. The provider-settings window is available from the shell. The main measurement workflows and assistant conversation view are still under development. A Windows assistant composition root reads the persisted provider choice and builds only that provider adapter. The current credential-store composition adapter is Windows-only; other operating systems need their own secure-store adapter.
