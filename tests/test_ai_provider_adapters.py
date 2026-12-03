@@ -1,0 +1,161 @@
+from __future__ import annotations
+
+import json
+from collections.abc import Mapping
+
+import pytest
+
+from awavesq.application.ports.ai_model import (
+    ModelBackend,
+    ModelMessage,
+    ModelRequest,
+    ModelTool,
+)
+from awavesq.infrastructure.ai_providers import (
+    GigaChatConfig,
+    GigaChatModel,
+    YandexAIConfig,
+    YandexAIModel,
+)
+
+
+class FakeTransport:
+    def __init__(self, responses: list[bytes]) -> None:
+        self.responses = list(responses)
+        self.calls: list[dict[str, object]] = []
+
+    def request(
+        self,
+        *,
+        url: str,
+        method: str,
+        headers: Mapping[str, str],
+        body: bytes | None,
+        timeout_seconds: float,
+    ) -> bytes:
+        self.calls.append(
+            {
+                "url": url,
+                "method": method,
+                "headers": dict(headers),
+                "body": json.loads(body) if body and headers.get("Content-Type") == "application/json" else body,
+                "timeout": timeout_seconds,
+            }
+        )
+        return self.responses.pop(0)
+
+
+def test_yandex_adapter_sends_project_and_function_schema() -> None:
+    transport = FakeTransport(
+        [
+            json.dumps(
+                {
+                    "model": "yandexgpt-test",
+                    "choices": [
+                        {
+                            "message": {
+                                "role": "assistant",
+                                "content": "",
+                                "tool_calls": [
+                                    {
+                                        "id": "call-1",
+                                        "function": {
+                                            "name": "read_status",
+                                            "arguments": "{\"scope\":\"active\"}",
+                                        },
+                                    }
+                                ],
+                            },
+                            "finish_reason": "tool_calls",
+                        }
+                    ],
+                }
+            ).encode()
+        ]
+    )
+    model = YandexAIModel(
+        YandexAIConfig("secret", "folder-1", "gpt://folder-1/yandexgpt/latest"),
+        transport=transport,
+    )
+    request = ModelRequest(
+        messages=(ModelMessage("user", "Check status"),),
+        tools=(
+            ModelTool(
+                "read_status",
+                "Read status",
+                {"type": "object", "properties": {"scope": {"type": "string"}}},
+            ),
+        ),
+    )
+
+    import asyncio
+
+    response = asyncio.run(model.complete(request))
+
+    assert response.backend is ModelBackend.CLOUD
+    assert response.tool_calls[0].name == "read_status"
+    assert response.tool_calls[0].arguments == {"scope": "active"}
+    sent = transport.calls[0]
+    assert sent["url"] == "https://ai.api.cloud.yandex.net/v1/chat/completions"
+    assert sent["headers"]["Authorization"] == "Api-Key secret"
+    assert sent["headers"]["OpenAI-Project"] == "folder-1"
+    assert sent["body"]["tools"][0]["function"]["name"] == "read_status"
+
+
+def test_gigachat_refreshes_oauth_and_parses_function_call() -> None:
+    transport = FakeTransport(
+        [
+            json.dumps({"access_token": "access-token", "expires_at": 10_000}).encode(),
+            json.dumps(
+                {
+                    "model": "GigaChat-2",
+                    "choices": [
+                        {
+                            "message": {
+                                "role": "assistant",
+                                "content": "",
+                                "function_call": {
+                                    "name": "read_status",
+                                    "arguments": "{\"scope\":\"active\"}",
+                                },
+                            },
+                            "finish_reason": "function_call",
+                        }
+                    ],
+                }
+            ).encode(),
+        ]
+    )
+    model = GigaChatModel(
+        GigaChatConfig("basic-key"),
+        transport=transport,
+        clock=lambda: 100.0,
+    )
+    request = ModelRequest(
+        messages=(ModelMessage("user", "Check status"),),
+        tools=(
+            ModelTool(
+                "read_status",
+                "Read status",
+                {"type": "object", "properties": {"scope": {"type": "string"}}},
+            ),
+        ),
+    )
+
+    import asyncio
+
+    response = asyncio.run(model.complete(request))
+
+    assert response.backend is ModelBackend.CLOUD
+    assert response.tool_calls[0].name == "read_status"
+    assert response.tool_calls[0].arguments == {"scope": "active"}
+    assert transport.calls[0]["url"].endswith("/api/v2/oauth")
+    assert transport.calls[0]["headers"]["Authorization"] == "Basic basic-key"
+    assert transport.calls[1]["url"] == "https://api.giga.chat/api/v1/chat/completions"
+    assert transport.calls[1]["headers"]["Authorization"] == "Bearer access-token"
+    assert transport.calls[1]["body"]["functions"][0]["name"] == "read_status"
+
+
+def test_provider_config_rejects_non_https_endpoint() -> None:
+    with pytest.raises(ValueError, match="HTTPS"):
+        YandexAIConfig("key", "folder", "model", endpoint="http://example.test")
