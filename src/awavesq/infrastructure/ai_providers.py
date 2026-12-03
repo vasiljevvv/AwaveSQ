@@ -287,7 +287,7 @@ class GigaChatModel:
         body: dict[str, object] = {
             "model": self._config.model,
             "messages": _messages_payload(request.messages),
-            "max_completion_tokens": request.response_token_limit,
+            "max_tokens": request.response_token_limit,
         }
         if request.tools:
             body["functions"] = [
