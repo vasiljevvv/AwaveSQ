@@ -182,7 +182,7 @@ def test_deepseek_adapter_uses_chat_completions_and_function_tools() -> None:
                                         "type": "function",
                                         "function": {
                                             "name": "read_status",
-                                            "arguments": "{\\"scope\\":\\"active\\"}",
+                                            "arguments": json.dumps({"scope": "active"}),
                                         },
                                     }
                                 ],
