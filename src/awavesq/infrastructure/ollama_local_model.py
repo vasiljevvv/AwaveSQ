@@ -93,6 +93,10 @@ def _validate_loopback_url(parsed) -> None:
         raise ValueError("Ollama endpoint must use HTTP(S) and include a hostname.")
     if parsed.username or parsed.password or parsed.query or parsed.fragment:
         raise ValueError("Ollama endpoint must not contain credentials, query, or fragment.")
+    try:
+        parsed.port
+    except ValueError as exc:
+        raise ValueError("Ollama endpoint contains an invalid port.") from exc
     host = parsed.hostname.lower()
     if host == "localhost":
         return
@@ -172,6 +176,8 @@ class OllamaLocalModel:
                 for tool in request.tools
             ]
         body = json.dumps(payload, ensure_ascii=False, allow_nan=False).encode("utf-8")
+        if len(body) > 4 * 1024 * 1024:
+            raise ValueError("Local model request exceeds the 4 MiB size limit.")
         raw = self._transport.request(
             url=self._config.chat_url,
             body=body,
