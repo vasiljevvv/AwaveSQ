@@ -122,6 +122,33 @@ class GigaChatConfig:
             raise ValueError("timeout_seconds must be in 1..300.")
 
 
+@dataclass(frozen=True, slots=True)
+class DeepSeekConfig:
+    """DeepSeek API configuration. The API key is supplied by the credential store."""
+
+    api_key: str = field(repr=False)
+    model: str = "deepseek-flash"
+    endpoint: str = "https://api.deepseek.com"
+    timeout_seconds: float = 60.0
+    thinking_enabled: bool = True
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.api_key, str) or not self.api_key.strip():
+            raise ValueError("api_key must be a non-empty string.")
+        if not isinstance(self.model, str) or not self.model.strip():
+            raise ValueError("model must be a non-empty string.")
+        if not isinstance(self.endpoint, str) or not self.endpoint.startswith("https://"):
+            raise ValueError("DeepSeek endpoint must use HTTPS.")
+        if (
+            isinstance(self.timeout_seconds, bool)
+            or not isinstance(self.timeout_seconds, (int, float))
+            or not 1 <= self.timeout_seconds <= 300
+        ):
+            raise ValueError("timeout_seconds must be in 1..300.")
+        if not isinstance(self.thinking_enabled, bool):
+            raise TypeError("thinking_enabled must be a boolean.")
+
+
 def _json_bytes(value: object) -> bytes:
     return json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
 
@@ -311,3 +338,53 @@ class GigaChatModel:
             timeout_seconds=self._config.timeout_seconds,
         )
         return _parse_response(payload, ModelBackend.CLOUD, self._config.model)
+
+class DeepSeekModel:
+    """DeepSeek Chat Completions adapter using its OpenAI-compatible wire format.
+
+    DeepSeek currently documents function tool calls in non-thinking mode.
+    Therefore tool-enabled requests explicitly disable thinking for that turn;
+    ordinary conversational requests retain the configured thinking setting.
+    """
+
+    def __init__(
+        self,
+        config: DeepSeekConfig,
+        *,
+        transport: HttpTransport | None = None,
+    ) -> None:
+        self._config = config
+        self._transport = transport or UrllibTransport()
+
+    async def complete(self, request: ModelRequest) -> ModelResponse:
+        return await asyncio.to_thread(self._complete_sync, request)
+
+    def _complete_sync(self, request: ModelRequest) -> ModelResponse:
+        body: dict[str, object] = {
+            "model": self._config.model,
+            "messages": _messages_payload(request.messages),
+            "max_tokens": request.response_token_limit,
+            "thinking": {
+                "type": (
+                    "disabled"
+                    if request.tools
+                    else "enabled" if self._config.thinking_enabled else "disabled"
+                )
+            },
+        }
+        if request.tools:
+            body["tools"] = _tool_payload(request)
+            body["tool_choice"] = "auto"
+        payload = self._transport.request(
+            url=self._config.endpoint.rstrip("/") + "/chat/completions",
+            method="POST",
+            headers={
+                "Authorization": "Bearer " + self._config.api_key,
+                "Content-Type": "application/json",
+                "Accept": "application/json",
+            },
+            body=_json_bytes(body),
+            timeout_seconds=self._config.timeout_seconds,
+        )
+        return _parse_response(payload, ModelBackend.CLOUD, self._config.model)
+
