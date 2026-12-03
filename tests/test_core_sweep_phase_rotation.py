@@ -17,6 +17,8 @@ def _analysis(magnitude_db: float, phase_rad: float = 0.0) -> sweep.SweepAnalysi
         arrival_delay_ms=0.0,
         clock_drift_ppm=0.0,
         timing_markers=sweep.TimingMarkers(0, 1, 1, 1, 0.0, 1.0, 1.0),
+        timing_reference_id="right_cdt",
+        timing_session_id="session-001",
     )
 
 
