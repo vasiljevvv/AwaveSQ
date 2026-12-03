@@ -30,6 +30,7 @@ def _profile() -> DspProfile:
                     DspShelfBand("high_shelf", 12_000.0, 1.5, 1.0),
                 ),
                 all_pass_bands=(DspAllPassBand(700.0, 0.8),),
+                phase_rotation_deg=6.0,
             ),
             DspChannelConfig(channel_id="front_right"),
         ),
@@ -135,5 +136,18 @@ def test_dsp_profile_reader_rejects_non_numeric_shelf_values() -> None:
 def test_dsp_profile_reader_rejects_invalid_all_pass_q() -> None:
     payload = profile_to_dict(_profile())
     payload["channels"][0]["all_pass_bands"][0]["q"] = 0.0
+    with pytest.raises(ValueError, match="Invalid DSP profile"):
+        profile_from_dict(payload)
+
+
+@pytest.mark.parametrize("rotation", [6.00005, -6.0, 366.0, True])
+def test_dsp_channel_rejects_phase_rotation_outside_six_degree_grid(rotation) -> None:
+    with pytest.raises((TypeError, ValueError), match="phase rotation"):
+        DspChannelConfig("left", phase_rotation_deg=rotation)
+
+
+def test_dsp_profile_reader_rejects_off_grid_phase_rotation() -> None:
+    payload = profile_to_dict(_profile())
+    payload["channels"][0]["phase_rotation_deg"] = 6.00005
     with pytest.raises(ValueError, match="Invalid DSP profile"):
         profile_from_dict(payload)
