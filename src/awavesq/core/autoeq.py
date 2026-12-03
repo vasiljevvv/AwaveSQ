@@ -11,6 +11,8 @@ from scipy.optimize import least_squares
 
 from awavesq.core.filters import Biquad, frequency_response, magnitude_db, peaking_eq
 from awavesq.core.target_curves import TargetCurve, interpolate_target
+
+
 class AutoEqConfig(Protocol):
     sample_rate_hz: int
     frequency_min_hz: float
