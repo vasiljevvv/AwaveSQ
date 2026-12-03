@@ -96,6 +96,8 @@ class ToolExecutor:
     async def execute(
         self, call: ModelToolCall, *, backend: ModelBackend | None = None
     ) -> ToolExecutionResult:
+        if backend is not None and not isinstance(backend, ModelBackend):
+            raise TypeError("backend must be a ModelBackend or None.")
         tool = self._registry.get(call.name)
         if tool.local_only and backend is not ModelBackend.LOCAL:
             raise PermissionError("This tool is restricted to the local model backend.")
@@ -145,6 +147,12 @@ class ToolExecutor:
     ) -> ToolExecutionResult:
         if not isinstance(approved, bool):
             raise TypeError("approved must be boolean.")
+        if (
+            not isinstance(confirmation_id, str)
+            or len(confirmation_id) != 32
+            or any(character not in "0123456789abcdef" for character in confirmation_id)
+        ):
+            raise KeyError("Confirmation is unknown, expired, or already used.")
         pending = self._pending.pop(confirmation_id, None)
         if pending is None:
             raise KeyError("Confirmation is unknown, expired, or already used.")
