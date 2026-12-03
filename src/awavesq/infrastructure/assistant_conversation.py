@@ -6,6 +6,7 @@ from awavesq.application.agent.policy import AgentMode
 from awavesq.application.ports.project_context import ProjectContextPort
 from awavesq.application.ports.ai_model import (
     DataSensitivity,
+    ModelBackend,
     ModelMessage,
     RoutePreference,
 )
@@ -32,8 +33,6 @@ class ConfiguredAssistantConversationService:
     ) -> AssistantTurnResult:
         if not isinstance(allow_cloud, bool):
             raise TypeError("allow_cloud must be a boolean.")
-        if not allow_cloud:
-            raise PermissionError("cloud_consent_required")
         if not isinstance(mode, AgentMode):
             raise TypeError("mode must be an AgentMode.")
         if not isinstance(messages, tuple) or not messages:
@@ -42,9 +41,17 @@ class ConfiguredAssistantConversationService:
             raise TypeError("messages must contain only ModelMessage values.")
 
         runtime = self._runtime_factory.build()
+        if allow_cloud:
+            if runtime.selected_provider is None or not runtime.availability.cloud:
+                raise RuntimeError("selected_cloud_provider_unavailable")
+            preference = RoutePreference.CLOUD_PREFERRED
+        else:
+            if not runtime.availability.local:
+                raise RuntimeError("local_model_not_configured")
+            preference = RoutePreference.LOCAL_ONLY
         return await runtime.execute(
             messages,
-            preference=RoutePreference.CLOUD_PREFERRED,
+            preference=preference,
             sensitivity=DataSensitivity.STANDARD,
             mode=mode,
         )
@@ -53,6 +60,8 @@ class ConfiguredAssistantConversationService:
 
 def build_windows_assistant_conversation_service(
     project_context: ProjectContextPort,
+    *,
+    local_model=None,
 ) -> ConfiguredAssistantConversationService:
     """Compose the cloud conversation service with Windows-only secure storage."""
     from awavesq.application.agent.cloud_credentials import CloudProviderCredentials
@@ -79,5 +88,6 @@ def build_windows_assistant_conversation_service(
         credentials=CloudProviderCredentials(WindowsCredentialStore()),
         registry=registry,
         dispatcher=dispatcher,
+        local_model=local_model,
     )
     return ConfiguredAssistantConversationService(runtime_factory)
