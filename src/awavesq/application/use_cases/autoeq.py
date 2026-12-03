@@ -19,6 +19,7 @@ class AnalyzeAutoEq:
         target: TargetCurve,
         settings: AutoEqSettings | None = None,
         valid_mask: np.ndarray | None = None,
+        confidence_weights: np.ndarray | None = None,
     ) -> AutoEqResult:
         if settings is None:
             settings = AutoEqSettings()
@@ -28,6 +29,7 @@ class AnalyzeAutoEq:
             target,
             settings,
             valid_mask=valid_mask,
+            confidence_weights=confidence_weights,
         )
 
     def execute_from_mmm(
