@@ -1,0 +1,78 @@
+"""Numerical characterization tests for the migrated MMM core."""
+import ast
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from awavesq.core.mmm import (
+    analyze_mmm_recording,
+    generate_periodic_pink_noise,
+    reference_band_for_speaker,
+)
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_core_mmm_has_no_audio_device_or_ui_imports() -> None:
+    source = (ROOT / "src" / "awavesq" / "core" / "mmm.py").read_text(encoding="utf-8")
+    tree = ast.parse(source)
+    imported: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            imported.update(alias.name for alias in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            imported.add(node.module)
+    forbidden = ("sounddevice", "pyaudio", "PySide", "PyQt", "matplotlib", "scipy.io")
+    assert not [
+        name for name in imported
+        if any(name == prefix or name.startswith(prefix + ".") for prefix in forbidden)
+    ]
+
+
+def test_pink_noise_has_expected_peak_and_is_finite() -> None:
+    signal = generate_periodic_pink_noise(48000, level_dbfs=-18.0)
+    assert signal.shape == (65536,)
+    assert np.isfinite(signal).all()
+    assert abs(20.0 * np.log10(np.max(np.abs(signal))) + 18.0) < 0.05
+
+
+def test_mmm_recovers_known_gain_and_normalizes_reference_band() -> None:
+    rng = np.random.default_rng(20261203)
+    reference = rng.normal(0.0, 0.1, 48000 * 2)
+    measured = reference * 0.5
+    frequencies, response, normalized, segments = analyze_mmm_recording(
+        measured, reference, 48000, segment_length=4096, hop_length=2048
+    )
+    band = (frequencies >= 500.0) & (frequencies <= 1000.0)
+    assert segments >= 2
+    assert abs(float(np.median(response[band])) + 6.0206) < 0.15
+    assert abs(float(np.median(normalized[band]))) < 1e-9
+
+
+def test_mmm_frequency_axis_has_exact_one_forty_eighth_octave_spacing() -> None:
+    rng = np.random.default_rng(99)
+    reference = rng.normal(0.0, 0.1, 48000 * 2)
+    frequencies, _, _, _ = analyze_mmm_recording(
+        reference * 0.7, reference, 48000, segment_length=4096, hop_length=2048
+    )
+    np.testing.assert_allclose(
+        frequencies[1:] / frequencies[:-1], 2 ** (1 / 48), rtol=1e-10, atol=1e-10
+    )
+
+
+def test_mmm_uses_speaker_specific_reference_bands() -> None:
+    assert reference_band_for_speaker("wide_r") == (500.0, 1000.0)
+    assert reference_band_for_speaker("mid_l") == (150.0, 300.0)
+    assert reference_band_for_speaker("sub") == (30.0, 60.0)
+    assert reference_band_for_speaker("rear_r") == (500.0, 1000.0)
+
+
+def test_mmm_rejects_non_finite_capture_samples() -> None:
+    reference = np.ones(48000 * 2, dtype=float)
+    measured = reference.copy()
+    measured[100] = np.nan
+    with pytest.raises(ValueError, match="NaN"):
+        analyze_mmm_recording(
+            measured, reference, 48000, segment_length=4096, hop_length=2048
+        )
