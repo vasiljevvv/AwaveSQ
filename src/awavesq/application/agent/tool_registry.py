@@ -5,6 +5,7 @@ registered by application code; a model can never register or execute code.
 """
 from __future__ import annotations
 
+import math
 import re
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
@@ -43,7 +44,7 @@ def _validate_schema_definition(schema: object, path: str = "$") -> None:
     if not isinstance(schema, Mapping):
         raise TypeError(f"Schema at {path} must be an object.")
     schema_type = schema.get("type")
-    if schema_type not in _SUPPORTED_TYPES:
+    if not isinstance(schema_type, str) or schema_type not in _SUPPORTED_TYPES:
         raise ValueError(f"Unsupported or missing schema type at {path}.")
     if schema_type == "object":
         properties = schema.get("properties", {})
@@ -54,6 +55,8 @@ def _validate_schema_definition(schema: object, path: str = "$") -> None:
             raise TypeError(f"Property names at {path} must be strings.")
         if any(not isinstance(key, str) for key in required):
             raise TypeError(f"Required names at {path} must be strings.")
+        if len(required) != len(set(required)):
+            raise ValueError(f"Required names at {path} must be unique.")
         if not set(required).issubset(properties):
             raise ValueError(f"Required properties at {path} must be declared.")
         if schema.get("additionalProperties", False) is not False:
@@ -62,8 +65,28 @@ def _validate_schema_definition(schema: object, path: str = "$") -> None:
             _validate_schema_definition(child, f"{path}.{key}")
     elif schema_type == "array":
         _validate_schema_definition(schema.get("items"), f"{path}[]")
-    if "enum" in schema and not isinstance(schema["enum"], list):
-        raise TypeError(f"enum at {path} must be an array.")
+    if "enum" in schema:
+        if not isinstance(schema["enum"], list) or not schema["enum"]:
+            raise TypeError(f"enum at {path} must be a non-empty array.")
+    for bound in ("minimum", "maximum"):
+        if bound in schema:
+            candidate = schema[bound]
+            if (
+                isinstance(candidate, bool)
+                or not isinstance(candidate, (int, float))
+                or not math.isfinite(float(candidate))
+            ):
+                raise ValueError(f"{bound} at {path} must be finite numeric.")
+    if "minimum" in schema and "maximum" in schema:
+        if float(schema["minimum"]) > float(schema["maximum"]):
+            raise ValueError(f"minimum exceeds maximum at {path}.")
+    for bound in ("minLength", "maxLength"):
+        if bound in schema and (
+            isinstance(schema[bound], bool)
+            or not isinstance(schema[bound], int)
+            or schema[bound] < 0
+        ):
+            raise ValueError(f"{bound} at {path} must be a non-negative integer.")
 
 
 def validate_tool_arguments(schema: Mapping[str, object], arguments: object) -> None:
@@ -83,6 +106,8 @@ def _validate_value(schema: Mapping[str, object], value: object, path: str) -> N
     }[str(schema_type)]
     if not valid:
         raise ValueError(f"Invalid type for tool argument {path}; expected {schema_type}.")
+    if schema_type in {"number", "integer"} and not math.isfinite(float(value)):
+        raise ValueError(f"Tool argument {path} must be finite.")
     if "enum" in schema and value not in schema["enum"]:
         raise ValueError(f"Value for tool argument {path} is not an allowed option.")
 
@@ -91,6 +116,8 @@ def _validate_value(schema: Mapping[str, object], value: object, path: str) -> N
         assert isinstance(properties, Mapping)
         required = schema.get("required", [])
         assert isinstance(required, list)
+        if any(not isinstance(key, str) for key in value):
+            raise ValueError(f"Object keys at {path} must be strings.")
         unknown = set(value) - set(properties)  # type: ignore[arg-type]
         if unknown:
             raise ValueError(f"Unknown tool argument(s) at {path}: {sorted(unknown)}.")
