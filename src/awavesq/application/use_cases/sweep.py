@@ -44,6 +44,7 @@ class AnalyzeSweep:
         min_marker_correlation: float = 0.2,
         timing_reference_id: str | None = None,
         timing_session_id: str | None = None,
+        arrival_search_window_ms: float = 50.0,
     ) -> SweepAnalysis:
         return analyze_sweep_recording(
             recording,
@@ -52,4 +53,5 @@ class AnalyzeSweep:
             min_marker_correlation=min_marker_correlation,
             timing_reference_id=timing_reference_id,
             timing_session_id=timing_session_id,
+            arrival_search_window_ms=arrival_search_window_ms,
         )
