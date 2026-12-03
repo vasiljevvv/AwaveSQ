@@ -591,3 +591,30 @@ def test_coherent_sum_phase_interpolation_preserves_pure_delay() -> None:
         -2.0 * np.pi * result.frequencies_hz * delay_seconds,
         atol=1e-10,
     )
+
+
+
+def test_impulse_response_gate_keeps_early_direct_arrival_at_unity() -> None:
+    from awavesq.core.sweep import _impulse_response_gate
+
+    sample_rate = 48_000
+    arrival = 4_800  # 100 ms into a 1 s IR, representative of the Sweep pre-roll.
+    impulse = np.zeros(sample_rate, dtype=np.float64)
+    impulse[arrival] = 1.0
+    gate = _impulse_response_gate(impulse, arrival, sample_rate)
+
+    assert gate[arrival] == pytest.approx(1.0)
+    assert gate[arrival - 1] == pytest.approx(1.0)
+    assert gate[0] == 0.0
+    assert gate[arrival + int(0.5 * sample_rate) - 1] == pytest.approx(0.0, abs=1e-12)
+    assert np.max(np.abs(impulse * gate)) == pytest.approx(1.0)
+
+
+def test_impulse_response_gate_rejects_invalid_gate_parameters() -> None:
+    from awavesq.core.sweep import _impulse_response_gate
+
+    impulse = np.zeros(48_000, dtype=np.float64)
+    with pytest.raises(ValueError, match="pre ≥ 0"):
+        _impulse_response_gate(impulse, 4_800, 48_000, pre_ms=-1.0)
+    with pytest.raises(ValueError, match="pre ≥ 0"):
+        _impulse_response_gate(impulse, 4_800, 48_000, post_ms=10.0, fade_ms=20.0)
