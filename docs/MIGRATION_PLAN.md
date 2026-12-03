@@ -142,3 +142,11 @@ New regression tests were added for stereo flattening, mono-column captures, fra
 - Added regression tests for duration at 48 kHz and 96 kHz, non-finite duration, stereo rejection and mono-column acceptance.
 
 These changes are committed but, like the other deep-audit changes above, await a fresh CI run on both supported operating systems.
+
+
+### AutoEQ configuration audit
+
+- Domain `AutoEqSettings` and the optimizer entry point now reject booleans and non-numeric values in floating-point configuration fields. Python treats booleans as integers; accepting `True` as a gain/frequency/Q setting would silently turn a type error into a valid-looking configuration.
+- Added parameterized regression coverage for all numeric settings and for custom configuration objects passed directly to the optimizer.
+
+The full current-head suite remains unverified until the CI workflow runs on this revision.
