@@ -451,3 +451,73 @@ def test_tool_argument_validation_bounds_numeric_and_recursive_complexity() -> N
     }
     with pytest.raises(ValueError, match="collection size limit"):
         validate_tool_arguments(array_schema, {"values": list(range(1_025))})
+
+
+def test_expired_confirmation_is_rejected_without_running_the_handler() -> None:
+    async def scenario() -> None:
+        invoked = False
+
+        async def handler(_: Mapping[str, object]) -> Mapping[str, object]:
+            nonlocal invoked
+            invoked = True
+            return {"updated": True}
+
+        registry = ToolRegistry()
+        registry.register(ApplicationTool(
+            "update_profile", "Update DSP profile",
+            {"type": "object", "properties": {}, "additionalProperties": False},
+            True, handler, _approval_current,
+        ))
+        audit = RecordingAudit()
+        executor = ToolExecutor(
+            registry, audit, confirmation_ttl_seconds=0.01
+        )
+        pending = await executor.execute(
+            ModelToolCall("expires", "update_profile", {})
+        )
+        assert pending.confirmation_id is not None
+        await asyncio.sleep(0.03)
+        result = await executor.resolve_confirmation(
+            pending.confirmation_id, approved=True
+        )
+        assert result.status is ToolExecutionStatus.REJECTED
+        assert result.error_code == "confirmation_expired"
+        assert invoked is False
+        assert audit.events[-1].event_type == "confirmation_expired"
+
+    asyncio.run(scenario())
+
+
+def test_stale_project_state_rejects_approved_mutation() -> None:
+    async def scenario() -> None:
+        invoked = False
+
+        async def handler(_: Mapping[str, object]) -> Mapping[str, object]:
+            nonlocal invoked
+            invoked = True
+            return {"updated": True}
+
+        async def stale_check(_: Mapping[str, object]) -> bool:
+            return False
+
+        registry = ToolRegistry()
+        registry.register(ApplicationTool(
+            "update_profile", "Update DSP profile",
+            {"type": "object", "properties": {}, "additionalProperties": False},
+            True, handler, stale_check,
+        ))
+        audit = RecordingAudit()
+        executor = ToolExecutor(registry, audit)
+        pending = await executor.execute(
+            ModelToolCall("stale", "update_profile", {})
+        )
+        assert pending.confirmation_id is not None
+        result = await executor.resolve_confirmation(
+            pending.confirmation_id, approved=True
+        )
+        assert result.status is ToolExecutionStatus.REJECTED
+        assert result.error_code == "stale_project_state"
+        assert invoked is False
+        assert audit.events[-1].details == "approval_precondition_failed"
+
+    asyncio.run(scenario())
