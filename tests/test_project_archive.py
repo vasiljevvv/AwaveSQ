@@ -1,0 +1,108 @@
+import json
+import uuid
+import zipfile
+
+import numpy as np
+import pytest
+
+from awavesq.domain.dsp import DspChannelConfig, DspEqBand, DspProfile
+from awavesq.domain.project import Project, ProjectMeasurement
+from awavesq.infrastructure.project_archive import load_project, save_project
+
+
+def _project() -> tuple[Project, dict[str, np.ndarray]]:
+    first_id = str(uuid.uuid4())
+    second_id = str(uuid.uuid4())
+    project = Project(
+        name="UNI-S SQ",
+        notes="Baseline measurements",
+        measurements=(
+            ProjectMeasurement(first_id, "Left wideband", "mmm", 48_000, 256, 1),
+            ProjectMeasurement(second_id, "Stereo sweep", "sweep", 48_000, 512, 2),
+        ),
+        dsp_profiles=(
+            DspProfile(
+                "Front stage",
+                48_000,
+                (DspChannelConfig("left", eq_bands=(DspEqBand(1_000.0, -2.0, 1.2),)),),
+            ),
+        ),
+    )
+    arrays = {
+        first_id: np.linspace(-1.0, 1.0, 256, dtype=np.float32),
+        second_id: np.zeros((512, 2), dtype=np.float64),
+    }
+    return project, arrays
+
+
+def test_project_archive_round_trip(tmp_path) -> None:
+    expected, arrays = _project()
+    path = save_project(expected, arrays, tmp_path / "session.awavesq")
+    actual, restored = load_project(path)
+    assert actual == expected
+    for key in arrays:
+        np.testing.assert_array_equal(restored[key], arrays[key])
+
+
+def test_project_archive_rejects_missing_or_extra_arrays(tmp_path) -> None:
+    project, arrays = _project()
+    with pytest.raises(ValueError, match="match project"):
+        save_project(project, {next(iter(arrays)): arrays[next(iter(arrays))]}, tmp_path / "bad.awavesq")
+    extra = dict(arrays)
+    extra[str(uuid.uuid4())] = np.zeros(2)
+    with pytest.raises(ValueError, match="match project"):
+        save_project(project, extra, tmp_path / "bad2.awavesq")
+
+
+@pytest.mark.parametrize(
+    "array",
+    [
+        np.array([1.0, np.nan]),
+        np.array([1 + 2j, 2 + 3j]),
+        np.array([object(), object()]),
+        np.zeros((2, 2, 2)),
+    ],
+)
+def test_project_archive_rejects_invalid_measurement_arrays(tmp_path, array) -> None:
+    project = Project(
+        "invalid",
+        measurements=(ProjectMeasurement(str(uuid.uuid4()), "bad", "recording", 48_000, 2, 1),),
+    )
+    with pytest.raises(ValueError, match="Measurement arrays"):
+        save_project(project, {project.measurements[0].measurement_id: array}, tmp_path / "bad.awavesq")
+
+
+def test_project_measurement_rejects_invalid_metadata() -> None:
+    with pytest.raises(ValueError, match="UUID"):
+        ProjectMeasurement("not-a-uuid", "test", "mmm", 48_000, 1, 1)
+    with pytest.raises(ValueError, match="kind"):
+        ProjectMeasurement(str(uuid.uuid4()), "test", "unknown", 48_000, 1, 1)
+
+
+def test_project_rejects_naive_timestamps() -> None:
+    with pytest.raises(ValueError, match="timezone"):
+        Project("test", created_at="2026-01-01T00:00:00", modified_at="2026-01-01T00:00:00")
+
+
+def test_project_archive_rejects_unsupported_version(tmp_path) -> None:
+    project, arrays = _project()
+    path = save_project(project, arrays, tmp_path / "version.awavesq")
+    rewritten = tmp_path / "bad-version.awavesq"
+    with zipfile.ZipFile(path) as source, zipfile.ZipFile(rewritten, "w") as target:
+        manifest = json.loads(source.read("manifest.json"))
+        manifest["format_version"] = 99
+        target.writestr("manifest.json", json.dumps(manifest))
+        for name in source.namelist():
+            if name != "manifest.json":
+                target.writestr(name, source.read(name))
+    with pytest.raises(ValueError, match="Unsupported AwaveSQ archive"):
+        load_project(rewritten)
+
+
+def test_project_archive_rejects_unsafe_paths(tmp_path) -> None:
+    path = tmp_path / "unsafe.awavesq"
+    with zipfile.ZipFile(path, "w") as archive:
+        archive.writestr("manifest.json", "{}")
+        archive.writestr("../escape.npy", b"no")
+    with pytest.raises(ValueError, match="unsafe path"):
+        load_project(path)
