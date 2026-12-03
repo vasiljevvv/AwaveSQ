@@ -305,3 +305,13 @@ DSP channel response phase is returned wrapped to [-pi, pi] rather than presenti
 The analytic result is cross-checked against the numerical phase derivative on a dense linear-frequency grid for a mixed PEQ, all-pass and high-shelf cascade. A separate regression verifies exact recovery of 15 ms delay on a 20 Hz…20 kHz logarithmic grid.
 
 **Verification:** CI run 47191222167 passed Ruff and all 253 tests on both Ubuntu and Windows with Python 3.12 for source commit `cd576af0623c948c38975012e5b06dad9837519d`. The subsequent commit `97bcecde1884c8c1ca2bcb051fc9f9caaa90a28b` changes documentation only.
+
+
+
+### Crossover alignment with explicit DSP phase controls
+
+A review found that `AnalyzeCrossoverPair` calculated its delay recommendation from measured phases alone, while the subsequent coherent-sum preview also applied user-specified polarity inversion and constant phase rotation. This could make the recommended delay inconsistent with the preview whenever either control was non-neutral.
+
+The workflow now incorporates the selected channels' polarity and 6-degree phase-rotation values into the phases used for delay-cycle selection. The same controls are then passed unchanged into the coherent-sum calculation. Added synthetic regressions verify the predicted 0.25 ms reference delay for a +90-degree reference rotation at 1 kHz, the -0.5 ms measured-channel delay for an inverted measured channel, and strict boolean validation for polarity.
+
+**Verification status:** implementation and tests are committed; a fresh Ubuntu/Windows CI run has not yet been returned. No test-pass claim is made for this change.
