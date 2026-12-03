@@ -30,10 +30,32 @@ class Biquad:
         return self.b0, self.b1, self.b2, self.a1, self.a2
 
 
+def _finite_real(value: object, name: str) -> float:
+    if isinstance(value, (bool, np.bool_)) or not isinstance(
+        value, (int, float, np.integer, np.floating)
+    ):
+        raise TypeError(f"{name} must be a real numeric value.")
+    result = float(value)
+    if not math.isfinite(result):
+        raise ValueError(f"{name} must be finite.")
+    return result
+
+
+def _numeric_array(values: np.ndarray, name: str, *, complex_ok: bool = False) -> np.ndarray:
+    raw = np.asarray(values)
+    allowed = "iufc" if complex_ok else "iuf"
+    if raw.dtype.kind not in allowed:
+        raise TypeError(f"{name} must contain numeric values.")
+    result = np.asarray(raw, dtype=np.complex128 if complex_ok else np.float64)
+    if not np.all(np.isfinite(result)):
+        raise ValueError(f"{name} must contain only finite values.")
+    return result
+
+
 def _validate_design(sample_rate_hz: float, frequency_hz: float, q: float) -> tuple[float, float, float]:
-    sample_rate = float(sample_rate_hz)
-    frequency = float(frequency_hz)
-    quality = float(q)
+    sample_rate = _finite_real(sample_rate_hz, "Sample rate")
+    frequency = _finite_real(frequency_hz, "Frequency")
+    quality = _finite_real(q, "Q")
     if not all(map(math.isfinite, (sample_rate, frequency, quality))):
         raise ValueError("Sample rate, frequency and Q must be finite.")
     if sample_rate < 8_000:
@@ -48,8 +70,8 @@ def _validate_design(sample_rate_hz: float, frequency_hz: float, q: float) -> tu
 def peaking_eq(sample_rate_hz: float, frequency_hz: float, gain_db: float, q: float) -> Biquad:
     """Design a RBJ peaking EQ section using the standard Audio EQ Cookbook."""
     sample_rate, frequency, quality = _validate_design(sample_rate_hz, frequency_hz, q)
-    gain = float(gain_db)
-    if not math.isfinite(gain) or not -24.0 <= gain <= 24.0:
+    gain = _finite_real(gain_db, "Peaking EQ gain")
+    if not -24.0 <= gain <= 24.0:
         raise ValueError("Peaking EQ gain must be in the range -24..24 dB.")
     amplitude = 10.0 ** (gain / 40.0)
     omega = 2.0 * math.pi * frequency / sample_rate
@@ -103,9 +125,9 @@ def frequency_response(
     sample_rate_hz: float,
 ) -> np.ndarray:
     """Return the complex cascade response without extrapolation or plotting."""
-    sample_rate = float(sample_rate_hz)
-    frequencies = np.asarray(frequencies_hz, dtype=np.float64)
-    if not math.isfinite(sample_rate) or sample_rate < 8_000:
+    sample_rate = _finite_real(sample_rate_hz, "Sample rate")
+    frequencies = _numeric_array(frequencies_hz, "Frequency axis")
+    if sample_rate < 8_000:
         raise ValueError("Sample rate must be finite and at least 8000 Hz.")
     if frequencies.ndim != 1 or not np.all(np.isfinite(frequencies)):
         raise ValueError("Frequency axis must be a finite one-dimensional array.")
@@ -126,9 +148,9 @@ def frequency_response(
 
 def magnitude_db(response: np.ndarray, floor_db: float = -160.0) -> np.ndarray:
     """Convert complex transfer values to dB with an explicit numerical floor."""
-    values = np.asarray(response, dtype=np.complex128)
-    floor = float(floor_db)
-    if not math.isfinite(floor) or floor >= 0:
+    values = _numeric_array(response, "Complex response", complex_ok=True)
+    floor = _finite_real(floor_db, "Magnitude floor")
+    if floor >= 0:
         raise ValueError("Magnitude floor must be a finite negative dB value.")
     magnitude = np.abs(values)
     return 20.0 * np.log10(np.maximum(magnitude, 10.0 ** (floor / 20.0)))
