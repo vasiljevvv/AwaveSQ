@@ -7,7 +7,13 @@ import zipfile
 import numpy as np
 import pytest
 
-from awavesq.domain.dsp import DspChannelConfig, DspEqBand, DspProfile
+from awavesq.domain.dsp import (
+    DspAllPassBand,
+    DspChannelConfig,
+    DspEqBand,
+    DspProfile,
+    DspShelfBand,
+)
 from awavesq.domain.project import Project, ProjectMeasurement, ProjectTargetCurve
 from awavesq.infrastructure.project_archive import (
     _load_measurement_array,
@@ -30,7 +36,15 @@ def _project() -> tuple[Project, dict[str, np.ndarray]]:
             DspProfile(
                 "Front stage",
                 48_000,
-                (DspChannelConfig("left", eq_bands=(DspEqBand(1_000.0, -2.0, 1.2),)),),
+                (
+                    DspChannelConfig(
+                        "left",
+                        eq_bands=(DspEqBand(1_000.0, -2.0, 1.2),),
+                        shelf_bands=(DspShelfBand("high_shelf", 8_000.0, 1.5, 0.8),),
+                        all_pass_bands=(DspAllPassBand(700.0, 0.9),),
+                        phase_rotation_deg=126.0,
+                    ),
+                ),
             ),
         ),
         target_curves=(
