@@ -49,6 +49,8 @@ def test_schema_validation_rejects_unknown_missing_and_out_of_range_values() -> 
         validate_tool_arguments(schema, {"channel_id": "front_left"})
     with pytest.raises(ValueError, match="exceeds its maximum"):
         validate_tool_arguments(schema, {"channel_id": "front_left", "gain_db": 24})
+    with pytest.raises(ValueError, match="must be finite"):
+        validate_tool_arguments(schema, {"channel_id": "front_left", "gain_db": float("nan")})
 
 
 def test_registry_rejects_duplicate_and_untrusted_tool_names() -> None:
