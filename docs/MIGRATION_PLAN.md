@@ -242,3 +242,6 @@ The migration audit found a mathematical defect in the legacy Linkwitz-Riley tar
 Regression tests now check the −6.0206 dB invariant for LR2/LR4/LR6/LR8, low/high magnitude complementarity, exact frequency-response agreement between synthesized IIR sections and ideal LR targets, extreme frequency-ratio stability, joint band-pass recovery, and absolute passband-level preservation.
 
 **Verification status:** code and tests are committed on the architecture branch. GitHub Actions has not returned a workflow run for the current PR head, and the repository cannot be cloned in this execution environment because DNS resolution for github.com is unavailable. These new tests are therefore not yet reported as passed; CI must run before merge.
+
+
+The crossover target and synthesis paths now account for bilinear-transform frequency warping when a sample rate is known. This makes the digital target agree with the actual IIR response across the measured band, not only near Fc. The joint band-pass objective also calculates log-frequency weights separately across its two disjoint transition windows, avoiding an artificial weighting contribution from the unmeasured gap between them. The response-comparison tests honor the evaluator's explicit −160 dB magnitude floor.
