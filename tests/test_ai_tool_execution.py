@@ -304,7 +304,7 @@ def test_completed_tool_is_not_misreported_as_failed_if_completion_audit_fails()
         ))
         executor = ToolExecutor(registry, FailingAudit("tool_completed"))
         pending = await executor.execute(
-            ModelToolCall("audit-complete", "update_profile", {})
+            ModelToolCall("audit-complete", "update_profile", {}), mode=AgentMode.EXECUTOR
         )
         assert pending.confirmation_id is not None
         result = await executor.resolve_confirmation(
@@ -331,7 +331,7 @@ def test_handler_failure_and_audit_failure_are_reported_as_ambiguous() -> None:
         ))
         executor = ToolExecutor(registry, FailingAudit("tool_failed"))
         pending = await executor.execute(
-            ModelToolCall("audit-fail", "write_project", {})
+            ModelToolCall("audit-fail", "write_project", {}), mode=AgentMode.EXECUTOR
         )
         assert pending.confirmation_id is not None
         result = await executor.resolve_confirmation(
@@ -477,7 +477,7 @@ def test_expired_confirmation_is_rejected_without_running_the_handler() -> None:
             registry, audit, confirmation_ttl_seconds=0.01
         )
         pending = await executor.execute(
-            ModelToolCall("expires", "update_profile", {})
+            ModelToolCall("expires", "update_profile", {}), mode=AgentMode.EXECUTOR
         )
         assert pending.confirmation_id is not None
         await asyncio.sleep(0.03)
@@ -513,7 +513,7 @@ def test_stale_project_state_rejects_approved_mutation() -> None:
         audit = RecordingAudit()
         executor = ToolExecutor(registry, audit)
         pending = await executor.execute(
-            ModelToolCall("stale", "update_profile", {})
+            ModelToolCall("stale", "update_profile", {}), mode=AgentMode.EXECUTOR
         )
         assert pending.confirmation_id is not None
         result = await executor.resolve_confirmation(
@@ -572,7 +572,7 @@ def test_approval_check_cannot_mutate_the_approved_handler_arguments() -> None:
         ))
         executor = ToolExecutor(registry, RecordingAudit())
         pending = await executor.execute(
-            ModelToolCall("guard-copy", "update_gain", {"gain_db": -3.0})
+            ModelToolCall("guard-copy", "update_gain", {"gain_db": -3.0}), mode=AgentMode.EXECUTOR
         )
         assert pending.confirmation_id is not None
         result = await executor.resolve_confirmation(
