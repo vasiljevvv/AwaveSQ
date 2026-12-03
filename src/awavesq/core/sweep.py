@@ -1,0 +1,535 @@
+"""Pure Sweep stimulus, signal analysis, phase and response-summing algorithms.
+
+Migrated from the legacy implementation as a characterized baseline. This module
+contains no audio-device access, UI or project-file I/O.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from fractions import Fraction
+import math
+
+import numpy as np
+from scipy.signal import fftconvolve, resample_poly
+
+
+@dataclass(frozen=True)
+class SweepStimulus:
+    audio: np.ndarray
+    sweep: np.ndarray
+    inverse_sweep: np.ndarray
+    reference_marker: np.ndarray
+    sample_rate: int
+    sweep_start_sample: int
+    marker_start_sample: int
+    marker_end_sample: int
+    sweep_channel: int
+    reference_channel: int = 1
+
+
+@dataclass(frozen=True)
+class TimingMarkers:
+    first_sample: int
+    second_sample: int
+    expected_separation_samples: int
+    observed_separation_samples: int
+    drift_ppm: float
+    correlation_first: float
+    correlation_second: float
+
+
+@dataclass(frozen=True)
+class SweepAnalysis:
+    frequencies_hz: np.ndarray
+    magnitude_db: np.ndarray
+    phase_rad: np.ndarray
+    group_delay_ms: np.ndarray
+    impulse_response: np.ndarray
+    impulse_time_seconds: np.ndarray
+    arrival_delay_ms: float
+    clock_drift_ppm: float
+    timing_markers: TimingMarkers
+
+
+def _validate_sample_rate(sample_rate: int) -> int:
+    rate = int(sample_rate)
+    if rate < 8000:
+        raise ValueError("Частота дискретизации Sweep должна быть не ниже 8 кГц.")
+    return rate
+
+
+def _log_sweep(sample_rate: int, duration_seconds: float, f_start_hz: float,
+               f_end_hz: float, level_dbfs: float) -> np.ndarray:
+    rate = _validate_sample_rate(sample_rate)
+    duration = float(duration_seconds)
+    f0, f1 = float(f_start_hz), float(f_end_hz)
+    level = float(level_dbfs)
+    if not np.isfinite(duration) or duration < 0.25 or duration > 30.0:
+        raise ValueError("Длительность Sweep должна быть в диапазоне 0,25…30 секунд.")
+    if not (0 < f0 < f1 < rate / 2.0):
+        raise ValueError("Границы частот Sweep должны быть положительными и ниже Nyquist.")
+    if not np.isfinite(level) or not -40.0 <= level <= -1.0:
+        raise ValueError("Пиковый уровень Sweep должен быть от −40 до −1 dBFS.")
+    count = int(round(duration * rate))
+    time_axis = np.arange(count, dtype=np.float64) / rate
+    logarithm = np.log(f1 / f0)
+    phase = (2.0 * np.pi * f0 * duration / logarithm) * (
+        np.exp(time_axis * logarithm / duration) - 1.0
+    )
+    sweep = np.sin(phase)
+    fade_count = max(1, min(int(rate * 0.025), count // 10))
+    fade = np.ones(count, dtype=np.float64)
+    ramp = np.sin(np.linspace(0.0, np.pi / 2.0, fade_count, endpoint=True)) ** 2
+    fade[:fade_count] = ramp
+    fade[-fade_count:] = ramp[::-1]
+    sweep *= fade
+    peak = float(np.max(np.abs(sweep)))
+    sweep *= (10.0 ** (level / 20.0)) / max(peak, 1e-12)
+    return sweep.astype(np.float32)
+
+
+def _make_marker(sample_rate: int, duration_seconds: float,
+                 f_start_hz: float, f_end_hz: float, level_dbfs: float) -> np.ndarray:
+    rate = _validate_sample_rate(sample_rate)
+    duration = float(duration_seconds)
+    f0, f1, level = float(f_start_hz), float(f_end_hz), float(level_dbfs)
+    if not np.isfinite(duration) or not 0.008 <= duration <= 0.2:
+        raise ValueError("Длительность временного маркера должна быть 8…200 мс.")
+    if not 0 < f0 < f1 < rate / 2.0:
+        raise ValueError("Частоты временного маркера должны быть ниже Nyquist.")
+    if not np.isfinite(level) or not -40.0 <= level <= -1.0:
+        raise ValueError("Уровень временного маркера должен быть от −40 до −1 dBFS.")
+    count = int(round(duration * rate))
+    time_axis = np.arange(count, dtype=np.float64) / rate
+    logarithm = np.log(f1 / f0)
+    phase = (2.0 * np.pi * f0 * duration / logarithm) * (
+        np.exp(time_axis * logarithm / duration) - 1.0
+    )
+    marker = np.sin(phase)
+    fade_count = max(1, min(int(rate * 0.003), count // 5))
+    fade = np.ones(count, dtype=np.float64)
+    ramp = np.sin(np.linspace(0.0, np.pi / 2.0, fade_count)) ** 2
+    fade[:fade_count] = ramp
+    fade[-fade_count:] = ramp[::-1]
+    marker *= fade
+    marker *= (10.0 ** (level / 20.0)) / max(float(np.max(np.abs(marker))), 1e-12)
+    return marker.astype(np.float32)
+
+
+def build_sweep_stimulus(
+    sample_rate: int = 48000,
+    *,
+    sweep_duration_seconds: float = 5.0,
+    start_frequency_hz: float = 20.0,
+    end_frequency_hz: float = 20000.0,
+    sweep_level_dbfs: float = -12.0,
+    marker_duration_seconds: float = 0.025,
+    marker_start_hz: float = 1500.0,
+    marker_end_hz: float = 12000.0,
+    marker_level_dbfs: float = -18.0,
+    guard_seconds: float = 0.20,
+    tail_seconds: float = 1.0,
+    sweep_channel: int = 0,
+) -> SweepStimulus:
+    """Create stereo playback: reference markers on R and sweep on selected L/R."""
+    rate = _validate_sample_rate(sample_rate)
+    if sweep_channel not in (0, 1):
+        raise ValueError("Канал Sweep должен быть 0 (L) или 1 (R).")
+    guard = int(round(float(guard_seconds) * rate))
+    tail = int(round(float(tail_seconds) * rate))
+    if guard < int(0.02 * rate) or tail < int(0.1 * rate):
+        raise ValueError("Guard должен быть ≥20 мс, хвост записи — ≥100 мс.")
+    sweep = _log_sweep(
+        rate, sweep_duration_seconds, start_frequency_hz, end_frequency_hz,
+        sweep_level_dbfs
+    )
+    marker = _make_marker(
+        rate, marker_duration_seconds, marker_start_hz, marker_end_hz,
+        marker_level_dbfs
+    )
+    marker_start = guard
+    sweep_start = marker_start + marker.size + guard
+    marker_end = sweep_start + sweep.size + guard
+    total = marker_end + marker.size + tail
+    audio = np.zeros((total, 2), dtype=np.float32)
+    audio[marker_start:marker_start + marker.size, 1] = marker
+    audio[sweep_start:sweep_start + sweep.size, sweep_channel] += sweep
+    audio[marker_end:marker_end + marker.size, 1] += marker
+
+    # Exponential sweep inverse: time reversal with the inverse frequency weighting.
+    reverse_time = np.arange(sweep.size, dtype=np.float64) / rate
+    inverse = sweep[::-1].astype(np.float64) * np.exp(
+        -reverse_time * np.log(float(end_frequency_hz) / float(start_frequency_hz))
+        / float(sweep_duration_seconds)
+    )
+    convolution = fftconvolve(sweep.astype(np.float64), inverse, mode="full")
+    peak = float(np.max(np.abs(convolution)))
+    if not np.isfinite(peak) or peak <= 1e-12:
+        raise RuntimeError("Не удалось нормировать обратный фильтр Sweep.")
+    inverse /= peak
+    return SweepStimulus(
+        audio=audio,
+        sweep=sweep,
+        inverse_sweep=inverse.astype(np.float32),
+        reference_marker=marker,
+        sample_rate=rate,
+        sweep_start_sample=sweep_start,
+        marker_start_sample=marker_start,
+        marker_end_sample=marker_end,
+        sweep_channel=sweep_channel,
+    )
+
+
+def detect_timing_markers(
+    recording: np.ndarray,
+    marker: np.ndarray,
+    expected_separation_samples: int,
+    *,
+    max_drift_ppm: float = 5000.0,
+    first_search_samples: int | None = None,
+    sample_rate: int = 48000,
+) -> TimingMarkers:
+    """Detect pre/post acoustic markers with matched filtering and estimate clock drift."""
+    signal = np.asarray(recording, dtype=np.float64).reshape(-1)
+    reference = np.asarray(marker, dtype=np.float64).reshape(-1)
+    expected = int(expected_separation_samples)
+    if signal.size < reference.size * 2 or reference.size < 32:
+        raise ValueError("Запись слишком короткая для обнаружения двух временных маркеров.")
+    if expected <= reference.size:
+        raise ValueError("Ожидаемое расстояние между маркерами некорректно.")
+    if not np.all(np.isfinite(signal)) or not np.all(np.isfinite(reference)):
+        raise ValueError("Запись или маркер содержит NaN/Inf.")
+    energy = float(np.dot(reference, reference))
+    if energy <= 1e-12:
+        raise ValueError("Опорный маркер не содержит измерительной энергии.")
+    correlation = np.abs(fftconvolve(signal, reference[::-1], mode="valid"))
+    correlation /= max(np.sqrt(energy), 1e-12)
+    first_limit = min(
+        correlation.size,
+        int(first_search_samples) if first_search_samples is not None
+        else min(
+            signal.size, int(1.0 * int(sample_rate)),
+            max(1, expected // 2),
+        ),
+    )
+    if first_limit < 1:
+        raise ValueError("Не найдено окно поиска первого маркера.")
+    first = int(np.argmax(correlation[:first_limit]))
+    tolerance = max(
+        int(reference.size),
+        int(round(expected * float(max_drift_ppm) / 1_000_000.0)) + int(0.02 * int(sample_rate)),
+    )
+    second_center = first + expected
+    second_low = max(first + reference.size, second_center - tolerance)
+    second_high = min(correlation.size, second_center + tolerance + 1)
+    if second_high <= second_low:
+        raise ValueError("Второй временной маркер отсутствует в записи.")
+    second = second_low + int(np.argmax(correlation[second_low:second_high]))
+    observed = second - first
+    drift = (observed / float(expected) - 1.0) * 1_000_000.0
+    if abs(drift) > float(max_drift_ppm):
+        raise ValueError(
+            f"Clock drift {drift:+.0f} ppm превышает предел ±{max_drift_ppm:.0f} ppm."
+        )
+    return TimingMarkers(
+        first_sample=first,
+        second_sample=second,
+        expected_separation_samples=expected,
+        observed_separation_samples=observed,
+        drift_ppm=float(drift),
+        correlation_first=float(correlation[first]),
+        correlation_second=float(correlation[second]),
+    )
+
+
+def correct_clock_drift(
+    recording: np.ndarray, markers: TimingMarkers
+) -> tuple[np.ndarray, float]:
+    """Resample the recording to the output-clock timebase using both markers."""
+    signal = np.asarray(recording, dtype=np.float32).reshape(-1)
+    if signal.size < 2:
+        raise ValueError("Запись слишком короткая для коррекции clock drift.")
+    ratio = markers.expected_separation_samples / float(markers.observed_separation_samples)
+    fraction = Fraction(ratio).limit_denominator(1_000_000)
+    corrected = resample_poly(signal, fraction.numerator, fraction.denominator)
+    return corrected.astype(np.float32, copy=False), float(markers.drift_ppm)
+
+
+def deconvolve_sweep(
+    recording: np.ndarray,
+    sweep: np.ndarray,
+    inverse_sweep: np.ndarray,
+    sweep_start_sample: int,
+    *,
+    tail_samples: int | None = None,
+) -> tuple[np.ndarray, float]:
+    """Extract an impulse response and arrival delay from a recorded sweep."""
+    signal = np.asarray(recording, dtype=np.float64).reshape(-1)
+    excitation = np.asarray(sweep, dtype=np.float64).reshape(-1)
+    inverse = np.asarray(inverse_sweep, dtype=np.float64).reshape(-1)
+    start = int(sweep_start_sample)
+    if excitation.size < 128 or inverse.shape != excitation.shape:
+        raise ValueError("Sweep и обратный фильтр имеют некорректную длину.")
+    if start < 0 or start + excitation.size > signal.size:
+        raise ValueError("Позиция Sweep выходит за границы записи.")
+    tail = int(tail_samples if tail_samples is not None else signal.size - start - excitation.size)
+    if tail < 0:
+        raise ValueError("Хвост записи не может быть отрицательным.")
+    segment = signal[start:min(signal.size, start + excitation.size + tail)]
+    convolution = fftconvolve(segment, inverse, mode="full")
+    impulse_start = excitation.size - 1
+    impulse = convolution[impulse_start:]
+    if impulse.size < 32 or not np.all(np.isfinite(impulse)):
+        raise ValueError("Не удалось извлечь корректную импульсную характеристику.")
+    peak_index = int(np.argmax(np.abs(impulse)))
+    return impulse.astype(np.float32), float(peak_index)
+
+
+def analyze_sweep_recording(
+    recording: np.ndarray,
+    stimulus: SweepStimulus,
+    *,
+    max_drift_ppm: float = 5000.0,
+) -> SweepAnalysis:
+    """Correct clock drift, deconvolve the sweep, and return magnitude/phase/arrival."""
+    signal = np.asarray(recording, dtype=np.float32).reshape(-1)
+    expected_delta = stimulus.marker_end_sample - stimulus.marker_start_sample
+    markers = detect_timing_markers(
+        signal, stimulus.reference_marker, expected_delta,
+        max_drift_ppm=max_drift_ppm,
+        first_search_samples=min(
+            signal.size,
+            stimulus.marker_start_sample + int(0.10 * stimulus.sample_rate),
+        ),
+        sample_rate=stimulus.sample_rate,
+    )
+    corrected, drift = correct_clock_drift(signal, markers)
+    # First marker is the acoustic time origin. Preserve its offset in the
+    # corrected recording; the pre/post markers remove linear clock-rate error.
+    corrected_first = int(round(
+        markers.first_sample * markers.expected_separation_samples
+        / float(markers.observed_separation_samples)
+    ))
+    # Start deconvolution 100 ms before the expected sweep arrival. This
+    # preserves negative relative arrivals when the measured driver is closer
+    # to the microphone than the right-CDT timing-reference speaker.
+    guard_samples = (
+        stimulus.sweep_start_sample
+        - stimulus.marker_start_sample
+        - stimulus.reference_marker.size
+    )
+    pre_roll_samples = min(
+        int(round(0.100 * stimulus.sample_rate)),
+        max(1, guard_samples // 2),
+    )
+    sweep_start = corrected_first + (
+        stimulus.sweep_start_sample - stimulus.marker_start_sample
+    ) - pre_roll_samples
+    ir, arrival_samples = deconvolve_sweep(
+        corrected, stimulus.sweep, stimulus.inverse_sweep, sweep_start
+    )
+    fft_size = 1 << int(np.ceil(np.log2(max(4096, ir.size))))
+    spectrum = np.fft.rfft(ir * np.hanning(ir.size), n=fft_size)
+    frequencies = np.fft.rfftfreq(fft_size, 1.0 / stimulus.sample_rate)
+    magnitude = 20.0 * np.log10(np.maximum(np.abs(spectrum), 1e-12))
+    phase = np.unwrap(np.angle(spectrum))
+    angular_frequency = 2.0 * np.pi * frequencies
+    group_delay_ms = -1000.0 * np.gradient(phase, angular_frequency)
+    times = (np.arange(ir.size, dtype=float) - pre_roll_samples) / stimulus.sample_rate
+    arrival_ms = 1000.0 * (arrival_samples - pre_roll_samples) / stimulus.sample_rate
+    return SweepAnalysis(
+        frequencies_hz=frequencies,
+        magnitude_db=magnitude,
+        phase_rad=phase,
+        group_delay_ms=group_delay_ms,
+        impulse_response=ir,
+        impulse_time_seconds=times,
+        arrival_delay_ms=float(arrival_ms),
+        clock_drift_ppm=float(drift),
+        timing_markers=markers,
+    )
+
+
+@dataclass(frozen=True)
+class PhaseAlignment:
+    phase_difference_deg: float
+    delay_to_add_to_reference_ms: float
+    residual_phase_deg: float
+
+
+def phase_at_frequency(analysis: SweepAnalysis, frequency_hz: float) -> float:
+    """Interpolate unwrapped phase on a logarithmic frequency axis."""
+    frequency = float(frequency_hz)
+    if not math.isfinite(frequency) or frequency <= 0:
+        raise ValueError("Частота для анализа фазы должна быть положительной.")
+    f = np.asarray(analysis.frequencies_hz, dtype=float)
+    phase = np.asarray(analysis.phase_rad, dtype=float)
+    valid = np.isfinite(f) & np.isfinite(phase) & (f > 0)
+    if np.count_nonzero(valid) < 2:
+        raise ValueError("Недостаточно валидных точек для интерполяции фазы.")
+    f, phase = f[valid], phase[valid]
+    order = np.argsort(f)
+    f, phase = f[order], phase[order]
+    if frequency < f[0] or frequency > f[-1]:
+        raise ValueError(
+            f"Частота {frequency:.1f} Hz находится вне измеренного диапазона "
+            f"{f[0]:.1f}…{f[-1]:.1f} Hz."
+        )
+    return float(np.interp(np.log(frequency), np.log(f), phase))
+
+
+def calculate_phase_alignment(
+    reference_phase_rad: float,
+    measured_phase_rad: float,
+    frequency_hz: float,
+    *,
+    arrival_difference_ms: float = 0.0,
+) -> PhaseAlignment:
+    """Find a phase-cycle-consistent delay to add to the reference channel.
+
+    Positive delay means delay the reference channel; negative delay means
+    delay the measured channel by the absolute value. The arrival-time
+    difference selects the physically nearest 2π phase-cycle solution.
+    """
+    reference = float(reference_phase_rad)
+    measured = float(measured_phase_rad)
+    frequency = float(frequency_hz)
+    arrival = float(arrival_difference_ms) / 1000.0
+    if not all(map(math.isfinite, (reference, measured, frequency, arrival))):
+        raise ValueError("Фазовые данные и задержка должны быть конечными числами.")
+    if frequency <= 0:
+        raise ValueError("Частота сведения должна быть положительной.")
+    phase_delta = reference - measured
+    base_delay = phase_delta / (2.0 * np.pi * frequency)
+    cycle_period = 1.0 / frequency
+    cycle = int(round((arrival - base_delay) / cycle_period))
+    delay_seconds = base_delay + cycle * cycle_period
+    corrected_reference_phase = reference - 2.0 * np.pi * frequency * delay_seconds
+    residual = (corrected_reference_phase - measured + np.pi) % (2.0 * np.pi) - np.pi
+    original = (measured - reference + np.pi) % (2.0 * np.pi) - np.pi
+    return PhaseAlignment(
+        phase_difference_deg=float(np.degrees(original)),
+        delay_to_add_to_reference_ms=float(delay_seconds * 1000.0),
+        residual_phase_deg=float(np.degrees(residual)),
+    )
+
+
+@dataclass(frozen=True)
+class SweepSumResponse:
+    frequencies_hz: np.ndarray
+    magnitude_db: np.ndarray
+    phase_rad: np.ndarray
+    component_ids: tuple[str, ...]
+
+
+def coherent_sum_responses(
+    analyses: dict[str, SweepAnalysis],
+    *,
+    gains_db: dict[str, float] | None = None,
+    delays_ms: dict[str, float] | None = None,
+    polarity_inverted: dict[str, bool] | None = None,
+    phase_rotation_deg: dict[str, float] | None = None,
+    frequency_min_hz: float = 20.0,
+    frequency_max_hz: float = 20000.0,
+    points: int = 2000,
+) -> SweepSumResponse:
+    """Coherently sum complex acoustic responses on their common measured band.
+
+    Optional gain/delay/polarity values are additional adjustments applied to
+    the measured responses; they are not inferred from normalized MMM data.
+    No frequency extrapolation is performed.
+    """
+    if not isinstance(analyses, dict) or len(analyses) < 2:
+        raise ValueError("Для когерентного суммирования нужны минимум два Sweep-измерения.")
+    low = float(frequency_min_hz)
+    high = float(frequency_max_hz)
+    if not (math.isfinite(low) and math.isfinite(high) and 0 < low < high):
+        raise ValueError("Частотное окно суммирования некорректно.")
+    if int(points) < 128 or int(points) > 20000:
+        raise ValueError("Сетка суммирования должна содержать 128…20000 точек.")
+    cleaned = {}
+    for component_id, analysis in analyses.items():
+        f = np.asarray(analysis.frequencies_hz, dtype=float)
+        m = np.asarray(analysis.magnitude_db, dtype=float)
+        p = np.asarray(analysis.phase_rad, dtype=float)
+        valid = np.isfinite(f) & np.isfinite(m) & np.isfinite(p) & (f > 0)
+        if np.count_nonzero(valid) < 2:
+            raise ValueError(f"Недостаточно валидных данных Sweep для {component_id}.")
+        order = np.argsort(f[valid])
+        f, m, p = f[valid][order], m[valid][order], p[valid][order]
+        cleaned[str(component_id)] = (f, m, p)
+    common_low = max(low, *(float(values[0][0]) for values in cleaned.values()))
+    common_high = min(high, *(float(values[0][-1]) for values in cleaned.values()))
+    if common_high <= common_low:
+        raise ValueError("Sweep-измерения не имеют общего частотного диапазона.")
+    grid = np.geomspace(common_low, common_high, int(points))
+    total = np.zeros(grid.size, dtype=np.complex128)
+    gains_db = gains_db or {}
+    delays_ms = delays_ms or {}
+    polarity_inverted = polarity_inverted or {}
+    phase_rotation_deg = phase_rotation_deg or {}
+    for component_id, (f, magnitude, phase) in cleaned.items():
+        mag = np.interp(np.log(grid), np.log(f), magnitude)
+        ph = np.interp(np.log(grid), np.log(f), phase)
+        gain = float(gains_db.get(component_id, 0.0))
+        delay = float(delays_ms.get(component_id, 0.0))
+        rotation = float(phase_rotation_deg.get(component_id, 0.0))
+        if not math.isfinite(gain) or not math.isfinite(delay):
+            raise ValueError(f"{component_id}: Gain и Delay должны быть конечными числами.")
+        if not math.isfinite(rotation) or not 0.0 <= rotation <= 360.0 or not np.isclose(rotation / 6.0, round(rotation / 6.0), atol=1e-8):
+            raise ValueError(f"{component_id}: Phase Rotation должен быть 0…360° с шагом 6°.")
+        polarity = -1.0 if bool(polarity_inverted.get(component_id, False)) else 1.0
+        transfer = (10.0 ** (mag / 20.0)) * np.exp(1j * ph)
+        transfer *= 10.0 ** (gain / 20.0)
+        transfer *= polarity * np.exp(-1j * 2.0 * np.pi * grid * delay / 1000.0)
+        transfer *= np.exp(1j * np.deg2rad(rotation))
+        total += transfer
+    summed_magnitude = 20.0 * np.log10(np.maximum(np.abs(total), 1e-12))
+    summed_phase = np.unwrap(np.angle(total))
+    return SweepSumResponse(
+        frequencies_hz=grid,
+        magnitude_db=summed_magnitude,
+        phase_rad=summed_phase,
+        component_ids=tuple(cleaned.keys()),
+    )
+
+
+def coherent_sum_crossover_pair(
+    analyses: dict[str, SweepAnalysis],
+    first_id: str,
+    second_id: str,
+    crossover_hz: float,
+    *,
+    octave_width: float = 1.0,
+    points: int = 512,
+    gains_db: dict[str, float] | None = None,
+    delays_ms: dict[str, float] | None = None,
+    polarity_inverted: dict[str, bool] | None = None,
+    phase_rotation_deg: dict[str, float] | None = None,
+) -> SweepSumResponse:
+    """Sum exactly two adjacent drivers in a local band around their crossover.
+
+    octave_width is the total width in octaves (1.0 means Fc/√2…Fc·√2).
+    A pair-only API makes it harder for callers to accidentally combine
+    unrelated bands or left/right channels into one misleading full-range sum.
+    """
+    if first_id == second_id:
+        raise ValueError("Для сведения нужны два разных динамика.")
+    if first_id not in analyses or second_id not in analyses:
+        raise ValueError("Нет Sweep-измерения одного из выбранных динамиков.")
+    center = float(crossover_hz)
+    width = float(octave_width)
+    if not math.isfinite(center) or center <= 0:
+        raise ValueError("Частота раздела должна быть положительной.")
+    if not math.isfinite(width) or not 0 < width <= 4:
+        raise ValueError("Ширина окна должна быть больше 0 и не более 4 октав.")
+    ratio = 2.0 ** (width / 2.0)
+    return coherent_sum_responses(
+        {first_id: analyses[first_id], second_id: analyses[second_id]},
+        frequency_min_hz=center / ratio,
+        frequency_max_hz=center * ratio,
+        points=points,
+        gains_db=gains_db, delays_ms=delays_ms,
+        polarity_inverted=polarity_inverted,
+        phase_rotation_deg=phase_rotation_deg,
+    )
