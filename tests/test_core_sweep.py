@@ -666,3 +666,17 @@ def test_timing_marker_detection_validates_confidence_threshold() -> None:
         sweep.detect_timing_markers(
             np.zeros(50_000), marker, 20_000, min_correlation=1.1
         )
+
+
+
+def test_coherent_sum_rejects_missing_or_mismatched_timing_identity() -> None:
+    from dataclasses import replace
+
+    first = _analysis(0.0)
+    different_reference = replace(first, timing_reference_id="other_reference")
+    with pytest.raises(ValueError, match="разные временными опорами"):
+        sweep.coherent_sum_responses({"first": first, "second": different_reference})
+
+    unknown = replace(first, timing_reference_id=None, timing_session_id=None)
+    with pytest.raises(ValueError, match="отсутствует ID общей временной опоры"):
+        sweep.coherent_sum_responses({"first": first, "second": unknown})
