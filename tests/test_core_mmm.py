@@ -204,3 +204,13 @@ def test_mmm_rejects_boolean_reference_band_frequency() -> None:
             signal * 0.5, signal, 48_000, segment_length=4096,
             hop_length=2048, reference_band_hz=(True, 1000.0),
         )
+
+
+def test_mmm_rejects_spectral_overflow_in_finite_input() -> None:
+    extreme = np.full(12_288, 1e160, dtype=np.float64)
+    reference = np.random.default_rng(42).normal(size=12_288)
+    with pytest.raises(ValueError, match="численное переполнение"):
+        analyze_mmm_recording(
+            extreme, reference, 48_000,
+            segment_length=4096, hop_length=2048,
+        )
