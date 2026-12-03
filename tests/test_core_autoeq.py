@@ -190,3 +190,34 @@ def test_autoeq_rejects_non_boolean_validity_mask() -> None:
             frequencies, np.zeros(300), _flat_target(),
             valid_mask=np.ones(300, dtype=float),
         )
+
+
+def test_autoeq_downweights_low_confidence_measurement_regions() -> None:
+    frequencies = np.geomspace(20.0, 20_000.0, 800)
+    defect = peaking_eq(48_000, 1_000.0, 8.0, 1.0)
+    measured = magnitude_db(frequency_response([defect], frequencies, 48_000))
+    weights = np.ones(frequencies.size)
+    weights[(frequencies >= 850.0) & (frequencies <= 1_150.0)] = 0.001
+    result = design_auto_eq(
+        frequencies, measured, _flat_target(),
+        AutoEqSettings(
+            frequency_min_hz=100.0,
+            frequency_max_hz=10_000.0,
+            max_filters=3,
+            smoothing_octaves=0.0,
+        ),
+        confidence_weights=weights,
+    )
+    assert result.initial_rms_error_db < 0.5
+    assert result.filters == ()
+
+
+def test_autoeq_rejects_invalid_confidence_weights() -> None:
+    frequencies = np.geomspace(20.0, 20_000.0, 300)
+    weights = np.ones(300)
+    weights[20] = np.nan
+    with pytest.raises(ValueError, match="confidence weights"):
+        design_auto_eq(
+            frequencies, np.zeros(300), _flat_target(),
+            confidence_weights=weights,
+        )
