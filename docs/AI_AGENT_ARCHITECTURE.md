@@ -415,7 +415,7 @@ Cloud transport errors expose only HTTP status codes. Provider response bodies a
 - Added an infrastructure service that joins the per-user preferences store, OS credential service, configured model factory and explicit connection-check use case.
 - Added a standalone PySide6 settings page for YandexGPT, GigaChat and DeepSeek. The provider selector starts at **not selected**; no implicit Yandex default is presented or persisted.
 - The page supports provider-specific model options, masked credential entry, save/delete, credential-presence status and an explicit connection test. The test runs off the GUI thread and sends only the synthetic connectivity prompt defined by the application use case.
-- PySide6 is an optional desktop extra; the numerical core and application/domain layers do not import Qt. A standalone `awavesq-ai-settings` entry point is provided for Windows while the main application shell is still being built.
+- PySide6 Essentials is an optional desktop extra; the numerical core and application/domain layers do not import Qt. A standalone `awavesq-ai-settings` entry point is provided for Windows while the main application shell is still being built.
 - The current credential-vault composition adapter uses Windows Credential Manager and deliberately fails on other operating systems; macOS/Linux secure-store adapters are not implemented.
 - Hardened `RunAssistantTurn`: a cloud route now requires an explicit `CloudProvider`. It no longer defaults silently to Yandex. A regression test covers the missing-selection case.
 - CI for the new settings service, UI integration and explicit-provider requirement is pending for the current branch head. The last confirmed full cross-platform run is CI #489 on the previous head.
