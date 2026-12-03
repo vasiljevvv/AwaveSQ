@@ -7,6 +7,7 @@ from awavesq.core.channel_response import (
     cascade_group_delay_ms,
     group_delay_ms,
 )
+from awavesq.core.filters import all_pass, frequency_response, high_shelf, peaking_eq
 from awavesq.domain.dsp import (
     DspAllPassBand,
     DspChannelConfig,
@@ -158,4 +159,22 @@ def test_calculated_channel_group_delay_is_not_phase_unwrap_limited() -> None:
     # correctly unwrapped phase on a grid too sparse for a 15 ms delay.
     np.testing.assert_allclose(
         result.phase_rad, np.angle(result.complex_response), atol=1e-12
+    )
+
+
+def test_analytic_cascade_group_delay_matches_dense_phase_derivative() -> None:
+    sample_rate = 48_000
+    sections = (
+        peaking_eq(sample_rate, 1_000.0, 5.0, 2.0),
+        all_pass(sample_rate, 2_200.0, 1.3),
+        high_shelf(sample_rate, 8_000.0, 2.0, 0.8),
+    )
+    frequencies = np.linspace(20.0, 20_000.0, 20_001)
+    response = frequency_response(sections, frequencies, sample_rate)
+    numerical = group_delay_ms(response, frequencies)
+    analytic = cascade_group_delay_ms(
+        sections, frequencies, sample_rate, delay_ms=3.25
+    )
+    np.testing.assert_allclose(
+        analytic[2:-2], numerical[2:-2] + 3.25, atol=2e-5
     )
