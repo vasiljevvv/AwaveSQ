@@ -180,9 +180,8 @@ def analyze_mmm_recording(
     finite = np.isfinite(response)
     if np.count_nonzero(finite) < 10:
         raise ValueError("Недостаточная энергия тестового сигнала для расчёта АЧХ.")
-    response[~finite] = np.interp(
-        frequencies[~finite], frequencies[finite], response[finite]
-    )
+    # Keep bins below the reference-noise floor invalid. Interpolating these
+    # bins would manufacture plausible-looking data and let AutoEQ optimize it.
     calibrated = response.copy()
     if calibration is not None:
         calibrated += calibration.correction_at(frequencies)
@@ -200,6 +199,7 @@ def analyze_mmm_recording(
         raise ValueError("Некорректная опорная полоса нормировки MMM.")
     reference_mask = (
         (frequencies >= reference_low) & (frequencies <= reference_high)
+        & np.isfinite(calibrated)
     )
     if np.count_nonzero(reference_mask) < 3:
         raise ValueError(
