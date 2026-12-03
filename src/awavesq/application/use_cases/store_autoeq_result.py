@@ -86,6 +86,7 @@ class StoreAutoEqResult:
             target_curve_id=target_curve_id,
             response_measurement_id=response_id,
             sample_rate_hz=settings.sample_rate_hz,
+            settings=settings,
             filters=tuple(
                 DspEqBand(
                     frequency_hz=float(item.frequency_hz),
