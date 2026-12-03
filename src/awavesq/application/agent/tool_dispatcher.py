@@ -6,7 +6,7 @@ from awavesq.application.agent.tool_executor import (
     ToolExecutionStatus,
     ToolExecutor,
 )
-from awavesq.application.ports.ai_model import ModelResponse, ModelToolCall
+from awavesq.application.ports.ai_model import ModelBackend, ModelResponse, ModelToolCall
 
 
 class ToolCallDispatcher:
@@ -25,6 +25,8 @@ class ToolCallDispatcher:
     async def dispatch(self, response: ModelResponse) -> tuple[ToolExecutionResult, ...]:
         if not isinstance(response, ModelResponse):
             raise TypeError("response must be a ModelResponse.")
+        if not isinstance(response.backend, ModelBackend):
+            raise TypeError("response.backend must be a ModelBackend.")
         calls = response.tool_calls
         if not isinstance(calls, tuple):
             raise TypeError("response.tool_calls must be a tuple.")
