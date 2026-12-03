@@ -120,6 +120,9 @@ def profile_from_dict(payload: dict[str, Any]) -> DspProfile:
                     eq_bands=tuple(bands),
                     shelf_bands=tuple(shelves),
                     all_pass_bands=tuple(all_pass_bands),
+                    phase_rotation_deg=_require_number(
+                        channel.get("phase_rotation_deg", 0.0), "phase_rotation_deg"
+                    ),
                 )
             )
 
