@@ -98,3 +98,8 @@ Project loading now opens each NPY member as a seekable ZIP stream, validates it
 ## Archive corruption coverage
 
 The archive test suite now covers two distinct failure modes: an intact ZIP container whose NPY member is shorter than its declared measurement shape, and a physically truncated ZIP container. The first must fail during NPY header/payload validation before NumPy array allocation; the second must be surfaced as a project-load error. These tests complement duplicate-entry, unsafe-path, oversized-manifest, unsupported-version, invalid-dtype/shape and failed-atomic-save coverage. The new tests are awaiting cross-platform CI.
+
+
+## Save durability
+
+After the ZIP writer closes the temporary archive, the save path now flushes and calls fsync on the completed temporary file before atomically replacing the destination. This improves durability against process/system interruption after a reported successful write; it does not replace filesystem guarantees for directory metadata or provide a historical backup copy. The change is awaiting cross-platform CI.
