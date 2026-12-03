@@ -64,7 +64,11 @@ def _wait_for(widget: AssistantConversationWidget, marker: str) -> None:
     poll = QTimer()
     poll.setInterval(10)
     poll.timeout.connect(
-        lambda: loop.quit() if marker in widget.transcript.toPlainText() else None
+        lambda: loop.quit()
+        if marker in widget.transcript.toPlainText()
+        and widget._worker is not None
+        and widget._worker.isFinished()
+        else None
     )
     poll.start()
     QTimer.singleShot(5_000, loop.quit)
