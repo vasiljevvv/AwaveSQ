@@ -10,6 +10,7 @@ import math
 
 import numpy as np
 from scipy.optimize import least_squares
+from scipy.signal import butter
 
 from awavesq.core.filters import Biquad, frequency_response, high_pass, low_pass, magnitude_db
 
@@ -73,16 +74,33 @@ def acoustic_crossover_target(
     if not isinstance(family, str):
         raise TypeError("Filter family must be a string.")
     key = family.strip().lower().replace("-", "").replace(" ", "")
-    ratio = frequencies / fc
+    log_ratio = np.log(frequencies) - math.log(fc)
     if key in ("linkwitzriley", "lr"):
-        denominator = (1.0 + ratio**4) ** (int(order) / 4.0)
-    elif key == "butterworth":
-        denominator = np.sqrt(1.0 + ratio ** (2 * int(order)))
-    else:
-        raise ValueError("Supported acoustic target families are Linkwitz-Riley and Butterworth.")
-    if alignment == "lowpass":
-        return 1.0 / denominator
-    return ratio**int(order) / denominator
+        # A true LR-N target is the squared magnitude of a Butterworth N/2
+        # prototype. Both branches are therefore -6.0206 dB at Fc.
+        exponent = int(order) * log_ratio
+        if alignment == "lowpass":
+            return np.exp(-np.logaddexp(0.0, exponent))
+        return np.exp(-np.logaddexp(0.0, -exponent))
+    if key == "butterworth":
+        exponent = 2 * int(order) * log_ratio
+        if alignment == "lowpass":
+            return np.exp(-0.5 * np.logaddexp(0.0, exponent))
+        return np.exp(-0.5 * np.logaddexp(0.0, -exponent))
+    raise ValueError("Supported acoustic target families are Linkwitz-Riley and Butterworth.")
+
+
+def _design_lr_sections(
+    sample_rate_hz: float, cutoff_hz: float, order: int, alignment: str
+) -> tuple[Biquad, ...]:
+    """Build the exact LR-N transfer as two cascaded Butterworth N/2 filters."""
+    kind = "lowpass" if alignment == "lowpass" else "highpass"
+    sos = butter(order // 2, cutoff_hz, btype=kind, fs=sample_rate_hz, output="sos")
+    sections: list[Biquad] = []
+    for row in sos:
+        b0, b1, b2, a0, a1, a2 = (float(value) for value in row)
+        sections.append(Biquad(b0 / a0, b1 / a0, b2 / a0, a1 / a0, a2 / a0))
+    return tuple(sections + sections)
 
 
 def synthesize_acoustic_crossover(
@@ -165,11 +183,9 @@ def synthesize_acoustic_crossover(
     key = family.strip().lower().replace("-", "").replace(" ", "")
 
     if key in ("linkwitzriley", "lr"):
-        fixed_q = 1.0 / math.sqrt(2.0)
-
         def build(parameters: np.ndarray) -> tuple[Biquad, ...]:
             cutoff = float(np.exp(parameters[0]))
-            return tuple(kind(sample_rate, cutoff, fixed_q) for _ in range(section_count))
+            return _design_lr_sections(sample_rate, cutoff, acoustic_order, alignment)
 
         def residual(parameters: np.ndarray) -> np.ndarray:
             response = frequency_response(build(parameters), fit_f, sample_rate)
@@ -355,10 +371,9 @@ def synthesize_acoustic_bandpass(
 
     def build_lr(parameters: np.ndarray) -> tuple[Biquad, ...]:
         hp_cutoff, lp_cutoff = np.exp(parameters)
-        q = 1.0 / math.sqrt(2.0)
-        return tuple(
-            [high_pass(sample_rate, float(hp_cutoff), q) for _ in range(hp_sections)]
-            + [low_pass(sample_rate, float(lp_cutoff), q) for _ in range(lp_sections)]
+        return (
+            _design_lr_sections(sample_rate, float(hp_cutoff), int(highpass_order), "highpass")
+            + _design_lr_sections(sample_rate, float(lp_cutoff), int(lowpass_order), "lowpass")
         )
 
     def residual_lr(parameters: np.ndarray) -> np.ndarray:
