@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import math
+from numbers import Real
 
 from awavesq.core.sweep import (
     PhaseAlignment,
@@ -82,7 +83,7 @@ class AnalyzeCrossoverPair:
             if not isinstance(inverted, bool):
                 raise TypeError("Polarity inversion values must be booleans.")
             rotation = phase_rotation_deg.get(channel_id, 0.0)
-            if isinstance(rotation, bool) or not isinstance(rotation, (int, float)):
+            if isinstance(rotation, bool) or not isinstance(rotation, Real):
                 raise TypeError("Phase rotation values must be real numeric values.")
             if not math.isfinite(float(rotation)):
                 raise ValueError("Phase rotation values must be finite.")
