@@ -84,10 +84,19 @@ class AutoEqResult:
             object.__setattr__(self, name, values)
         if self.valid_mask is not None:
             mask = np.array(self.valid_mask, dtype=bool, copy=True)
+            if mask.shape != self.frequencies_hz.shape:
+                raise ValueError("AutoEQ result validity mask must match the frequency axis.")
             mask.setflags(write=False)
             object.__setattr__(self, "valid_mask", mask)
         if self.confidence_weights is not None:
             weights = np.array(self.confidence_weights, dtype=np.float64, copy=True)
+            if (
+                weights.shape != self.frequencies_hz.shape
+                or not np.all(np.isfinite(weights))
+                or np.any(weights < 0.0)
+                or np.any(weights > 1.0)
+            ):
+                raise ValueError("AutoEQ result confidence weights must match the frequency axis and be in 0..1.")
             weights.setflags(write=False)
             object.__setattr__(self, "confidence_weights", weights)
 
