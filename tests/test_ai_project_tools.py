@@ -15,6 +15,7 @@ from awavesq.domain.dsp import (
 )
 from awavesq.domain.project import Project, ProjectMeasurement, ProjectTargetCurve
 from awavesq.application.ports.ai_model import ModelBackend
+from awavesq.application.agent.policy import AgentMode
 
 
 class StaticProjectContext:
@@ -92,7 +93,7 @@ def test_project_summary_tool_returns_metadata_without_private_notes_or_arrays()
         assert "notes" not in summary
         assert "measurement_arrays" not in summary
         assert tool.local_only is True
-        assert registry.model_tools(backend=ModelBackend.LOCAL)[0].requires_local is True
+        assert registry.model_tools(backend=ModelBackend.LOCAL, mode=AgentMode.OBSERVER)[0].requires_local is True
 
     asyncio.run(scenario())
 
