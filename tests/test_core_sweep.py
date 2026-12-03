@@ -177,3 +177,23 @@ def test_coherent_sum_rejects_non_overlapping_frequency_bands() -> None:
     )
     with pytest.raises(ValueError, match="общего частотного диапазона"):
         sweep.coherent_sum_responses({"a": first, "b": second})
+
+
+def test_clock_drift_correction_rejects_zero_marker_separation() -> None:
+    markers = sweep.TimingMarkers(0, 0, 1000, 0, 0.0, 1.0, 1.0)
+    with pytest.raises(ValueError, match="положительным"):
+        sweep.correct_clock_drift(np.zeros(2048), markers)
+
+
+def test_coherent_sum_rejects_duplicate_frequency_bins() -> None:
+    base = _analysis(0.0)
+    invalid = sweep.SweepAnalysis(
+        frequencies_hz=np.array([100.0, 200.0, 200.0, 400.0]),
+        magnitude_db=np.zeros(4), phase_rad=np.zeros(4),
+        group_delay_ms=np.zeros(4), impulse_response=np.zeros(64),
+        impulse_time_seconds=np.arange(64) / 48_000,
+        arrival_delay_ms=0.0, clock_drift_ppm=0.0,
+        timing_markers=base.timing_markers,
+    )
+    with pytest.raises(ValueError, match="дубликаты"):
+        sweep.coherent_sum_responses({"valid": base, "invalid": invalid})
