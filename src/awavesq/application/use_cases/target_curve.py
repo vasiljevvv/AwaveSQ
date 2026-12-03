@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 import uuid
 
 from awavesq.core.target_curves import TargetCurve
@@ -24,7 +24,7 @@ class StoreTargetCurve:
             levels_db=tuple(float(value) for value in target.levels_db),
         )
         previous_modified = datetime.fromisoformat(project.modified_at.replace("Z", "+00:00"))
-        modified = max(datetime.now(timezone.utc), previous_modified)
+        modified = max(datetime.now(UTC), previous_modified)
         return replace(
             project,
             modified_at=modified.isoformat(),
