@@ -213,3 +213,8 @@ The MMM overflow regression test initially produced an expected NumPy `RuntimeWa
 
 
 The `np.errstate` cleanup passed full Ubuntu and Windows lint/test jobs in CI run 253. The only remaining pytest warning in that run is the intentional duplicate-ZIP-entry warning from the archive security test.
+
+
+### Sweep vector-integrity CI verification
+
+CI run 256 passed Ruff and all 178 tests on both Ubuntu and Windows (Python 3.12) for the Sweep non-finite-vector rejection and negative-frequency validation. The run also includes the preceding DC-invariant matched-filter, fractional-sample arrival, and MMM spectral-overflow changes. One pytest warning remains: the archive security test intentionally creates a duplicate ZIP entry to verify rejection.
