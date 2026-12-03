@@ -11,6 +11,15 @@ from awavesq.domain.dsp import DspProfile
 from awavesq.domain.measurement import MmmSettings, SweepSettings
 
 
+def _finite_number(value: object) -> bool:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return False
+    try:
+        return math.isfinite(value)
+    except OverflowError:
+        return False
+
+
 def _utc_timestamp(value: str, field_name: str) -> datetime:
     if not isinstance(value, str):
         raise TypeError(f"{field_name} must be an ISO-8601 string.")
@@ -74,21 +83,11 @@ class ProjectTargetCurve:
             raise ValueError("Target curve requires at least two paired points.")
         previous = 0.0
         for frequency in self.frequencies_hz:
-            if (
-                isinstance(frequency, bool)
-                or not isinstance(frequency, (int, float))
-                or not math.isfinite(frequency)
-                or frequency <= previous
-            ):
+            if not _finite_number(frequency) or frequency <= previous:
                 raise ValueError("Target frequencies must be finite, positive and strictly increasing.")
             previous = float(frequency)
         for level in self.levels_db:
-            if (
-                isinstance(level, bool)
-                or not isinstance(level, (int, float))
-                or not math.isfinite(level)
-                or abs(level) > 100.0
-            ):
+            if not _finite_number(level) or abs(level) > 100.0:
                 raise ValueError("Target levels must be finite and within ±100 dB.")
 
 
