@@ -23,3 +23,20 @@ def test_settings_are_immutable() -> None:
     settings = MeasurementSettings()
     with pytest.raises((AttributeError, TypeError)):
         settings.sample_rate_hz = 96_000  # type: ignore[misc]
+
+
+def test_measurement_settings_reject_non_integer_channel_indices() -> None:
+    with pytest.raises(TypeError, match="input_channel"):
+        MeasurementSettings(input_channel=1.5)  # type: ignore[arg-type]
+
+
+def test_measurement_settings_reject_non_finite_level() -> None:
+    with pytest.raises(ValueError, match="finite"):
+        MeasurementSettings(signal_level_dbfs=float("nan"))
+
+
+def test_mmm_settings_reject_non_finite_duration_and_band() -> None:
+    with pytest.raises(ValueError, match="finite"):
+        MmmSettings(duration_seconds=float("inf"))
+    with pytest.raises(ValueError, match="finite"):
+        MmmSettings(reference_band_low_hz=float("nan"))
