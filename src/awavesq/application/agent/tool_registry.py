@@ -16,6 +16,7 @@ from awavesq.application.ports.ai_model import ModelTool
 type ToolHandler = Callable[
     [Mapping[str, object]], Awaitable[Mapping[str, object]]
 ]
+type ToolApprovalCheck = Callable[[Mapping[str, object]], Awaitable[bool]]
 _NAME_PATTERN = re.compile(r"^[a-z][a-z0-9_]{1,63}$")
 _SUPPORTED_TYPES = {"object", "string", "number", "integer", "boolean", "array"}
 _MAX_SCHEMA_DEPTH = 16
@@ -64,6 +65,7 @@ class ApplicationTool:
     input_schema: Mapping[str, object]
     mutating: bool
     handler: ToolHandler
+    approval_check: ToolApprovalCheck | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.name, str) or not _NAME_PATTERN.fullmatch(self.name):
@@ -74,6 +76,12 @@ class ApplicationTool:
             raise TypeError("Tool mutating flag must be boolean.")
         if not callable(self.handler):
             raise TypeError("Tool handler must be callable.")
+        if self.mutating and not callable(self.approval_check):
+            raise ValueError(
+                "Mutating tools must provide an approval_check that revalidates current state."
+            )
+        if self.approval_check is not None and not callable(self.approval_check):
+            raise TypeError("approval_check must be callable.")
         _validate_schema_definition(self.input_schema)
         if self.input_schema.get("type") != "object":
             raise ValueError("Tool input schema must have an object at its root.")
