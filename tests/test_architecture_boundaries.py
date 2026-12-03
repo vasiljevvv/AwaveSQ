@@ -5,7 +5,8 @@ from pathlib import Path
 SOURCE_ROOT = Path(__file__).parents[1] / "src" / "awavesq"
 FORBIDDEN_FOR_CORE = {
     "PySide6", "PyQt6", "PyQt5", "sounddevice", "pyaudio",
-    "matplotlib", "awavesq.ui", "pathlib", "os", "scipy.io",
+    "matplotlib", "awavesq.ui", "awavesq.domain", "awavesq.application",
+    "pathlib", "os", "scipy.io",
 }
 FORBIDDEN_FOR_APPLICATION = {
     "PySide6", "PyQt6", "PyQt5", "matplotlib", "awavesq.ui",
