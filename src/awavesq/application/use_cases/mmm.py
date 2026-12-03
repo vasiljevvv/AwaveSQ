@@ -6,7 +6,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from awavesq.core.calibration import CalibrationCurve
-from awavesq.core.mmm import analyze_mmm_recording
+from awavesq.core.mmm import analyze_mmm_quality, analyze_mmm_recording
 from awavesq.domain.measurement import MmmSettings
 
 
@@ -17,6 +17,16 @@ class MmmAnalysisResult:
     normalized_response_db: np.ndarray
     segments_averaged: int
     normalization_band_hz: tuple[float, float]
+    temporal_coherence: np.ndarray
+    input_clipped_fraction: float
+    reference_clipped_fraction: float
+    quality_fft_bin_spacing_hz: float
+
+    def __post_init__(self) -> None:
+        for name in ("frequencies_hz", "raw_response_db", "normalized_response_db", "temporal_coherence"):
+            values = np.array(getattr(self, name), dtype=np.float64, copy=True)
+            values.setflags(write=False)
+            object.__setattr__(self, name, values)
 
 
 class AnalyzeMmm:
@@ -41,6 +51,19 @@ class AnalyzeMmm:
                 settings.reference_band_high_hz,
             ),
         )
+        quality = analyze_mmm_quality(
+            measured_signal,
+            output_reference,
+            settings.acquisition.sample_rate_hz,
+            coherence_window_samples=min(settings.segment_length_samples, 16_384),
+        )
+        if not np.array_equal(frequencies, quality.frequencies_hz):
+            coherence = np.interp(
+                np.log(frequencies), np.log(quality.frequencies_hz),
+                quality.temporal_coherence,
+            )
+        else:
+            coherence = quality.temporal_coherence
         return MmmAnalysisResult(
             frequencies_hz=frequencies,
             raw_response_db=raw,
@@ -50,4 +73,8 @@ class AnalyzeMmm:
                 settings.reference_band_low_hz,
                 settings.reference_band_high_hz,
             ),
+            temporal_coherence=coherence,
+            input_clipped_fraction=quality.input_clipped_fraction,
+            reference_clipped_fraction=quality.reference_clipped_fraction,
+            quality_fft_bin_spacing_hz=quality.fft_bin_spacing_hz,
         )
