@@ -175,7 +175,9 @@ def test_linkwitz_riley_iir_sections_match_ideal_target(order: int) -> None:
     sections = _design_lr_sections(48_000.0, 1_000.0, order, "lowpass")
     actual_db = magnitude_db(frequency_response(sections, frequencies, 48_000.0))
     target_db = 20.0 * np.log10(
-        acoustic_crossover_target(frequencies, 1_000.0, order, "lowpass", "LR")
+        acoustic_crossover_target(
+            frequencies, 1_000.0, order, "lowpass", "LR", sample_rate_hz=48_000.0
+        )
     )
     np.testing.assert_allclose(actual_db, target_db, atol=1e-8, rtol=0.0)
 
