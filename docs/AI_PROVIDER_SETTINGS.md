@@ -46,4 +46,4 @@ Choose one of the model IDs currently supported by the adapter. Thinking mode ap
 
 ## Current scope
 
-This is a provider-configuration window, not yet the complete AwaveSQ desktop application. The selected provider and settings are persisted, and the connection check is wired. The main application composition root still needs to load the selected provider when constructing the assistant runtime. The current credential-store composition adapter is Windows-only; other operating systems need their own secure-store adapter.
+This is a provider-configuration window, not yet the complete AwaveSQ desktop application. The selected provider and settings are persisted, and the connection check is wired. A Windows assistant composition root now reads the persisted provider choice and builds only that provider adapter. The complete main measurement UI and its conversation view are still under development. The current credential-store composition adapter is Windows-only; other operating systems need their own secure-store adapter.
