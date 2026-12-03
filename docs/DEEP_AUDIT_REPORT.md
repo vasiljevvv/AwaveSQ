@@ -253,3 +253,10 @@ Build a bounded candidate evaluator over the actual A10D control grid. Evaluate 
 `coherent_sum_responses` validates that additional delay and gain are finite, but does not constrain delay to non-negative realizable values or to the selected DSP capability range. It also permits arbitrarily large finite gain values. The lower-level channel-control evaluator has tighter bounds, so the two prediction paths are inconsistent.
 
 Add a capability-aware validation layer for all candidate and preview paths. For A10D, reject negative delay, delay above 15 ms and gain outside the supported channel range. Keep unconstrained mathematical phase-advance experiments separate from DSP-feasible recommendations.
+
+
+### H-15 — Existing numerical tests do not exercise the complete acoustic measurement chain
+
+The current Sweep tests cover stimulus shape, marker detection, drift correction, isolated deconvolution, pure-delay phase interpolation and synthetic coherent sums. They do not run a full `analyze_sweep_recording` case from generated stereo stimulus through marker detection, drift correction, deconvolution, IR windowing, frequency response, phase and group delay against a known synthetic acoustic system. The phase-pair tests use ideal pure delays; the crossover tests primarily validate magnitude targets and stable IIR sections. MMM tests validate gain recovery on random signals but not a noisy/clipped microphone capture with known transfer function, reflections, microphone correction and coherence.
+
+Add a synthetic end-to-end acceptance suite with known ground truth: direct and fractional delays, independent clock drift, polarity, LR2/LR4/LR6 acoustic filters, PEQ, All-Pass, phase rotation, reflections, noise, clipping, low-frequency response, and repeated MMM positions. Assert both magnitude and phase errors, timing confidence, group delay, coherence/validity masks and expected coherent-sum behavior. Add golden recordings from REW with matching settings before claiming numerical parity.
