@@ -383,3 +383,41 @@ def test_timing_markers_reject_inconsistent_drift_and_separation() -> None:
 def test_timing_markers_reject_boolean_sample_indices() -> None:
     with pytest.raises(TypeError, match="integers"):
         sweep.TimingMarkers(False, 1000, 1000, 1000, 0.0, 1.0, 1.0)
+
+
+def test_timing_marker_detection_uses_normalized_correlation() -> None:
+    marker = sweep._make_marker(48_000, 0.025, 1_500.0, 12_000.0, -12.0)
+    rng = np.random.default_rng(20261203)
+    recording = rng.normal(0.0, 0.002, 40_000)
+    first, second = 1_000, 21_000
+    recording[first:first + marker.size] += marker * 0.2
+    recording[second:second + marker.size] += marker * 0.2
+    # A louder but unrelated transient must not win solely on absolute level.
+    recording[9_000:9_000 + marker.size] += rng.normal(0.0, 0.3, marker.size)
+    result = sweep.detect_timing_markers(
+        recording, marker, second - first,
+        first_search_samples=5_000, sample_rate=48_000,
+    )
+    assert result.first_sample == first
+    assert result.second_sample == second
+    assert 0.0 <= result.correlation_first <= 1.0
+    assert 0.0 <= result.correlation_second <= 1.0
+
+
+def test_timing_marker_detection_correlation_is_amplitude_scale_invariant() -> None:
+    marker = sweep._make_marker(48_000, 0.025, 1_500.0, 12_000.0, -12.0)
+    recording = np.zeros(30_000, dtype=np.float64)
+    first, second = 1_000, 16_000
+    recording[first:first + marker.size] = marker
+    recording[second:second + marker.size] = marker
+    baseline = sweep.detect_timing_markers(
+        recording, marker, second - first,
+        first_search_samples=5_000, sample_rate=48_000,
+    )
+    scaled = sweep.detect_timing_markers(
+        recording * 0.001, marker, second - first,
+        first_search_samples=5_000, sample_rate=48_000,
+    )
+    assert (scaled.first_sample, scaled.second_sample) == (first, second)
+    assert scaled.correlation_first == pytest.approx(baseline.correlation_first, abs=1e-9)
+    assert scaled.correlation_second == pytest.approx(baseline.correlation_second, abs=1e-9)
