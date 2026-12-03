@@ -521,3 +521,60 @@ def test_stale_project_state_rejects_approved_mutation() -> None:
         assert audit.events[-1].details == "approval_precondition_failed"
 
     asyncio.run(scenario())
+
+
+def test_mutating_tool_registration_requires_a_state_revalidation_guard() -> None:
+    async def handler(_: Mapping[str, object]) -> Mapping[str, object]:
+        return {"ok": True}
+
+    with pytest.raises(ValueError, match="approval_check"):
+        ApplicationTool(
+            "write_profile",
+            "Write DSP profile",
+            {"type": "object", "properties": {}, "additionalProperties": False},
+            True,
+            handler,
+        )
+
+
+def test_approval_check_cannot_mutate_the_approved_handler_arguments() -> None:
+    async def scenario() -> None:
+        handler_arguments: list[Mapping[str, object]] = []
+
+        async def handler(args: Mapping[str, object]) -> Mapping[str, object]:
+            handler_arguments.append(dict(args))
+            return {"ok": True}
+
+        async def approval_check(args: Mapping[str, object]) -> bool:
+            assert isinstance(args, dict)
+            args["gain_db"] = 12.0
+            return True
+
+        registry = ToolRegistry()
+        registry.register(ApplicationTool(
+            "update_gain",
+            "Update gain",
+            {
+                "type": "object",
+                "properties": {"gain_db": {
+                    "type": "number", "minimum": -12, "maximum": 12
+                }},
+                "required": ["gain_db"],
+                "additionalProperties": False,
+            },
+            True,
+            handler,
+            approval_check,
+        ))
+        executor = ToolExecutor(registry, RecordingAudit())
+        pending = await executor.execute(
+            ModelToolCall("guard-copy", "update_gain", {"gain_db": -3.0})
+        )
+        assert pending.confirmation_id is not None
+        result = await executor.resolve_confirmation(
+            pending.confirmation_id, approved=True
+        )
+        assert result.status is ToolExecutionStatus.COMPLETED
+        assert handler_arguments == [{"gain_db": -3.0}]
+
+    asyncio.run(scenario())
