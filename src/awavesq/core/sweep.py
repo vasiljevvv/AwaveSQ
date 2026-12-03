@@ -635,7 +635,7 @@ def coherent_sum_responses(
         gain = _finite_real(gains_db.get(component_id, 0.0), f"{component_id}: Gain")
         delay = _finite_real(delays_ms.get(component_id, 0.0), f"{component_id}: Delay")
         rotation = _finite_real(phase_rotation_deg.get(component_id, 0.0), f"{component_id}: Phase Rotation")
-        if not 0.0 <= rotation <= 360.0 or not np.isclose(rotation / 6.0, round(rotation / 6.0), atol=1e-8):
+        if not 0.0 <= rotation <= 360.0 or not np.isclose(rotation / 6.0, round(rotation / 6.0), rtol=0.0, atol=1e-8):
             raise ValueError(f"{component_id}: Phase Rotation должен быть 0…360° с шагом 6°.")
         inverted = polarity_inverted.get(component_id, False)
         if not isinstance(inverted, bool):
