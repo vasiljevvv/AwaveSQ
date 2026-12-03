@@ -46,12 +46,20 @@ def generate_periodic_pink_noise(
     level_dbfs: float = -3.0,
     seed: int = 20261202,
 ) -> np.ndarray:
-    """Create a 64k periodic pink-noise loop with a controlled peak dBFS level."""
+    """Create a periodic pink-noise loop of the requested duration and peak level."""
+    if isinstance(sample_rate, bool) or not isinstance(sample_rate, (int, np.integer)):
+        raise TypeError("sample_rate must be an integer.")
     if sample_rate < 8000:
         raise ValueError("Частота дискретизации должна быть не ниже 8 кГц.")
-    if not -30.0 <= level_dbfs <= -0.1:
+    if not np.isfinite(duration_seconds) or not 0 < duration_seconds <= 60.0:
+        raise ValueError("Длительность розового шума должна быть в диапазоне (0; 60] секунд.")
+    if not np.isfinite(level_dbfs) or not -30.0 <= level_dbfs <= -0.1:
         raise ValueError("Пиковый уровень шума должен быть от -30 до -0,1 dBFS.")
-    count = 65536
+    if isinstance(seed, bool) or not isinstance(seed, (int, np.integer)):
+        raise TypeError("seed must be an integer.")
+    count = int(round(sample_rate * duration_seconds))
+    if count < 1024 or count > 10_000_000:
+        raise ValueError("Длительность создаёт неподдерживаемое количество отсчётов.")
     rng = np.random.default_rng(seed)
     spectrum = np.fft.rfft(rng.standard_normal(count))
     frequencies = np.fft.rfftfreq(count, 1.0 / sample_rate)
@@ -65,6 +73,16 @@ def generate_periodic_pink_noise(
         raise RuntimeError("Не удалось сформировать тестовый сигнал.")
     noise *= (10.0 ** (level_dbfs / 20.0)) / peak
     return np.asarray(noise, dtype=np.float32)
+
+
+def _as_mono_signal(values: np.ndarray, name: str) -> np.ndarray:
+    """Accept mono vectors or N×1 captures; never flatten interleaved channels."""
+    signal = np.asarray(values, dtype=np.float64)
+    if signal.ndim == 2 and signal.shape[1] == 1:
+        signal = signal[:, 0]
+    if signal.ndim != 1:
+        raise ValueError(f"{name} должен быть монофоническим одномерным сигналом.")
+    return signal
 
 
 def analyze_mmm_recording(
@@ -81,8 +99,8 @@ def analyze_mmm_recording(
     This is a power-spectrum ratio. It is magnitude-only and intentionally does
     not calculate phase, impulse response or arrival time.
     """
-    incoming = np.asarray(input_signal, dtype=np.float64).reshape(-1)
-    outgoing = np.asarray(output_reference, dtype=np.float64).reshape(-1)
+    incoming = _as_mono_signal(input_signal, "Измерительная запись")
+    outgoing = _as_mono_signal(output_reference, "Опорная запись")
     if isinstance(sample_rate, bool) or not isinstance(sample_rate, (int, np.integer)):
         raise TypeError("sample_rate must be an integer.")
     if sample_rate < 8000:
