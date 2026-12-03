@@ -3,9 +3,12 @@ import pytest
 
 from awavesq.core.filters import (
     Biquad,
+    all_pass,
     frequency_response,
     high_pass,
+    high_shelf,
     low_pass,
+    low_shelf,
     magnitude_db,
     peaking_eq,
 )
@@ -104,3 +107,42 @@ def test_biquad_rejects_boolean_text_and_non_finite_coefficients(coefficients) -
 def test_magnitude_db_rejects_floor_below_float64_safe_range() -> None:
     with pytest.raises(ValueError, match="supported range"):
         magnitude_db(np.array([0.0 + 0.0j]), floor_db=-10_000.0)
+
+
+def test_low_shelf_reaches_requested_low_frequency_gain() -> None:
+    section = low_shelf(48_000, 1_000.0, 6.0)
+    response = frequency_response([section], np.array([20.0, 20_000.0]), 48_000)
+    gains = magnitude_db(response)
+    assert gains[0] == pytest.approx(6.0, abs=0.02)
+    assert gains[1] == pytest.approx(0.0, abs=0.02)
+
+
+def test_high_shelf_reaches_requested_high_frequency_gain() -> None:
+    section = high_shelf(48_000, 4_000.0, -6.0)
+    response = frequency_response([section], np.array([20.0, 20_000.0]), 48_000)
+    gains = magnitude_db(response)
+    assert gains[0] == pytest.approx(0.0, abs=0.02)
+    assert gains[1] == pytest.approx(-6.0, abs=0.02)
+
+
+@pytest.mark.parametrize("designer", [low_shelf, high_shelf])
+def test_zero_gain_shelf_is_flat(designer) -> None:
+    section = designer(48_000, 1_000.0, 0.0, slope=0.7)
+    frequencies = np.geomspace(20.0, 20_000.0, 500)
+    response = frequency_response([section], frequencies, 48_000)
+    np.testing.assert_allclose(np.abs(response), 1.0, atol=1e-12)
+
+
+def test_all_pass_has_unity_magnitude_and_frequency_dependent_phase() -> None:
+    section = all_pass(48_000, 1_000.0, q=0.8)
+    frequencies = np.geomspace(20.0, 20_000.0, 500)
+    response = frequency_response([section], frequencies, 48_000)
+    np.testing.assert_allclose(np.abs(response), 1.0, atol=1e-12)
+    phase = np.unwrap(np.angle(response))
+    assert np.ptp(phase) > np.deg2rad(90.0)
+
+
+@pytest.mark.parametrize("slope", [0.0, -0.5, 1.01, True, float("nan")])
+def test_shelf_rejects_invalid_slope(slope) -> None:
+    with pytest.raises((TypeError, ValueError)):
+        low_shelf(48_000, 1_000.0, 3.0, slope=slope)
