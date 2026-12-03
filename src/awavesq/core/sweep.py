@@ -254,8 +254,9 @@ def build_sweep_stimulus(
     fft_size = 1 << int(np.ceil(np.log2(convolution.size)))
     kernel_spectrum = np.abs(np.fft.rfft(convolution, n=fft_size))
     kernel_frequencies = np.fft.rfftfreq(fft_size, 1.0 / rate)
-    reference_low = max(100.0, float(start_frequency_hz) * 2.0)
-    reference_high = float(end_frequency_hz) * 0.8
+    sweep_ratio = float(end_frequency_hz) / float(start_frequency_hz)
+    reference_low = max(100.0, float(start_frequency_hz) * sweep_ratio ** 0.25)
+    reference_high = float(start_frequency_hz) * sweep_ratio ** 0.75
     reference_mask = (
         (kernel_frequencies >= reference_low)
         & (kernel_frequencies <= reference_high)
