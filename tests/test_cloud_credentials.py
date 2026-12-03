@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import sys
+import uuid
 
 import pytest
 
@@ -63,3 +64,17 @@ def test_provider_credentials_reject_invalid_values_and_types() -> None:
 def test_windows_credential_store_fails_closed_off_windows() -> None:
     with pytest.raises(RuntimeError, match="only on Windows"):
         WindowsCredentialStore()
+
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows Credential Manager integration test.")
+def test_windows_credential_store_round_trip() -> None:
+    store = WindowsCredentialStore()
+    service = "AwaveSQ.CI.Test"
+    account = "temporary-" + uuid.uuid4().hex
+    try:
+        assert store.get_secret(service, account) is None
+        store.set_secret(service, account, "temporary-ci-secret")
+        assert store.get_secret(service, account) == "temporary-ci-secret"
+    finally:
+        store.delete_secret(service, account)
