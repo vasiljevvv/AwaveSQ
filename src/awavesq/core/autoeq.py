@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import math
+from typing import Protocol
 
 import numpy as np
 from scipy.ndimage import gaussian_filter1d
@@ -10,7 +11,40 @@ from scipy.optimize import least_squares
 
 from awavesq.core.filters import Biquad, frequency_response, magnitude_db, peaking_eq
 from awavesq.core.target_curves import TargetCurve, interpolate_target
-from awavesq.domain.autoeq import AutoEqSettings
+class AutoEqConfig(Protocol):
+    sample_rate_hz: int
+    frequency_min_hz: float
+    frequency_max_hz: float
+    max_filters: int
+    max_boost_db: float
+    max_cut_db: float
+    q_min: float
+    q_max: float
+    smoothing_octaves: float
+    min_improvement_db: float
+    stop_error_db: float
+    min_filter_spacing_octaves: float
+    max_nfev: int
+
+
+@dataclass(frozen=True, slots=True)
+class _DefaultAutoEqConfig:
+    sample_rate_hz: int = 48_000
+    frequency_min_hz: float = 25.0
+    frequency_max_hz: float = 18_000.0
+    max_filters: int = 31
+    max_boost_db: float = 3.0
+    max_cut_db: float = 12.0
+    q_min: float = 0.5
+    q_max: float = 8.0
+    smoothing_octaves: float = 1.0 / 12.0
+    min_improvement_db: float = 0.02
+    stop_error_db: float = 0.5
+    min_filter_spacing_octaves: float = 1.0 / 12.0
+    max_nfev: int = 120
+
+
+_DEFAULT_SETTINGS = _DefaultAutoEqConfig()
 
 
 @dataclass(frozen=True, slots=True)
@@ -52,7 +86,7 @@ def design_auto_eq(
     frequencies_hz: np.ndarray,
     measured_response_db: np.ndarray,
     target: TargetCurve,
-    settings: AutoEqSettings = AutoEqSettings(),
+    settings: AutoEqConfig | None = None,
 ) -> AutoEqResult:
     """Fit up to 31 bounded RBJ peaking filters to a target response.
 
@@ -61,6 +95,8 @@ def design_auto_eq(
     Positive gain is limited conservatively by default to avoid attempting to
     fill deep acoustic cancellations.
     """
+    if settings is None:
+        settings = _DEFAULT_SETTINGS
     frequencies = np.asarray(frequencies_hz, dtype=np.float64)
     measured = np.asarray(measured_response_db, dtype=np.float64)
     if frequencies.ndim != 1 or measured.ndim != 1 or frequencies.shape != measured.shape:
