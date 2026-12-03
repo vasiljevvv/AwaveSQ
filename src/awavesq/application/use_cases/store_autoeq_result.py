@@ -43,6 +43,16 @@ class StoreAutoEqResult:
         if set(measurement_arrays) != {item.measurement_id for item in project.measurements}:
             raise ValueError("Measurement arrays must match project measurement IDs exactly.")
 
+        if len(result.filters) > settings.max_filters:
+            raise ValueError("AutoEQ result contains more filters than its settings allow.")
+        for item in result.filters:
+            if not settings.frequency_min_hz <= item.frequency_hz <= settings.frequency_max_hz:
+                raise ValueError("AutoEQ filter frequency is outside the configured range.")
+            if not -settings.max_cut_db <= item.gain_db <= settings.max_boost_db:
+                raise ValueError("AutoEQ filter gain is outside the configured bounds.")
+            if not settings.q_min <= item.q <= settings.q_max:
+                raise ValueError("AutoEQ filter Q is outside the configured bounds.")
+
         columns = (
             result.frequencies_hz,
             result.measured_smoothed_db,
