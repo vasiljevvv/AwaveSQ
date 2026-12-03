@@ -6,7 +6,7 @@ from awavesq.application.agent.tool_executor import (
     ToolExecutionStatus,
     ToolExecutor,
 )
-from awavesq.application.ports.ai_model import ModelBackend, ModelResponse, ModelToolCall
+from awavesq.application.ports.ai_model import ModelResponse, ModelToolCall
 
 
 class ToolCallDispatcher:
