@@ -33,7 +33,7 @@ Name: "desktopicon"; Description: "Создать ярлык на рабочем
 
 [Run]
 ; App installation is independent of model download success.
-Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\installer\install_local_agent.ps1"""; StatusMsg: "Установка локального AI-агента AwaveSQ (загрузка модели может занять время)..."; Flags: wait
+Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\installer\install_local_agent.ps1"""; StatusMsg: "Установка локального AI-агента AwaveSQ (загрузка модели может занять время)..."; Flags: waituntilterminated
 
 [UninstallDelete]
 Type: files; Name: "{app}\installer\install_local_agent.ps1"
