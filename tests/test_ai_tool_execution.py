@@ -1,0 +1,169 @@
+from __future__ import annotations
+
+import asyncio
+from collections.abc import Mapping
+
+import pytest
+
+from awavesq.application.agent.tool_executor import (
+    ToolAuditEvent,
+    ToolExecutionStatus,
+    ToolExecutor,
+)
+from awavesq.application.agent.tool_registry import (
+    ApplicationTool,
+    ToolRegistry,
+    validate_tool_arguments,
+)
+from awavesq.application.ports.ai_model import ModelToolCall
+
+
+class RecordingAudit:
+    def __init__(self) -> None:
+        self.events: list[ToolAuditEvent] = []
+
+    async def append(self, event: ToolAuditEvent) -> None:
+        self.events.append(event)
+
+
+def _schema() -> Mapping[str, object]:
+    return {
+        "type": "object",
+        "properties": {
+            "channel_id": {"type": "string", "minLength": 1, "maxLength": 32},
+            "gain_db": {"type": "number", "minimum": -12, "maximum": 12},
+        },
+        "required": ["channel_id", "gain_db"],
+        "additionalProperties": False,
+    }
+
+
+def test_schema_validation_rejects_unknown_missing_and_out_of_range_values() -> None:
+    schema = _schema()
+    validate_tool_arguments(schema, {"channel_id": "front_left", "gain_db": -3.0})
+    with pytest.raises(ValueError, match="Unknown tool argument"):
+        validate_tool_arguments(
+            schema, {"channel_id": "front_left", "gain_db": 0.0, "shell": "rm"}
+        )
+    with pytest.raises(ValueError, match="Missing required"):
+        validate_tool_arguments(schema, {"channel_id": "front_left"})
+    with pytest.raises(ValueError, match="exceeds its maximum"):
+        validate_tool_arguments(schema, {"channel_id": "front_left", "gain_db": 24})
+
+
+def test_registry_rejects_duplicate_and_untrusted_tool_names() -> None:
+    async def handler(_: Mapping[str, object]) -> Mapping[str, object]:
+        return {"ok": True}
+
+    registry = ToolRegistry()
+    tool = ApplicationTool("read_project", "Read project summary", {
+        "type": "object", "properties": {}, "additionalProperties": False,
+    }, False, handler)
+    registry.register(tool)
+    with pytest.raises(ValueError, match="already registered"):
+        registry.register(tool)
+    with pytest.raises(ValueError, match="Tool name"):
+        ApplicationTool("../shell", "Bad", {
+            "type": "object", "properties": {}, "additionalProperties": False,
+        }, False, handler)
+    assert registry.model_tools()[0].requires_confirmation is False
+
+
+def test_read_only_tool_executes_without_confirmation_and_is_audited() -> None:
+    async def scenario() -> None:
+        invoked: list[bool] = []
+
+        async def handler(_: Mapping[str, object]) -> Mapping[str, object]:
+            invoked.append(True)
+            return {"project_name": "demo"}
+
+        registry = ToolRegistry()
+        registry.register(ApplicationTool(
+            "read_project", "Read project summary",
+            {"type": "object", "properties": {}, "additionalProperties": False},
+            False, handler,
+        ))
+        audit = RecordingAudit()
+        executor = ToolExecutor(registry, audit)
+        result = await executor.execute(ModelToolCall("c1", "read_project", {}))
+        assert result.status is ToolExecutionStatus.COMPLETED
+        assert result.output == {"project_name": "demo"}
+        assert invoked == [True]
+        assert [event.event_type for event in audit.events] == [
+            "tool_requested", "tool_completed"
+        ]
+        assert len(audit.events[0].arguments_sha256) == 64
+
+    asyncio.run(scenario())
+
+
+def test_mutating_tool_never_runs_before_explicit_confirmation() -> None:
+    async def scenario() -> None:
+        invoked: list[Mapping[str, object]] = []
+
+        async def handler(args: Mapping[str, object]) -> Mapping[str, object]:
+            invoked.append(args)
+            return {"updated": True}
+
+        registry = ToolRegistry()
+        registry.register(ApplicationTool(
+            "update_profile", "Update DSP profile",
+            _schema(), True, handler,
+        ))
+        audit = RecordingAudit()
+        executor = ToolExecutor(registry, audit)
+        call = ModelToolCall(
+            "c2", "update_profile", {"channel_id": "front_left", "gain_db": -2.0}
+        )
+        pending = await executor.execute(call)
+        assert pending.status is ToolExecutionStatus.CONFIRMATION_REQUIRED
+        assert pending.confirmation_id is not None
+        assert invoked == []
+        completed = await executor.resolve_confirmation(
+            pending.confirmation_id, approved=True
+        )
+        assert completed.status is ToolExecutionStatus.COMPLETED
+        assert len(invoked) == 1
+        assert "tool_approved" in [event.event_type for event in audit.events]
+        with pytest.raises(KeyError, match="already used"):
+            await executor.resolve_confirmation(pending.confirmation_id, approved=True)
+
+    asyncio.run(scenario())
+
+
+def test_declined_mutation_is_single_use_and_never_invoked() -> None:
+    async def scenario() -> None:
+        invoked = False
+
+        async def handler(_: Mapping[str, object]) -> Mapping[str, object]:
+            nonlocal invoked
+            invoked = True
+            return {}
+
+        registry = ToolRegistry()
+        registry.register(ApplicationTool(
+            "delete_measurement", "Delete a measurement",
+            {"type": "object", "properties": {}, "additionalProperties": False},
+            True, handler,
+        ))
+        audit = RecordingAudit()
+        executor = ToolExecutor(registry, audit)
+        pending = await executor.execute(ModelToolCall("c3", "delete_measurement", {}))
+        assert pending.confirmation_id is not None
+        rejected = await executor.resolve_confirmation(
+            pending.confirmation_id, approved=False
+        )
+        assert rejected.status is ToolExecutionStatus.REJECTED
+        assert invoked is False
+        assert audit.events[-1].event_type == "tool_rejected"
+
+    asyncio.run(scenario())
+
+
+def test_unknown_tool_is_rejected_before_handler_execution() -> None:
+    async def scenario() -> None:
+        executor = ToolExecutor(ToolRegistry(), RecordingAudit())
+        with pytest.raises(KeyError, match="not allowlisted"):
+            await executor.execute(ModelToolCall("c4", "run_shell", {}))
+
+    asyncio.run(scenario())
