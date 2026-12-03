@@ -197,3 +197,10 @@ metrics. It deliberately excludes project notes and raw measurement arrays.
 The tool is marked local-only, so cloud model requests do not receive its schema
 and cloud-originated calls are rejected again at execution time. The UI must
 supply an active-project adapter and classify project context as sensitive.
+
+
+Tool outputs are also detached and normalized to JSON-compatible values before
+they leave the application boundary. Non-finite numbers, unsupported Python
+objects, excessive nesting/collection sizes, oversized strings, and serialized
+outputs above 1 MB are treated as tool failures and audited. This prevents
+provider adapters from receiving arbitrary NumPy objects or unbounded payloads.
