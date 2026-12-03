@@ -6,7 +6,7 @@ from awavesq.application.agent.tool_executor import (
     ToolExecutionStatus,
     ToolExecutor,
 )
-from awavesq.application.ports.ai_model import ModelResponse
+from awavesq.application.ports.ai_model import ModelResponse, ModelToolCall
 
 
 class ToolCallDispatcher:
@@ -26,11 +26,23 @@ class ToolCallDispatcher:
         if not isinstance(response, ModelResponse):
             raise TypeError("response must be a ModelResponse.")
         calls = response.tool_calls
+        if not isinstance(calls, tuple):
+            raise TypeError("response.tool_calls must be a tuple.")
         if len(calls) > self._max_calls:
             raise ValueError("Model response exceeds the per-turn tool-call limit.")
+        if any(not isinstance(call, ModelToolCall) for call in calls):
+            raise TypeError("Every tool call must be a ModelToolCall.")
         call_ids = [call.call_id for call in calls]
-        if any(not isinstance(call_id, str) or not call_id.strip() for call_id in call_ids):
-            raise ValueError("Every model tool call must have a non-empty call ID.")
+        if any(
+            not isinstance(call_id, str) or not call_id.strip() or len(call_id) > 128
+            for call_id in call_ids
+        ):
+            raise ValueError("Every model tool call must have a 1..128 character call ID.")
+        if any(
+            not isinstance(call.name, str) or not call.name or len(call.name) > 64
+            for call in calls
+        ):
+            raise ValueError("Every model tool call must have a 1..64 character name.")
         if len(call_ids) != len(set(call_ids)):
             raise ValueError("Model response contains duplicate tool-call IDs.")
 
