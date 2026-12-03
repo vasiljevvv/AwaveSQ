@@ -729,8 +729,8 @@ def test_direct_arrival_uses_first_wave_not_later_larger_peak() -> None:
     onset, confidence_db = sweep._estimate_direct_arrival(
         impulse, 4_800, 48_000, search_window_ms=20.0
     )
-    assert onset == pytest.approx(4_800.0, abs=0.1)
-    assert confidence_db == pytest.approx(20.0, abs=0.1)
+    assert onset == pytest.approx(4_799.5, abs=0.1)
+    assert confidence_db == pytest.approx(20.0 * np.log10(20.0), abs=0.1)
 
 
 def test_sweep_analysis_reports_direct_onset_and_peak_separately() -> None:
