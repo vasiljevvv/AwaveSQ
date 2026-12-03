@@ -398,3 +398,12 @@ Non-secret provider preferences are stored separately from `.awavesq` project ar
 - The current settings adapter persists provider selection and model options. A graphical settings screen and application composition-root wiring are still pending.
 
 Cloud transport errors expose only HTTP status codes. Provider response bodies are not copied into exception text because they may contain echoed request fragments.
+
+
+## Provider settings and transport audit — 2026-12-04
+
+- Provider HTTP error bodies are no longer included in exception messages; the HTTP response is closed and only the status code is exposed. A regression test verifies that a simulated response body containing a sensitive prompt fragment is not echoed.
+- Added typed, versioned cloud-provider preferences and an atomic JSON settings adapter. Provider selection remains unset until explicit user choice. The settings model contains no credential fields; API keys and OAuth tokens remain exclusively in the OS credential store.
+- POSIX settings files are created with owner-only permissions (`0600`). Unknown keys, unsupported schema versions and invalid provider values fail closed.
+- CI run 487 for commit `5ad9502f4043c5636dfa9570858c980bcdbbd26a`: Ubuntu / Python 3.12 passed Ruff and **346 tests** (one Windows-only test skipped). Windows was still in its install step when last checked. A subsequent small transport-resource cleanup commit and this documentation update require a fresh current-head CI run.
+- Graphical provider selection and composition-root wiring remain pending; settings persistence is implemented but not yet connected to a production UI.
