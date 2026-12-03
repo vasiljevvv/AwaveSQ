@@ -99,6 +99,32 @@ def design_auto_eq(
     """
     if settings is None:
         settings = _DEFAULT_SETTINGS
+    if isinstance(settings.sample_rate_hz, bool) or not isinstance(settings.sample_rate_hz, int):
+        raise TypeError("AutoEQ sample_rate_hz must be an integer.")
+    if settings.sample_rate_hz < 8_000:
+        raise ValueError("AutoEQ sample rate must be at least 8000 Hz.")
+    if isinstance(settings.max_filters, bool) or not isinstance(settings.max_filters, int):
+        raise TypeError("AutoEQ max_filters must be an integer.")
+    if not 1 <= settings.max_filters <= 31:
+        raise ValueError("AutoEQ max_filters must be in the range 1..31.")
+    numeric_settings = (
+        settings.frequency_min_hz, settings.frequency_max_hz, settings.max_boost_db,
+        settings.max_cut_db, settings.q_min, settings.q_max, settings.smoothing_octaves,
+        settings.min_improvement_db, settings.stop_error_db,
+        settings.min_filter_spacing_octaves,
+    )
+    if not all(math.isfinite(value) for value in numeric_settings):
+        raise ValueError("AutoEQ configuration values must be finite.")
+    if not 0 < settings.frequency_min_hz < settings.frequency_max_hz < settings.sample_rate_hz / 2:
+        raise ValueError("AutoEQ frequency range must be ordered and below Nyquist.")
+    if not 0 < settings.max_boost_db <= 12 or not 0 < settings.max_cut_db <= 24:
+        raise ValueError("AutoEQ boost/cut bounds are outside supported limits.")
+    if not 0 < settings.q_min < settings.q_max <= 20:
+        raise ValueError("AutoEQ Q bounds are invalid.")
+    if not 0 <= settings.smoothing_octaves <= 1:
+        raise ValueError("AutoEQ smoothing must be in the range 0..1 octave.")
+    if settings.max_nfev < 10:
+        raise ValueError("AutoEQ max_nfev must be at least 10.")
     frequencies = np.asarray(frequencies_hz, dtype=np.float64)
     measured = np.asarray(measured_response_db, dtype=np.float64)
     if frequencies.ndim != 1 or measured.ndim != 1 or frequencies.shape != measured.shape:
@@ -188,9 +214,22 @@ def design_auto_eq(
         def objective(parameters: np.ndarray) -> np.ndarray:
             _, eq_db = decode(parameters)
             gains = parameters[1::3]
+            log_q = parameters[2::3]
+            centers_log10 = parameters[0::3]
+            separation_penalties: list[float] = []
+            minimum_spacing_log10 = settings.min_filter_spacing_octaves * math.log10(2.0)
+            for first in range(centers_log10.size):
+                for second in range(first + 1, centers_log10.size):
+                    distance = abs(float(centers_log10[first] - centers_log10[second]))
+                    separation_penalties.append(
+                        max(0.0, minimum_spacing_log10 - distance) * 30.0
+                    )
+            q_penalty = np.maximum(0.0, log_q - math.log(4.0)) * 0.05
             return np.concatenate((
                 measured_grid + eq_db - target_grid,
                 gains * 0.025,
+                q_penalty,
+                np.asarray(separation_penalties, dtype=np.float64),
             ))
 
         optimized = least_squares(
