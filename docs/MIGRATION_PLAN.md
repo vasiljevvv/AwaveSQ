@@ -105,3 +105,16 @@ The archive test suite now covers two distinct failure modes: an intact ZIP cont
 After the ZIP writer closes the temporary archive, the save path now flushes and calls fsync on the completed temporary file before atomically replacing the destination. This improves durability against process/system interruption after a reported successful write; it does not replace filesystem guarantees for directory metadata or provide a historical backup copy. The change is awaiting cross-platform CI.
 
 The durability path also has a failure-injection test: when fsync raises an I/O error, the previous destination remains byte-for-byte unchanged and the temporary archive is removed. This test is awaiting CI.
+
+
+## Engineering audit — 2026-12-03
+
+A focused robustness audit added the following checks:
+
+- Project archive loading now normalizes additional malformed-container failures from unsupported compression methods, malformed ZIP structures and DEFLATE decoding into the documented project-load error.
+- Regression coverage now corrupts a compressed NPY member while preserving the ZIP directory, complementing tests for truncated NPY payloads and truncated ZIP containers.
+- Coherent Sweep summation no longer coerces arbitrary truthy values (for example, the string `"false"`) into polarity inversion. Polarity must be boolean.
+- Sweep summation rejects non-integer grid sizes and adjustment dictionaries containing IDs that are not present in the supplied measurement set. These checks prevent silent application mistakes.
+- New negative tests cover these input-validation cases.
+
+The audit is continuing. Remaining validation gates include a complete numerical comparison against pinned legacy fixtures, real interface/microphone timing validation, stress testing with representative long recordings, and a review of project format evolution and crash-recovery requirements. A passing unit-test workflow does not replace these gates.
