@@ -5,7 +5,7 @@ from typing import Protocol
 
 from awavesq.application.agent.provider_preferences import CloudProviderPreferences
 from awavesq.application.ports.ai_model import CloudProvider
-from awavesq.application.use_cases.ai_provider_check import CloudProviderCheckResult
+from awavesq.application.ports.cloud_model_factory import CloudProviderCheckResult
 
 
 class CloudProviderSettingsPort(Protocol):
