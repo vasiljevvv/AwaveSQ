@@ -7,13 +7,14 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import numpy as np
+
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QFileDialog,
     QHBoxLayout,
     QLabel,
-    QLineEdit,
     QListWidget,
     QMainWindow,
     QMessageBox,
@@ -37,7 +38,7 @@ class AwaveSQMainWindow(QMainWindow):
         super().__init__()
         self._storage = storage or ProjectArchiveStorage()
         self._project: Project | None = None
-        self._measurement_arrays: dict[str, object] = {}
+        self._measurement_arrays: dict[str, np.ndarray] = {}
         self._project_path: Path | None = None
         self._provider_window: QWidget | None = None
 
@@ -294,7 +295,7 @@ class AwaveSQMainWindow(QMainWindow):
         return True
 
     def _set_project(
-        self, project: Project, arrays: dict[str, object], path: Path | None
+        self, project: Project, arrays: dict[str, np.ndarray], path: Path | None
     ) -> None:
         self._project = project
         self._measurement_arrays = arrays
