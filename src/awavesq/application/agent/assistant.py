@@ -4,6 +4,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 
+from awavesq.application.agent.policy import AgentMode
 from awavesq.application.agent.tool_dispatcher import ToolCallDispatcher
 from awavesq.application.agent.tool_executor import ToolExecutionResult
 from awavesq.application.agent.tool_registry import ToolRegistry
@@ -22,6 +23,7 @@ from awavesq.application.ports.ai_model import (
 
 @dataclass(frozen=True, slots=True)
 class AssistantTurnResult:
+    mode: AgentMode
     backend: ModelBackend
     response: ModelResponse
     tool_results: tuple[ToolExecutionResult, ...]
@@ -53,8 +55,11 @@ class RunAssistantTurn:
         preference: RoutePreference,
         sensitivity: DataSensitivity,
         availability: BackendAvailability,
+        mode: AgentMode,
         response_token_limit: int = 2_000,
     ) -> AssistantTurnResult:
+        if not isinstance(mode, AgentMode):
+            raise TypeError("mode must be an AgentMode selected by the user.")
         if not isinstance(messages, tuple) or not messages:
             raise ValueError("messages must be a non-empty tuple.")
         if not all(isinstance(message, ModelMessage) for message in messages):
@@ -73,7 +78,7 @@ class RunAssistantTurn:
 
         request = ModelRequest(
             messages=messages,
-            tools=self._registry.model_tools(backend=backend),
+            tools=self._registry.model_tools(backend=backend, mode=mode),
             response_token_limit=response_token_limit,
         )
         response = await model.complete(request)
@@ -82,8 +87,9 @@ class RunAssistantTurn:
         if response.backend is not backend:
             raise RuntimeError("AI model adapter returned a response for the wrong backend.")
 
-        tool_results = await self._dispatcher.dispatch(response)
+        tool_results = await self._dispatcher.dispatch(response, mode=mode)
         return AssistantTurnResult(
+            mode=mode,
             backend=backend,
             response=response,
             tool_results=tool_results,
