@@ -392,3 +392,29 @@ def test_mapping_proxy_arguments_are_supported_and_detached() -> None:
         assert observed[0] == {"project": {"name": "demo"}}
 
     asyncio.run(scenario())
+
+
+def test_confirmation_audit_failure_does_not_leave_an_orphaned_pending_action() -> None:
+    async def scenario() -> None:
+        invoked = False
+
+        async def handler(_: Mapping[str, object]) -> Mapping[str, object]:
+            nonlocal invoked
+            invoked = True
+            return {"ok": True}
+
+        registry = ToolRegistry()
+        registry.register(ApplicationTool(
+            "update_profile", "Update DSP profile",
+            {"type": "object", "properties": {}, "additionalProperties": False},
+            True, handler,
+        ))
+        executor = ToolExecutor(registry, FailingAudit("confirmation_requested"))
+        with pytest.raises(OSError, match="simulated audit storage failure"):
+            await executor.execute(
+                ModelToolCall("orphan", "update_profile", {})
+            )
+        assert executor._pending == {}
+        assert invoked is False
+
+    asyncio.run(scenario())
