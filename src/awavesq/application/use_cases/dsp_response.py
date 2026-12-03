@@ -5,7 +5,10 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from awavesq.core.channel_response import apply_channel_controls, group_delay_ms
+from awavesq.core.channel_response import (
+    apply_channel_controls,
+    cascade_group_delay_ms,
+)
 from awavesq.core.filters import (
     Biquad,
     all_pass,
@@ -24,7 +27,7 @@ class DspChannelResponse:
     frequencies_hz: np.ndarray
     complex_response: np.ndarray
     magnitude_db: np.ndarray
-    phase_rad: np.ndarray
+    phase_rad: np.ndarray  # Wrapped phase in [-pi, pi].
     group_delay_ms: np.ndarray
 
     def __post_init__(self) -> None:
@@ -103,8 +106,13 @@ class CalculateDspChannelResponse:
             phase_rotation_deg=channel.phase_rotation_deg,
         )
         magnitude = 20.0 * np.log10(np.maximum(np.abs(complete_response), 1e-8))
-        phase = np.unwrap(np.angle(complete_response))
-        delay = group_delay_ms(complete_response, frequencies)
+        phase = np.angle(complete_response)
+        delay = cascade_group_delay_ms(
+            tuple(sections),
+            frequencies,
+            sample_rate_hz,
+            delay_ms=channel.delay_ms,
+        )
         return DspChannelResponse(
             frequencies_hz=frequencies.copy(),
             complex_response=complete_response,
