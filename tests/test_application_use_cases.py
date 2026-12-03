@@ -47,3 +47,39 @@ def test_autoeq_use_case_returns_bounded_filter_recommendations() -> None:
     )
     assert len(result.filters) <= 2
     assert result.final_rms_error_db <= result.initial_rms_error_db
+
+
+def test_build_dsp_profile_maps_autoeq_filters_and_headroom() -> None:
+    from awavesq.application.use_cases.dsp_export import BuildDspProfile
+    from awavesq.core.autoeq import AutoEqFilter, AutoEqResult
+    from awavesq.core.filters import peaking_eq
+
+    coefficients = peaking_eq(48_000, 1_000.0, -2.0, 1.1)
+    autoeq = AutoEqResult(
+        frequencies_hz=np.array([100.0, 1_000.0]),
+        measured_smoothed_db=np.array([0.0, 2.0]),
+        target_db=np.array([0.0, 0.0]),
+        corrected_db=np.array([0.0, 0.0]),
+        residual_db=np.array([0.0, 0.0]),
+        filters=(AutoEqFilter(1_000.0, -2.0, 1.1, coefficients),),
+        initial_rms_error_db=1.0,
+        final_rms_error_db=0.1,
+        peak_boost_db=1.5,
+        recommended_preamp_db=-1.5,
+        converged=True,
+        optimizer_evaluations=20,
+    )
+    profile = BuildDspProfile().execute(
+        profile_name="Front stage",
+        channel_id="front_left",
+        sample_rate_hz=48_000,
+        autoeq=autoeq,
+        delay_ms=3.25,
+        polarity_inverted=True,
+    )
+    channel = profile.channels[0]
+    assert channel.preamp_db == -1.5
+    assert channel.delay_ms == 3.25
+    assert channel.polarity_inverted
+    assert len(channel.eq_bands) == 1
+    assert channel.eq_bands[0].frequency_hz == 1_000.0
