@@ -115,6 +115,12 @@ def design_auto_eq(
         settings.min_improvement_db, settings.stop_error_db,
         settings.min_filter_spacing_octaves,
     )
+    if any(
+        isinstance(value, (bool, np.bool_))
+        or not isinstance(value, (int, float, np.integer, np.floating))
+        for value in numeric_settings
+    ):
+        raise TypeError("AutoEQ configuration values must be real numeric values.")
     if not all(math.isfinite(value) for value in numeric_settings):
         raise ValueError("AutoEQ configuration values must be finite.")
     if not 0 < settings.frequency_min_hz < settings.frequency_max_hz < settings.sample_rate_hz / 2:
