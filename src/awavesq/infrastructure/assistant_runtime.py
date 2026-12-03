@@ -89,7 +89,8 @@ class AssistantRuntimeFactory:
             models[ModelBackend.LOCAL] = self._local_model
 
         provider = settings.selected_provider
-        if provider is not None:
+        cloud_available = provider is not None and self._credentials.is_configured(provider)
+        if cloud_available:
             factory = ConfiguredCloudModelFactory(
                 credentials=self._credentials,
                 yandex=YandexProviderSettings(
@@ -114,7 +115,7 @@ class AssistantRuntimeFactory:
             )
 
         availability = BackendAvailability(
-            cloud=provider is not None,
+            cloud=cloud_available,
             local=self._local_model is not None,
         )
         return AssistantRuntime(
