@@ -186,3 +186,14 @@ turn-level sensitivity router: a project-data tool remains local-only even if
 a caller accidentally classifies the surrounding chat as standard. Future
 project summaries and measurement-analysis tools that expose private project
 content must use this restriction.
+
+
+## First read-only project tool
+
+`agent/project_tools.py` now provides `get_project_summary` through the
+`ProjectContextPort`. It returns project metadata, measurement metadata,
+DSP channel control/filter counts, target-curve ranges, and AutoEQ result
+metrics. It deliberately excludes project notes and raw measurement arrays.
+The tool is marked local-only, so cloud model requests do not receive its schema
+and cloud-originated calls are rejected again at execution time. The UI must
+supply an active-project adapter and classify project context as sensitive.
