@@ -23,6 +23,36 @@ _MAX_ARCHIVE_BYTES = 2 * 1024**3
 _MAX_ARRAY_VALUES = 100_000_000
 
 
+def _load_measurement_array(raw: bytes, record: ProjectMeasurement) -> np.ndarray:
+    """Validate an NPY header and payload size before NumPy allocates the array."""
+    buffer = BytesIO(raw)
+    version = np.lib.format.read_magic(buffer)
+    if version == (1, 0):
+        shape, fortran_order, dtype = np.lib.format.read_array_header_1_0(buffer)
+    elif version == (2, 0):
+        shape, fortran_order, dtype = np.lib.format.read_array_header_2_0(buffer)
+    else:
+        raise ValueError(f"Unsupported NPY format version: {version}")
+
+    if dtype != np.dtype(np.float64) or len(shape) not in (1, 2):
+        raise ValueError("Stored measurement array has an invalid dtype or shape.")
+    channels = 1 if len(shape) == 1 else shape[1]
+    if shape[0] != record.sample_count or channels != record.channel_count:
+        raise ValueError("Stored measurement array does not match its metadata.")
+    value_count = int(np.prod(shape, dtype=np.int64))
+    if value_count > _MAX_ARRAY_VALUES:
+        raise ValueError("Stored measurement array exceeds the maximum value count.")
+    expected_payload_bytes = value_count * dtype.itemsize
+    if len(raw) - buffer.tell() != expected_payload_bytes:
+        raise ValueError("Stored measurement array payload length does not match its header.")
+
+    array = np.load(buffer, allow_pickle=False, max_header_size=10_000)
+    if not np.all(np.isfinite(array)):
+        raise ValueError("Stored measurement array contains non-finite values.")
+    array.setflags(write=False)
+    return array
+
+
 def _dsp_to_dict(profile: DspProfile) -> dict[str, Any]:
     return asdict(profile)
 
@@ -181,16 +211,7 @@ def load_project(path: str | Path) -> tuple[Project, dict[str, np.ndarray]]:
             arrays: dict[str, np.ndarray] = {}
             for record in project.measurements:
                 raw = archive.read(f"arrays/{record.measurement_id}.npy")
-                array = np.load(BytesIO(raw), allow_pickle=False)
-                if array.dtype.kind != "f" or array.ndim not in (1, 2):
-                    raise ValueError("Stored measurement array has an invalid dtype or shape.")
-                channels = 1 if array.ndim == 1 else array.shape[1]
-                if array.shape[0] != record.sample_count or channels != record.channel_count:
-                    raise ValueError("Stored measurement array does not match its metadata.")
-                if array.size > _MAX_ARRAY_VALUES or not np.all(np.isfinite(array)):
-                    raise ValueError("Stored measurement array is invalid or too large.")
-                array.setflags(write=False)
-                arrays[record.measurement_id] = array
+                arrays[record.measurement_id] = _load_measurement_array(raw, record)
             return project, arrays
     except (
         OSError, RuntimeError, zipfile.BadZipFile, json.JSONDecodeError,
