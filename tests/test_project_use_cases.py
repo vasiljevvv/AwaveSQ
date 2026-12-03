@@ -26,7 +26,6 @@ def test_project_storage_use_cases_round_trip(tmp_path) -> None:
     np.testing.assert_array_equal(restored_arrays[measurement_id], values)
 
 
-
 def test_store_target_curve_adds_immutable_project_value() -> None:
     project = Project("Target test")
     target = TargetCurve(
