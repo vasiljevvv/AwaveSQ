@@ -22,6 +22,7 @@
 - `core.target_curves`: validated target data and logarithmic interpolation with extrapolation disabled by default.
 - `core.autoeq`: constrained RBJ PEQ optimization with up to 31 filters, asymmetric boost/cut bounds, Q limits, log-frequency smoothing and no target extrapolation.
 - `domain.dsp` / `infrastructure.dsp_json`: validated vendor-neutral DSP profile model, strict JSON type validation, versioned round-trip and atomic file replacement. This is an interchange format, not a claimed native Awave A10D file.
+- `domain.project` / `infrastructure.project_archive`: immutable project aggregate and versioned ZIP persistence. NPY headers, dtype, shape, declared metadata and exact payload length are validated before NumPy loads measurement arrays; pickle loading is disabled.
 - `application.use_cases`: typed orchestration entry points for MMM and Sweep.
 
 ## Rules
@@ -36,4 +37,4 @@
 
 ## Current implementation boundary
 
-The numerical foundation and first application use cases are present. Hardware audio capture/playback, device discovery, full AutoEQ integration into saved projects, vendor-specific Awave A10D file generation, UI and installer remain unimplemented. Initial project persistence is implemented but awaits CI and broader malformed-archive testing. CI is configured for Linux and Windows. The corrected numerical foundation passed lint and 59 tests on Ubuntu and Windows. The expanded AutoEQ branch then passed lint and all 66 tests on both platforms with Python 3.12 (CI run 125 also verified the subsequent DSP-profile additions present at that point). The latest strict DSP JSON validation changes add further negative tests; their CI status is pending.
+The numerical foundation, first application use cases, vendor-neutral DSP profiles and initial project persistence are present. Hardware audio capture/playback, device discovery, full AutoEQ integration into saved projects, vendor-specific Awave A10D file generation, UI and installer remain unimplemented. The project archive loader now validates NPY headers and exact payload lengths before array allocation, including a bounded element count. CI is configured for Linux and Windows. The last observed successful cross-platform run verified the numerical foundation and DSP-profile additions, but predates strict DSP JSON validation and project persistence. The current head has no observed CI run; all later changes remain unverified by CI.
