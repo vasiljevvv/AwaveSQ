@@ -66,6 +66,7 @@ class CloudProviderSettingsWidget(QWidget):
         root.addWidget(description)
 
         self.provider_combo = QComboBox()
+        self.provider_combo.addItem("Не выбран", None)
         self.provider_combo.addItem("YandexGPT", CloudProvider.YANDEX)
         self.provider_combo.addItem("GigaChat", CloudProvider.GIGACHAT)
         self.provider_combo.addItem("DeepSeek", CloudProvider.DEEPSEEK)
@@ -73,6 +74,10 @@ class CloudProviderSettingsWidget(QWidget):
         root.addWidget(self.provider_combo)
 
         self.pages = QStackedWidget()
+        empty_page = QWidget()
+        empty_layout = QVBoxLayout(empty_page)
+        empty_layout.addWidget(QLabel("Выберите провайдера для настройки."))
+        self.pages.addWidget(empty_page)
         self._yandex_folder = QLineEdit()
         self._yandex_folder.setPlaceholderText("Идентификатор каталога Yandex Cloud")
         self._yandex_model = QLineEdit()
@@ -186,7 +191,16 @@ class CloudProviderSettingsWidget(QWidget):
     def _provider_changed(self) -> None:
         index = self.provider_combo.currentIndex()
         self.pages.setCurrentIndex(max(0, index))
-        provider = self._provider()
+        provider = self.provider_combo.currentData()
+        selected = isinstance(provider, CloudProvider)
+        self._delete.setEnabled(selected)
+        self._test.setEnabled(selected)
+        self._save.setEnabled(selected)
+        if not selected:
+            self._credential_status.setText("Провайдер не выбран. Автоматический выбор отключён.")
+            self._credential.clear()
+            self._status.clear()
+            return
         configured = self._service.credential_is_configured(provider)
         self._credential_status.setText(
             "Ключ сохранён в Windows Credential Manager."
