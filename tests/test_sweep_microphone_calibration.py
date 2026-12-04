@@ -43,8 +43,6 @@ def test_sweep_calibration_corrects_magnitude_only_and_masks_out_of_range_bins()
 
 
 def test_sweep_calibration_preserves_preexisting_invalid_magnitude_bins() -> None:
-    from dataclasses import replace
-
     frequencies = np.array([100.0, 1_000.0, 10_000.0])
     analysis = SweepAnalysis(
         frequencies_hz=frequencies,
