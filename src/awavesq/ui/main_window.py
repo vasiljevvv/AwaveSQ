@@ -594,15 +594,16 @@ class AwaveSQMainWindow(QMainWindow):
                 value for item in visible_impulse_traces
                 for value, valid in zip(item.y_values, item.valid_mask, strict=True) if valid
             ]
-            x_min, x_max = min(all_times), max(all_times)
-            y_min, y_max = min(all_amplitudes), max(all_amplitudes)
-            y_padding = max((y_max - y_min) * 0.08, 1e-9)
-            y_low, y_high = y_min - y_padding, y_max + y_padding
-            self.impulse_plot.set_ranges(
-                (x_min, x_max), (y_low, y_high),
-                x_ticks=tuple((float(value), f"{value:.2f}") for value in np.linspace(x_min, x_max, 6)),
-                y_ticks=tuple((float(value), f"{value:.3g}") for value in np.linspace(y_low, y_high, 5)),
-            )
+            if all_times and all_amplitudes:
+                x_min, x_max = min(all_times), max(all_times)
+                y_min, y_max = min(all_amplitudes), max(all_amplitudes)
+                y_padding = max((y_max - y_min) * 0.08, 1e-9)
+                y_low, y_high = y_min - y_padding, y_max + y_padding
+                self.impulse_plot.set_ranges(
+                    (x_min, x_max), (y_low, y_high),
+                    x_ticks=tuple((float(value), f"{value:.2f}") for value in np.linspace(x_min, x_max, 6)),
+                    y_ticks=tuple((float(value), f"{value:.3g}") for value in np.linspace(y_low, y_high, 5)),
+                )
         else:
             self.impulse_plot.set_traces(())
         valid_count = int(np.count_nonzero(valid_mask))
@@ -1874,27 +1875,24 @@ class AwaveSQMainWindow(QMainWindow):
         if impulse_traces:
             self.impulse_plot.set_traces(tuple(impulse_traces))
             visible_impulse_traces = self.impulse_plot.visible_traces
-            x_min = min(
+            all_times = [
                 value for trace in visible_impulse_traces
                 for value, valid in zip(trace.x_values, trace.valid_mask, strict=True) if valid
-            )
-            x_max = max(
-                value for trace in visible_impulse_traces
-                for value, valid in zip(trace.x_values, trace.valid_mask, strict=True) if valid
-            )
+            ]
             y_values = [
                 value for trace in visible_impulse_traces
-                for value, valid in zip(trace.y_values, trace.valid_mask, strict=True)
-                if valid
+                for value, valid in zip(trace.y_values, trace.valid_mask, strict=True) if valid
             ]
-            y_min, y_max = min(y_values), max(y_values)
-            padding = max((y_max - y_min) * 0.08, 1e-9)
-            y_low, y_high = y_min - padding, y_max + padding
-            self.impulse_plot.set_ranges(
-                (x_min, x_max), (y_low, y_high),
-                x_ticks=tuple((float(value), f"{value:.2f}") for value in np.linspace(x_min, x_max, 6)),
-                y_ticks=tuple((float(value), f"{value:.3g}") for value in np.linspace(y_low, y_high, 5)),
-            )
+            if all_times and y_values:
+                x_min, x_max = min(all_times), max(all_times)
+                y_min, y_max = min(y_values), max(y_values)
+                padding = max((y_max - y_min) * 0.08, 1e-9)
+                y_low, y_high = y_min - padding, y_max + padding
+                self.impulse_plot.set_ranges(
+                    (x_min, x_max), (y_low, y_high),
+                    x_ticks=tuple((float(value), f"{value:.2f}") for value in np.linspace(x_min, x_max, 6)),
+                    y_ticks=tuple((float(value), f"{value:.3g}") for value in np.linspace(y_low, y_high, 5)),
+                )
         if summaries:
             self.analysis_quality_label.setText("\n".join(summaries))
 
