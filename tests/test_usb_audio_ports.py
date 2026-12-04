@@ -19,6 +19,7 @@ def test_usb_microphone_descriptor_preserves_identity_and_capabilities() -> None
         serial_number="abc",
         sample_rates_hz=(44_100, 48_000, 96_000),
         input_channels=1,
+        usb_transport_id="USB\\VID_1234&PID_5678\\abc",
         default_sample_rate_hz=48_000,
     )
     assert device.vendor_id == 0x1234
@@ -32,11 +33,11 @@ def test_usb_microphone_descriptor_preserves_identity_and_capabilities() -> None
     "kwargs",
     [
         {"device_id": "", "name": "Mic", "sample_rates_hz": (48_000,), "input_channels": 1},
-        {"device_id": "usb:1", "name": "Mic", "sample_rates_hz": (), "input_channels": 1},
-        {"device_id": "usb:1", "name": "Mic", "sample_rates_hz": (48_000, 48_000), "input_channels": 1},
-        {"device_id": "usb:1", "name": "Mic", "sample_rates_hz": (48_000,), "input_channels": 0},
-        {"device_id": "usb:1", "name": "Mic", "sample_rates_hz": (48_000,), "input_channels": 1, "default_sample_rate_hz": 44_100},
-        {"device_id": "usb:1", "name": "Mic", "sample_rates_hz": (48_000,), "input_channels": 1, "vendor_id": 0x10000},
+        {"device_id": "usb:1", "name": "Mic", "sample_rates_hz": (), "input_channels": 1, "usb_transport_id": "USB\\VID_1234&PID_5678\\abc"},
+        {"device_id": "usb:1", "name": "Mic", "sample_rates_hz": (48_000, 48_000), "input_channels": 1, "usb_transport_id": "USB\\VID_1234&PID_5678\\abc"},
+        {"device_id": "usb:1", "name": "Mic", "sample_rates_hz": (48_000,), "input_channels": 0, "usb_transport_id": "USB\\VID_1234&PID_5678\\abc"},
+        {"device_id": "usb:1", "name": "Mic", "sample_rates_hz": (48_000,), "input_channels": 1, "usb_transport_id": "USB\\VID_1234&PID_5678\\abc", "default_sample_rate_hz": 44_100},
+        {"device_id": "usb:1", "name": "Mic", "sample_rates_hz": (48_000,), "input_channels": 1, "usb_transport_id": "USB\\VID_1234&PID_5678\\abc", "vendor_id": 0x10000},
     ],
 )
 def test_usb_microphone_descriptor_rejects_invalid_capabilities(kwargs: dict[str, object]) -> None:
@@ -68,3 +69,15 @@ def test_playback_descriptor_is_independent_from_usb_microphone() -> None:
 def test_audio_output_descriptor_rejects_invalid_capabilities(kwargs: dict[str, object]) -> None:
     with pytest.raises((TypeError, ValueError)):
         AudioOutputDescriptor(**kwargs)  # type: ignore[arg-type]
+
+
+
+def test_usb_microphone_requires_operating_system_transport_evidence() -> None:
+    with pytest.raises(ValueError, match="USB transport evidence"):
+        UsbMicrophoneDescriptor(
+            device_id="endpoint:1",
+            name="Unverified input",
+            sample_rates_hz=(48_000,),
+            input_channels=1,
+            usb_transport_id="MMDEVAPI\\{endpoint-guid}",
+        )
