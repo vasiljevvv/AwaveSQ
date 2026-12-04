@@ -283,6 +283,7 @@ class AcquiredMmmResult:
     analysis: MmmAnalysisResult
     output_reference: np.ndarray
     clock_alignment_uncertainty_samples: float
+    acquisition: PeriodicAcquisitionResult
 
     def __post_init__(self) -> None:
         reference = np.array(self.output_reference, dtype=np.float32, copy=True)
@@ -354,4 +355,5 @@ class AnalyzeAcquiredMmm:
             analysis=analysis,
             output_reference=output_reference,
             clock_alignment_uncertainty_samples=uncertainty,
+            acquisition=acquisition,
         )
