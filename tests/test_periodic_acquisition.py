@@ -120,6 +120,9 @@ def test_periodic_acquisition_prerolls_then_captures_requested_frames():
         block_size_frames=8,
         active_output_channel=1,
         preload_blocks=1,
+        analog_gain_db=6.0,
+        calibration_file_sha256="c" * 64,
+        orientation_degrees=90,
     )
     assert playback.started
     assert playback.finished
@@ -132,6 +135,9 @@ def test_periodic_acquisition_prerolls_then_captures_requested_frames():
     assert result.microphone_channel == 0
     assert result.active_output_channel == 1
     assert result.output_channels == 2
+    assert result.analog_gain_db == 6.0
+    assert result.calibration_file_sha256 == "c" * 64
+    assert result.orientation_degrees == 90
     assert result.periodic_stimulus_samples == 4
     assert result.periodic_stimulus_sha256 == hashlib.sha256(
         np.array([0.1, -0.1, 0.0, 0.05], dtype=np.float32).tobytes()
