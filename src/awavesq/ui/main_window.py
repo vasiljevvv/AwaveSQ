@@ -46,6 +46,7 @@ from awavesq.domain.measurement import MmmSettings, SweepSettings
 from awavesq.infrastructure.microphone_calibration_store import MicrophoneCalibrationStore
 from awavesq.domain.project import Project
 from awavesq.ui.agent_status import AgentStatusWidget
+from awavesq.ui.measurement_preparation_panel import MeasurementPreparationPanel
 from awavesq.ui.components.frequency_response_plot import FrequencyResponsePlot, FrequencyTrace
 from awavesq.ui.theme import apply_dark_theme
 from awavesq.ui.workspace_pages import build_workspace_page
@@ -450,6 +451,8 @@ class AwaveSQMainWindow(QMainWindow):
         self.measurement_preflight_label.setWordWrap(True)
         preflight_layout.addWidget(self.measurement_preflight_label, 1)
         layout.addWidget(preflight_panel)
+        self.measurement_preparation_panel = MeasurementPreparationPanel()
+        layout.addWidget(self.measurement_preparation_panel)
         overview.setMaximumHeight(270)
         layout.addWidget(overview)
         table_title = QLabel("Измерения в текущем проекте")
@@ -544,6 +547,7 @@ class AwaveSQMainWindow(QMainWindow):
             "Обнаружение завершено. Потоки не открыты; запуск измерительной сессии из UI пока не подключён."
         )
         self._update_calibration_status()
+        self._update_measurement_preparation_environment()
 
     def _selected_microphone_descriptor(self):
         if self._usb_microphone_port is None:
@@ -612,6 +616,30 @@ class AwaveSQMainWindow(QMainWindow):
             self._calibration_store is not None
             and self._selected_microphone is not None
             and bool(self._selected_microphone.serial_number)
+        )
+        self._update_measurement_preparation_environment()
+
+    def _on_measurement_mode_changed(self, *_args: object) -> None:
+        mode = self.measurement_mode_combo.currentData()
+        self.measurement_preparation_panel.set_mode(mode)
+        self._update_measurement_preparation_environment()
+        self.measurement_preflight_label.setText(
+            "Режим изменён. Подтверждения предыдущего режима сброшены; выполните новую подготовку."
+        )
+
+    def _update_measurement_preparation_environment(self) -> None:
+        microphone = self._selected_microphone_descriptor()
+        output_id = self.audio_output_combo.currentData()
+        output_selected = output_id is not None and any(
+            item.device_id == output_id for item in self._known_outputs
+        )
+        self.measurement_preparation_panel.set_environment(
+            usb_microphone_selected=microphone is not None,
+            calibration_verified=self._selected_calibration is not None,
+            # Device selection is not proof of correct DSP routing or loopback.
+            output_routing_verified=False if output_selected else False,
+            # A passing noise baseline is not yet acquired by the desktop workflow.
+            ambient_noise_preflight_passed=False,
         )
 
     def _check_measurement_compatibility(self) -> None:
