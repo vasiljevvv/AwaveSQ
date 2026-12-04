@@ -4,6 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 import math
 from datetime import UTC, datetime
+import json
 import uuid
 
 from awavesq.domain.autoeq import AutoEqSettings
@@ -58,6 +59,9 @@ class ProjectMeasurement:
     capture_block_count: int | None = None
     first_adc_frame_index: int | None = None
     stimulus_sha256: str | None = None
+    source_measurement_id: str | None = None
+    data_role: str | None = None
+    analysis_metadata_json: str | None = None
 
     def __post_init__(self) -> None:
         try:
@@ -116,6 +120,28 @@ class ProjectMeasurement:
                 raise ValueError(f"{field_name} cannot exceed sample_count.")
         if self.kind != "sweep" and (self.timing_reference_id is not None or self.timing_session_id is not None):
             raise ValueError("Timing reference identity is only valid for Sweep measurements.")
+        if self.source_measurement_id is not None:
+            try:
+                uuid.UUID(self.source_measurement_id)
+            except (ValueError, TypeError, AttributeError) as error:
+                raise ValueError("source_measurement_id must be a UUID.") from error
+        if self.data_role is not None and self.data_role not in {"mmm_analysis", "sweep_analysis"}:
+            raise ValueError("Unsupported measurement data role.")
+        if (self.source_measurement_id is None) != (self.data_role is None):
+            raise ValueError("Analysis source and data role must be supplied together.")
+        if self.data_role is not None and self.kind != "response":
+            raise ValueError("Analysis arrays must use response measurement kind.")
+        if self.analysis_metadata_json is not None:
+            if not isinstance(self.analysis_metadata_json, str):
+                raise TypeError("analysis_metadata_json must be a string.")
+            try:
+                metadata = json.loads(self.analysis_metadata_json)
+            except (ValueError, TypeError) as error:
+                raise ValueError("analysis_metadata_json must contain valid JSON.") from error
+            if not isinstance(metadata, dict):
+                raise ValueError("Analysis metadata must be a JSON object.")
+        elif self.data_role is not None:
+            raise ValueError("Analysis records require diagnostic metadata.");
 
 
 @dataclass(frozen=True, slots=True)
@@ -272,6 +298,14 @@ class Project:
             raise ValueError("Project AutoEQ result IDs must be unique.")
         measurement_by_id = {item.measurement_id: item for item in self.measurements}
         target_id_set = set(target_ids)
+        for item in self.measurements:
+            if item.source_measurement_id is not None:
+                source = measurement_by_id.get(item.source_measurement_id)
+                expected_kind = "mmm" if item.data_role == "mmm_analysis" else "sweep"
+                if source is None or source.kind != expected_kind:
+                    raise ValueError("Analysis record references a missing or incompatible source measurement.")
+                if item.sample_rate_hz != source.sample_rate_hz:
+                    raise ValueError("Analysis record sample rate differs from its source measurement.")
         for result in self.autoeq_results:
             if result.source_measurement_id not in measurement_by_id:
                 raise ValueError("AutoEQ result references a missing source measurement.")
