@@ -60,3 +60,14 @@ Store the exact USB PnP identity, USB parent manufacturer/product, serial number
 A device appearing in enumeration is not proof that its stream can be opened. Before MMM or Sweep starts, perform an explicit open-mode validation and a low-level input test. Never silently switch to a laptop microphone, a different USB device, a different sample rate, or an uncalibrated profile.
 
 Physical acceptance with the user's own EM-01 is still required: confirm the Windows PnP strings, mono 48 kHz open, actual capture format, calibration selection, clipping/headroom, and complete MMM/Sweep acquisitions. Automated fake-backend tests cannot establish the real USB descriptors or hardware timing behaviour.
+
+
+## Calibration assignment and application
+
+AwaveSQ now has a persistent calibration registry. A user selects a calibration text/CSV/FRD file for the currently selected USB microphone and explicitly assigns its orientation as 0° or 90°. The assignment is keyed to the detected model profile (or USB VID/PID for an unknown model), actual USB serial number, and orientation. A device without a verified serial number cannot receive an automatic calibration assignment. This prevents a calibration from one physical EM-01 being silently applied to another unit of the same model.
+
+The registry stores an absolute file path and SHA-256 digest. The digest is checked every time the assignment is resolved; a missing or modified file invalidates the assignment until the user registers it again. The UI displays the file's actual frequency span and warns when it does not cover the model's full published band. It does not extrapolate calibration outside the file's frequency range.
+
+Sweep application analysis now supports microphone magnitude correction from the selected CalibrationCurve. The correction is added in dB to magnitude only. Frequencies outside the calibration file are marked invalid (NaN magnitude plus a validity mask). Microphone phase is left unchanged because the EM-01 manufacturer does not provide a phase calibration file.
+
+MMM already accepts a CalibrationCurve at its application boundary. The calibration store and UI assignment are implemented, but automatic injection of the resolved curve into the actual MMM/Sweep acquisition workflow remains pending because hardware acquisition is not yet connected. The pre-flight button checks the selected default MMM/Sweep format and reports warnings/errors; it does not open streams, perform a level check, or certify clock synchronization.
