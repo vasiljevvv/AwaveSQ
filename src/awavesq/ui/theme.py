@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+from PySide6.QtGui import QFont, QFontDatabase, QRawFont
+
 DARK_STYLESHEET = """
 QMainWindow, QWidget {
     background: #0d1420;
     color: #e6edf6;
-    font-family: "Segoe UI";
+    font-family: "{font_family}";
     font-size: 10pt;
 }
 QWidget#appHeader { background: #101b2b; border: 1px solid #25364d; border-radius: 9px; }
@@ -44,9 +46,43 @@ QScrollArea { border: 0; }
 QToolTip { background: #1b2b40; color: #f8fafc; border: 1px solid #47617f; }
 """
 
+_PREFERRED_FONTS = (
+    "Segoe UI",
+    "Arial",
+    "Tahoma",
+    "Microsoft Sans Serif",
+    "Noto Sans",
+    "DejaVu Sans",
+)
+_REQUIRED_GLYPHS = tuple(map(ord, "АяЁё№"))
 
-def apply_dark_theme(widget: object) -> None:
-    """Apply the shared theme to a QWidget-like object."""
-    setter = getattr(widget, "setStyleSheet", None)
+
+def resolve_ui_font_family() -> str:
+    """Return an installed font with verified Latin and Russian glyph coverage."""
+    available = set(QFontDatabase.families())
+    for family in _PREFERRED_FONTS:
+        if family not in available:
+            continue
+        raw_font = QRawFont.fromFont(QFont(family))
+        if raw_font.isValid() and all(
+            raw_font.supportsCharacter(codepoint) for codepoint in _REQUIRED_GLYPHS
+        ):
+            return family
+    raise RuntimeError(
+        "AwaveSQ requires an installed UI font with Cyrillic support "
+        "(for example Segoe UI, Arial or Noto Sans)."
+    )
+
+
+def apply_dark_theme(widget: object) -> str:
+    """Apply the shared theme and a font verified to contain Cyrillic glyphs."""
+    family = resolve_ui_font_family()
+    font = QFont(family)
+    font.setPointSize(10)
+    setter = getattr(widget, "setFont", None)
     if callable(setter):
-        setter(DARK_STYLESHEET)
+        setter(font)
+    stylesheet_setter = getattr(widget, "setStyleSheet", None)
+    if callable(stylesheet_setter):
+        stylesheet_setter(DARK_STYLESHEET.replace("{font_family}", family))
+    return family
