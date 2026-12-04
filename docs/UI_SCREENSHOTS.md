@@ -25,8 +25,9 @@ from the CI rendering environment, not photographs of a physical monitor or
 proof of hardware operation.
 
 
-The screenshot script also verifies that the selected Qt font contains Russian Cyrillic
-glyphs before capturing. The application theme performs the same font-family selection
-and fails explicitly if no suitable installed font is available. This prevents a
-successful CI artifact upload from silently publishing screenshots containing missing-
-glyph boxes.
+The screenshot job installs the bundled Noto Sans font (Open Font License) before
+rendering. The application registers this font when it is present, verifies Russian
+Cyrillic glyph coverage, and otherwise falls back to a verified system font. Capture
+fails instead of publishing screenshots containing missing-glyph boxes. The Windows
+installer build also bundles Noto Sans and its license, so the UI does not depend on
+the end user having a particular system font installed.
