@@ -14,7 +14,9 @@ import numpy as np
 from awavesq.application.ports.audio import AudioCaptureBlock, AudioPlaybackTimingBlock
 from awavesq.application.use_cases.audio_clock_monitor import AudioClockDiagnostics, AudioClockMonitor
 from awavesq.application.use_cases.audio_devices import MeasurementAudioSession
-from awavesq.core.sweep import SweepStimulus
+from awavesq.core.sweep import SweepAnalysis, SweepStimulus
+from awavesq.core.calibration import CalibrationCurve
+from awavesq.application.use_cases.sweep import AnalyzeSweep
 
 
 @dataclass(frozen=True, slots=True)
@@ -225,4 +227,39 @@ class RunSweepAcquisition:
             clock_diagnostics=monitor.diagnostics(),
             capture_overflowed=False,
             playback_underflowed=False,
+        )
+
+
+
+class AnalyzeAcquiredSweep:
+    """Verify provenance and analyze a recording acquired through the USB session."""
+
+    def execute(
+        self,
+        acquisition: SweepAcquisitionResult,
+        stimulus: SweepStimulus,
+        *,
+        timing_reference_id: str,
+        timing_session_id: str,
+        calibration: CalibrationCurve | None = None,
+    ) -> SweepAnalysis:
+        if acquisition.sample_rate_hz != stimulus.sample_rate:
+            raise ValueError("Sweep stimulus sample rate does not match the acquired recording.")
+        if acquisition.stimulus_frames != stimulus.audio.shape[0]:
+            raise ValueError("Sweep stimulus duration does not match the acquired recording.")
+        expected_digest = hashlib.sha256(
+            np.asarray(stimulus.audio, dtype=np.float32).tobytes()
+        ).hexdigest()
+        if acquisition.stimulus_sha256 != expected_digest:
+            raise ValueError("Sweep stimulus does not match the exact stereo signal played during acquisition.")
+        if acquisition.recording_samples.size < acquisition.stimulus_frames + acquisition.post_roll_frames:
+            raise ValueError("Sweep recording is missing its requested acoustic post-roll.")
+        if not timing_reference_id.strip() or not timing_session_id.strip():
+            raise ValueError("Sweep timing reference and session IDs must be non-empty.")
+        return AnalyzeSweep().execute(
+            acquisition.recording_samples,
+            stimulus,
+            timing_reference_id=timing_reference_id,
+            timing_session_id=timing_session_id,
+            calibration=calibration,
         )
