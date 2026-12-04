@@ -64,15 +64,18 @@ class PeriodicAcquisitionResult:
         if not self.microphone_device_id.strip() or not self.output_device_id.strip():
             raise ValueError("Acquisition device identities must not be empty.")
         if (
+            isinstance(self.output_channels, bool)
+            or not isinstance(self.output_channels, int)
+            or self.output_channels < 1
+        ):
+            raise ValueError("Acquisition output channel count is invalid.")
+        if (
             isinstance(self.microphone_channel, bool)
             or not isinstance(self.microphone_channel, int)
             or self.microphone_channel < 0
             or isinstance(self.active_output_channel, bool)
             or not isinstance(self.active_output_channel, int)
             or not 0 <= self.active_output_channel < self.output_channels
-            or isinstance(self.output_channels, bool)
-            or not isinstance(self.output_channels, int)
-            or self.output_channels < 1
         ):
             raise ValueError("Acquisition channel routing metadata is invalid.")
         if (
