@@ -1,8 +1,15 @@
-"""Mode-specific physical preparation UI for MMM and Sweep."""
+"""Dedicated, mode-specific preparation pages for MMM and Sweep."""
 
 from __future__ import annotations
 
-from PySide6.QtWidgets import QCheckBox, QFrame, QLabel, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (
+    QCheckBox,
+    QFrame,
+    QLabel,
+    QStackedWidget,
+    QVBoxLayout,
+    QWidget,
+)
 
 from awavesq.application.use_cases.measurement_preparation import (
     MeasurementMode,
@@ -11,7 +18,7 @@ from awavesq.application.use_cases.measurement_preparation import (
 
 
 class MeasurementPreparationPanel(QFrame):
-    """Present distinct operator instructions and an explicit physical confirmation."""
+    """Show separate MMM and Sweep pages with independent physical confirmations."""
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -22,22 +29,59 @@ class MeasurementPreparationPanel(QFrame):
         layout.setContentsMargins(14, 12, 14, 12)
         layout.setSpacing(7)
 
-        self.heading = QLabel()
-        self.heading.setStyleSheet("font-size: 11pt; font-weight: 650;")
-        self.instruction = QLabel()
-        self.instruction.setWordWrap(True)
-        self.instruction.setObjectName("muted")
-        self.physical_confirmation = QCheckBox()
-        self.physical_confirmation.setObjectName("measurementPhysicalConfirmation")
+        self.pages = QStackedWidget()
+        self.pages.setObjectName("measurementPreparationPages")
+        self._mmm_heading, self._mmm_instruction, self._mmm_confirmation = self._build_page(
+            "Подготовка MMM · пространственное измерение",
+            "Установите себя в обычное место прослушивания. Во время записи медленно "
+            "перемещайте микрофон рукой по области вокруг головы и обоих ушей, выполняя "
+            "плавные проходы. Перемещение микрофона здесь обязательно: оно формирует "
+            "пространственную выборку. Не держите микрофон неподвижно в одной точке.",
+            "Я готов перемещать микрофон в зоне головы слушателя на протяжении MMM",
+        )
+        self._sweep_heading, self._sweep_instruction, self._sweep_confirmation = self._build_page(
+            "Подготовка Sweep · измерение в фиксированной точке",
+            "Закрепите микрофон на устойчивом штативе в выбранной точке прослушивания "
+            "на высоте и в ориентации, соответствующих измерению. После начала Sweep "
+            "не касайтесь штатива и не перемещайте микрофон. Любое смещение делает "
+            "результат этой серии недействительным: остановите её и повторите после "
+            "повторной фиксации.",
+            "Микрофон жёстко закреплён в точке прослушивания; во время всей серии он не будет двигаться",
+        )
+        self.pages.addWidget(self._mmm_page)
+        self.pages.addWidget(self._sweep_page)
+        layout.addWidget(self.pages)
+
         self.readiness = QLabel()
         self.readiness.setWordWrap(True)
         self.readiness.setObjectName("muted")
-        layout.addWidget(self.heading)
-        layout.addWidget(self.instruction)
-        layout.addWidget(self.physical_confirmation)
         layout.addWidget(self.readiness)
-        self.physical_confirmation.toggled.connect(self._on_confirmation_changed)
-        self._render()
+        self._mmm_confirmation.toggled.connect(
+            lambda checked: self._on_confirmation_changed(MeasurementMode.MMM, checked)
+        )
+        self._sweep_confirmation.toggled.connect(
+            lambda checked: self._on_confirmation_changed(MeasurementMode.SWEEP, checked)
+        )
+        self._render_readiness()
+
+    def _build_page(
+        self, title: str, instruction: str, confirmation: str
+    ) -> tuple[QWidget, QLabel, QLabel, QCheckBox]:
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(7)
+        heading = QLabel(title)
+        heading.setStyleSheet("font-size: 11pt; font-weight: 650;")
+        description = QLabel(instruction)
+        description.setWordWrap(True)
+        description.setObjectName("muted")
+        checkbox = QCheckBox(confirmation)
+        checkbox.setObjectName("measurementPhysicalConfirmation")
+        layout.addWidget(heading)
+        layout.addWidget(description)
+        layout.addWidget(checkbox)
+        return page, heading, description, checkbox
 
     @property
     def mode(self) -> MeasurementMode:
@@ -47,13 +91,27 @@ class MeasurementPreparationPanel(QFrame):
     def preparation(self) -> MeasurementPreparation:
         return self._preparation
 
+    @property
+    def heading(self) -> QLabel:
+        return self._mmm_heading if self.mode is MeasurementMode.MMM else self._sweep_heading
+
+    @property
+    def instruction(self) -> QLabel:
+        return self._mmm_instruction if self.mode is MeasurementMode.MMM else self._sweep_instruction
+
+    @property
+    def physical_confirmation(self) -> QCheckBox:
+        return self._mmm_confirmation if self.mode is MeasurementMode.MMM else self._sweep_confirmation
+
     def set_mode(self, mode: str | MeasurementMode) -> None:
         selected = mode if isinstance(mode, MeasurementMode) else MeasurementMode(mode)
         self._preparation = self._preparation.switch_mode(selected)
-        self.physical_confirmation.blockSignals(True)
-        self.physical_confirmation.setChecked(False)
-        self.physical_confirmation.blockSignals(False)
-        self._render()
+        for checkbox in (self._mmm_confirmation, self._sweep_confirmation):
+            checkbox.blockSignals(True)
+            checkbox.setChecked(False)
+            checkbox.blockSignals(False)
+        self.pages.setCurrentIndex(0 if selected is MeasurementMode.MMM else 1)
+        self._render_readiness()
 
     def set_environment(
         self,
@@ -71,56 +129,34 @@ class MeasurementPreparationPanel(QFrame):
             ("ambient_noise_preflight_passed", ambient_noise_preflight_passed),
         ):
             self._preparation = self._preparation.confirm(field, value)
-        self._render()
+        self._render_readiness()
 
-    def _on_confirmation_changed(self, checked: bool) -> None:
+    def _on_confirmation_changed(self, mode: MeasurementMode, checked: bool) -> None:
+        if mode is not self.mode:
+            return
         field = (
             "mmm_movement_procedure_confirmed"
-            if self.mode is MeasurementMode.MMM
+            if mode is MeasurementMode.MMM
             else "sweep_microphone_fixed_confirmed"
         )
         self._preparation = self._preparation.confirm(field, checked)
-        self._render()
+        self._render_readiness()
 
-    def _render(self) -> None:
-        if self.mode is MeasurementMode.MMM:
-            self.heading.setText("Подготовка MMM · пространственное измерение")
-            self.instruction.setText(
-                "Установите себя в обычное место прослушивания. Во время записи "
-                "медленно перемещайте микрофон рукой по области вокруг головы и обоих "
-                "ушей, выполняя плавные проходы. Перемещение микрофона здесь обязательно: "
-                "оно формирует пространственную выборку. Не держите микрофон неподвижно "
-                "в одной точке."
-            )
-            self.physical_confirmation.setText(
-                "Я готов перемещать микрофон в зоне головы слушателя на протяжении MMM"
-            )
-            physical_ok = self._preparation.checks.mmm_movement_procedure_confirmed
-        else:
-            self.heading.setText("Подготовка Sweep · измерение в фиксированной точке")
-            self.instruction.setText(
-                "Закрепите микрофон на устойчивом штативе в выбранной точке прослушивания "
-                "на высоте и в ориентации, соответствующих измерению. После начала Sweep "
-                "не касайтесь штатива и не перемещайте микрофон. Любое смещение делает "
-                "результат этой серии недействительным: остановите её и повторите после "
-                "повторной фиксации."
-            )
-            self.physical_confirmation.setText(
-                "Микрофон жёстко закреплён в точке прослушивания; во время всей серии он не будет двигаться"
-            )
-            physical_ok = self._preparation.checks.sweep_microphone_fixed_confirmed
-
+    def _render_readiness(self) -> None:
         checks = self._preparation.checks
         missing = checks.missing_requirements
-        if not physical_ok:
-            physical_state = "Физическая подготовка не подтверждена."
-        else:
-            physical_state = "Физическая подготовка подтверждена оператором."
-        common_missing = [item for item in missing if item != (
+        physical_requirement = (
             "Подтверждено перемещение микрофона в зоне головы слушателя"
             if self.mode is MeasurementMode.MMM
             else "Микрофон жёстко закреплён в точке прослушивания и не будет перемещаться"
-        )]
+        )
+        physical_ok = physical_requirement not in missing
+        physical_state = (
+            "Физическая подготовка подтверждена оператором."
+            if physical_ok
+            else "Физическая подготовка не подтверждена."
+        )
+        common_missing = [item for item in missing if item != physical_requirement]
         common_state = (
             "Общие проверки ещё не пройдены: " + "; ".join(common_missing)
             if common_missing
