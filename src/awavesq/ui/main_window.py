@@ -853,6 +853,7 @@ class AwaveSQMainWindow(QMainWindow):
             report = validate_sweep_compatibility(
                 microphone, output, SweepSettings(),
                 calibration_loaded=self._selected_calibration is not None,
+                calibration_range_hz=calibration_range,
             )
         details = list(report.errors) + list(report.warnings)
         if report.errors:
