@@ -31,6 +31,7 @@ from PySide6.QtWidgets import (
     QStackedWidget,
     QTableWidget,
     QTableWidgetItem,
+    QTabWidget,
     QVBoxLayout,
     QWidget,
     QInputDialog,
@@ -71,6 +72,7 @@ from awavesq.ui.agent_status import AgentStatusWidget
 from awavesq.ui.measurement_preparation_panel import MeasurementPreparationPanel
 from awavesq.ui.measurement_task import MeasurementTask
 from awavesq.ui.components.frequency_response_plot import FrequencyResponsePlot, FrequencyTrace
+from awavesq.ui.components.xy_plot import XYPlot, XYTrace
 from awavesq.ui.theme import apply_dark_theme
 from awavesq.ui.workspace_pages import build_workspace_page
 
@@ -381,8 +383,30 @@ class AwaveSQMainWindow(QMainWindow):
         self.analysis_quality_label.setObjectName("muted")
         self.analysis_quality_label.setWordWrap(True)
         layout.addWidget(self.analysis_quality_label)
+        self.analysis_tabs = QTabWidget()
         self.analysis_plot = FrequencyResponsePlot()
-        layout.addWidget(self.analysis_plot, 1)
+        self.phase_plot = XYPlot(
+            x_label="Частота, Гц",
+            y_label="°",
+            x_range=(20.0, 20_000.0),
+            y_range=(-180.0, 180.0),
+            x_scale="log",
+            x_ticks=((20.0, "20"), (100.0, "100"), (1_000.0, "1k"),
+                     (10_000.0, "10k"), (20_000.0, "20k")),
+            y_ticks=tuple((float(value), str(value)) for value in (-180, -120, -60, 0, 60, 120, 180)),
+        )
+        self.impulse_plot = XYPlot(
+            x_label="Время, мс",
+            y_label="Амплитуда",
+            x_range=(0.0, 50.0),
+            y_range=(-1.0, 1.0),
+            x_ticks=((0.0, "0"), (5.0, "5"), (10.0, "10"), (20.0, "20"), (30.0, "30"), (40.0, "40"), (50.0, "50")),
+            y_ticks=((-1.0, "-1"), (-0.5, "-0.5"), (0.0, "0"), (0.5, "0.5"), (1.0, "1")),
+        )
+        self.analysis_tabs.addTab(self.analysis_plot, "АЧХ")
+        self.analysis_tabs.addTab(self.phase_plot, "Фаза")
+        self.analysis_tabs.addTab(self.impulse_plot, "Импульсная")
+        layout.addWidget(self.analysis_tabs, 1)
         return page
 
     def display_mmm_result(
@@ -403,6 +427,8 @@ class AwaveSQMainWindow(QMainWindow):
             color=color,
         )
         self.analysis_plot.set_traces((*self.analysis_plot.traces, trace))
+        self.phase_plot.set_traces(())
+        self.impulse_plot.set_traces(())
         valid_count = int(np.count_nonzero(result.valid_mask))
         total_count = int(result.valid_mask.size)
         coherence_count = int(np.count_nonzero(result.coherence_valid_mask))
@@ -446,6 +472,44 @@ class AwaveSQMainWindow(QMainWindow):
             color=color,
         )
         self.analysis_plot.set_traces((*self.analysis_plot.traces, trace))
+        phase_valid = (
+            np.asarray(result.phase_valid_mask, dtype=bool)
+            if result.phase_valid_mask is not None
+            else np.isfinite(result.phase_rad)
+        )
+        phase_degrees = np.degrees(np.asarray(result.phase_rad, dtype=np.float64))
+        self.phase_plot.set_traces((XYTrace(
+            label=f"{label} — фаза",
+            x_values=tuple(result.frequencies_hz),
+            y_values=tuple(phase_degrees),
+            valid_mask=tuple(phase_valid & np.isfinite(phase_degrees)),
+            color="#a78bfa",
+        ),))
+        impulse_time_ms = np.asarray(result.impulse_time_seconds, dtype=np.float64) * 1000.0
+        impulse_values = np.asarray(result.impulse_response, dtype=np.float64)
+        impulse_valid = np.isfinite(impulse_time_ms) & np.isfinite(impulse_values)
+        if impulse_time_ms.size >= 2 and np.count_nonzero(impulse_valid) >= 2:
+            valid_times = impulse_time_ms[impulse_valid]
+            valid_values = impulse_values[impulse_valid]
+            x_min, x_max = float(valid_times[0]), float(valid_times[-1])
+            if x_max <= x_min:
+                x_max = x_min + 1e-6
+            y_min, y_max = float(np.min(valid_values)), float(np.max(valid_values))
+            y_span = max(y_max - y_min, 1e-9)
+            padding = y_span * 0.08
+            self.impulse_plot._x_min = x_min
+            self.impulse_plot._x_max = x_max
+            self.impulse_plot._y_min = y_min - padding
+            self.impulse_plot._y_max = y_max + padding
+            self.impulse_plot.set_traces((XYTrace(
+                label=f"{label} — IR",
+                x_values=tuple(impulse_time_ms),
+                y_values=tuple(impulse_values),
+                valid_mask=tuple(impulse_valid),
+                color="#4ade80",
+            ),))
+        else:
+            self.impulse_plot.set_traces(())
         valid_count = int(np.count_nonzero(valid_mask))
         total_count = int(valid_mask.size)
         phase_count = (
@@ -1604,6 +1668,15 @@ class AwaveSQMainWindow(QMainWindow):
                 )
             elif record.data_role == "sweep_analysis" and values.shape[1] == 7:
                 mask = values[:, 4] > 0.5
+                phase_mask = values[:, 5] > 0.5
+                phase_values = np.degrees(values[:, 2])
+                self.phase_plot.set_traces((XYTrace(
+                    label=f"{record.name} — фаза",
+                    x_values=tuple(values[:, 0]),
+                    y_values=tuple(phase_values),
+                    valid_mask=tuple(phase_mask & np.isfinite(phase_values)),
+                    color="#a78bfa",
+                ),))
                 traces.append(FrequencyTrace(
                     label=record.name, frequency_hz=tuple(values[:, 0]),
                     level_db=tuple(values[:, 1]), valid_mask=tuple(mask), color="#e3a34b",
@@ -1618,6 +1691,28 @@ class AwaveSQMainWindow(QMainWindow):
                     f"достоверная групповая задержка {group_delay_count}/{values.shape[0]}."
                 )
             elif record.data_role == "sweep_impulse" and values.shape[1] == 2:
+                time_ms = values[:, 0] * 1000.0
+                amplitude = values[:, 1]
+                finite = np.isfinite(time_ms) & np.isfinite(amplitude)
+                if np.count_nonzero(finite) >= 2:
+                    valid_time = time_ms[finite]
+                    valid_amplitude = amplitude[finite]
+                    x_min, x_max = float(valid_time[0]), float(valid_time[-1])
+                    if x_max <= x_min:
+                        x_max = x_min + 1e-6
+                    y_min, y_max = float(np.min(valid_amplitude)), float(np.max(valid_amplitude))
+                    padding = max((y_max - y_min) * 0.08, 1e-9)
+                    self.impulse_plot._x_min = x_min
+                    self.impulse_plot._x_max = x_max
+                    self.impulse_plot._y_min = y_min - padding
+                    self.impulse_plot._y_max = y_max + padding
+                    self.impulse_plot.set_traces((XYTrace(
+                        label=record.name,
+                        x_values=tuple(time_ms),
+                        y_values=tuple(amplitude),
+                        valid_mask=tuple(finite),
+                        color="#4ade80",
+                    ),))
                 summaries.append(
                     f"IR из проекта: {values.shape[0]} отсчётов; "
                     f"временной диапазон {values[0, 0] * 1000:.3f}…{values[-1, 0] * 1000:.3f} ms; "
