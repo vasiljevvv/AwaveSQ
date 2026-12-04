@@ -33,6 +33,8 @@ from PySide6.QtWidgets import (
 
 from awavesq.application.project_session import ActiveProjectSession
 from awavesq.application.use_cases.mmm import MmmAnalysisResult
+from awavesq.application.use_cases.acoustic_preflight import RunAcousticPreflight
+from awavesq.application.use_cases.audio_devices import OpenMeasurementAudioSession
 from awavesq.application.ports.assistant_conversation import AssistantConversationPort
 from awavesq.application.ports.cloud_provider_settings import CloudProviderSettingsPort
 from awavesq.application.ports.project_storage import ProjectStoragePort
@@ -47,6 +49,7 @@ from awavesq.infrastructure.microphone_calibration_store import MicrophoneCalibr
 from awavesq.domain.project import Project
 from awavesq.ui.agent_status import AgentStatusWidget
 from awavesq.ui.measurement_preparation_panel import MeasurementPreparationPanel
+from awavesq.ui.measurement_task import MeasurementTask
 from awavesq.ui.components.frequency_response_plot import FrequencyResponsePlot, FrequencyTrace
 from awavesq.ui.theme import apply_dark_theme
 from awavesq.ui.workspace_pages import build_workspace_page
@@ -82,6 +85,7 @@ class AwaveSQMainWindow(QMainWindow):
         self._project_path: Path | None = None
         self._dirty = False
         self._provider_window: QWidget | None = None
+        self._acoustic_preflight_task: MeasurementTask | None = None
 
         self.setWindowTitle("AwaveSQ")
         self.setMinimumSize(1080, 700)
@@ -236,11 +240,12 @@ class AwaveSQMainWindow(QMainWindow):
         self.providers_button.clicked.connect(self._open_provider_settings)
         self.refresh_audio_devices_button.clicked.connect(self._refresh_audio_devices)
         self.usb_microphone_combo.currentIndexChanged.connect(self._update_calibration_status)
-        self.audio_output_combo.currentIndexChanged.connect(self._update_measurement_preparation_environment)
+        self.audio_output_combo.currentIndexChanged.connect(self._on_output_device_changed)
         self.calibration_orientation_combo.currentIndexChanged.connect(self._update_calibration_status)
         self.select_calibration_button.clicked.connect(self._select_microphone_calibration)
         self.measurement_mode_combo.currentIndexChanged.connect(self._on_measurement_mode_changed)
         self.measurement_preflight_button.clicked.connect(self._check_measurement_compatibility)
+        self.run_acoustic_preflight_button.clicked.connect(self._run_acoustic_preflight)
 
         apply_dark_theme(self)
         self._refresh()
@@ -448,6 +453,9 @@ class AwaveSQMainWindow(QMainWindow):
         self.measurement_preflight_button = QPushButton("Проверить совместимость")
         self.measurement_preflight_button.setObjectName("measurementPreflightButton")
         preflight_layout.addWidget(self.measurement_preflight_button)
+        self.run_acoustic_preflight_button = QPushButton("Проверить шум и акустический тракт")
+        self.run_acoustic_preflight_button.setObjectName("runAcousticPreflightButton")
+        preflight_layout.addWidget(self.run_acoustic_preflight_button)
         self.measurement_preflight_label = QLabel("Перед измерением выполните проверку выбранного режима.")
         self.measurement_preflight_label.setObjectName("muted")
         self.measurement_preflight_label.setWordWrap(True)
@@ -563,6 +571,7 @@ class AwaveSQMainWindow(QMainWindow):
         )
 
     def _update_calibration_status(self, *_args: object) -> None:
+        self.measurement_preparation_panel.invalidate_acoustic_preflight()
         self._selected_calibration = None
         self._selected_microphone = self._selected_microphone_descriptor()
         if self._selected_microphone is None:
@@ -634,11 +643,150 @@ class AwaveSQMainWindow(QMainWindow):
         self.measurement_preparation_panel.set_environment(
             usb_microphone_selected=microphone is not None,
             calibration_verified=self._selected_calibration is not None,
-            # Device selection is not proof of correct DSP routing or loopback.
-            output_routing_verified=False,
-            # A passing noise baseline is not yet acquired by the desktop workflow.
-            ambient_noise_preflight_passed=False,
         )
+
+    def _on_output_device_changed(self, *_args: object) -> None:
+        self.measurement_preparation_panel.invalidate_acoustic_preflight()
+        self._update_measurement_preparation_environment()
+
+    def _run_acoustic_preflight(self) -> None:
+        if self._acoustic_preflight_task is not None and self._acoustic_preflight_task.is_running:
+            return
+        microphone = self._selected_microphone_descriptor()
+        output_id = self.audio_output_combo.currentData()
+        output = next((item for item in self._known_outputs if item.device_id == output_id), None)
+        if microphone is None or output is None:
+            QMessageBox.warning(
+                self, "Акустический preflight",
+                "Сначала выберите обнаруженный USB-микрофон и выход, подключённый к DSP.",
+            )
+            return
+        if self._selected_calibration is None:
+            QMessageBox.warning(
+                self, "Акустический preflight",
+                "Сначала назначьте калибровочный файл выбранному USB-микрофону и ориентации.",
+            )
+            return
+        profile = detect_usb_microphone_profile(microphone)
+        common_rates = sorted(
+            set(microphone.sample_rates_hz).intersection(output.sample_rates_hz)
+        )
+        preferred_rate = profile.native_sample_rate_hz if profile is not None else 48_000
+        if preferred_rate not in common_rates:
+            preferred_rate = next(
+                (rate for rate in (48_000, 44_100, 96_000, 88_200) if rate in common_rates),
+                common_rates[-1] if common_rates else 0,
+            )
+        if preferred_rate < 8_000:
+            QMessageBox.warning(
+                self, "Акустический preflight",
+                "У выбранного USB-микрофона и выхода нет общей поддерживаемой частоты дискретизации.",
+            )
+            return
+        output_channels = min(2, output.output_channels)
+        orientation = self.calibration_orientation_combo.currentData()
+        calibration_hash = self._selected_calibration.assignment.sha256
+        accepted = QMessageBox.question(
+            self,
+            "Проверка акустического тракта",
+            "Будет выполнена запись фонового шума, затем по очереди воспроизведётся "
+            "периодический розовый шум −30 dBFS через каждый из выбранных выходных каналов. "
+            "Проверьте безопасный уровень усилителя, остановите музыку и посторонние источники. "
+            "Во время проверки не меняйте громкость и усиление микрофона. Продолжить?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
+            QMessageBox.StandardButton.Cancel,
+        )
+        if accepted is not QMessageBox.StandardButton.Yes:
+            return
+
+        def operation(cancel_event):
+            results = []
+            for channel in range(output_channels):
+                if cancel_event.is_set():
+                    raise RuntimeError("Акустический preflight отменён.")
+                session = OpenMeasurementAudioSession(
+                    self._usb_microphone_port, self._audio_output_port
+                ).execute(
+                    microphone_id=microphone.device_id,
+                    output_id=output.device_id,
+                    sample_rate_hz=preferred_rate,
+                    microphone_channel=0,
+                    output_channels=output_channels,
+                    block_size_frames=1_024,
+                )
+                try:
+                    results.append(
+                        RunAcousticPreflight().execute(
+                            session,
+                            active_output_channel=channel,
+                            analog_gain_db=0.0,
+                            calibration_file_sha256=calibration_hash,
+                            orientation_degrees=orientation,
+                            background_duration_seconds=5.0,
+                            active_duration_seconds=8.0,
+                            probe_level_dbfs=-30.0,
+                            required_margin_db=30.0,
+                            working_band_hz=(20.0, min(20_000.0, preferred_rate / 2.0)),
+                            block_size_frames=1_024,
+                            segment_length_samples=65_536,
+                            hop_length_samples=32_768,
+                        )
+                    )
+                finally:
+                    session.close()
+            return tuple(results)
+
+        self.run_acoustic_preflight_button.setEnabled(False)
+        self.run_acoustic_preflight_button.setText("Выполняется акустический тест…")
+        self.usb_microphone_combo.setEnabled(False)
+        self.audio_output_combo.setEnabled(False)
+        self.measurement_preflight_button.setEnabled(False)
+        self._acoustic_preflight_task = MeasurementTask(operation, parent=self)
+        self._acoustic_preflight_task.completed.connect(self._on_acoustic_preflight_completed)
+        self._acoustic_preflight_task.failed.connect(self._on_acoustic_preflight_failed)
+        self._acoustic_preflight_task.finished.connect(self._on_acoustic_preflight_finished)
+        self._acoustic_preflight_task.start()
+
+    def _on_acoustic_preflight_completed(self, results: object) -> None:
+        measurements = tuple(results)
+        passed = bool(measurements) and all(item.passed for item in measurements)
+        details = []
+        for index, item in enumerate(measurements):
+            noise = item.noise
+            failed = ", ".join(
+                f"{frequency:g} Hz" for frequency in noise.failed_center_frequencies_hz[:8]
+            )
+            state = "PASS" if item.passed else "FAIL"
+            details.append(
+                f"канал {index + 1}: {state}, SNR-полосы {noise.valid_band_count}/"
+                f"{noise.total_band_count}, требование {noise.required_margin_db:g} dB"
+                + (f", проблемные частоты: {failed}" if failed else "")
+            )
+        summary = (
+            "Акустический SNR-тест пройден по всем проверенным выходным каналам. "
+            "Подтвердите ниже, что сигнал слышен из нужных динамиков."
+            if passed
+            else "Акустический SNR-тест не пройден. Проверьте шум, усиление и подключение. "
+            + " ".join(details)
+        )
+        self.measurement_preparation_panel.set_acoustic_preflight(passed, summary)
+        self._update_measurement_preparation_environment()
+        self.measurement_preflight_label.setText(summary)
+
+    def _on_acoustic_preflight_failed(self, message: str) -> None:
+        self.measurement_preparation_panel.set_acoustic_preflight(
+            False, f"Акустический preflight завершился ошибкой: {message}"
+        )
+        self.measurement_preflight_label.setText(
+            f"Акустический preflight не пройден: {message}"
+        )
+
+    def _on_acoustic_preflight_finished(self) -> None:
+        self.run_acoustic_preflight_button.setEnabled(True)
+        self.run_acoustic_preflight_button.setText("Повторить проверку шума и тракта")
+        self.usb_microphone_combo.setEnabled(True)
+        self.audio_output_combo.setEnabled(True)
+        self.measurement_preflight_button.setEnabled(True)
 
     def _check_measurement_compatibility(self) -> None:
         microphone = self._selected_microphone_descriptor()
