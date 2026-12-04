@@ -120,6 +120,33 @@ class FrequencyResponsePlot(QWidget):
         self._level_max_db = maximum_db
         self.update()
 
+    def autoscale_level(self, padding_db: float = 3.0) -> bool:
+        """Fit the visible dB axis to valid trace samples without altering them."""
+        if not math.isfinite(padding_db) or padding_db < 0:
+            raise ValueError("Padding must be finite and non-negative.")
+        values = [
+            level
+            for trace in self._traces
+            for frequency, level, valid in zip(
+                trace.frequency_hz, trace.level_db, trace.valid_mask, strict=True
+            )
+            if valid and self._frequency_min_hz <= frequency <= self._frequency_max_hz
+        ]
+        if not values:
+            return False
+        minimum, maximum = min(values), max(values)
+        span = maximum - minimum
+        padding = max(padding_db, span * 0.08)
+        if span < 1e-9:
+            padding = max(padding, 1.0)
+        self.set_level_range(minimum - padding, maximum + padding)
+        return True
+
+    def reset_view(self) -> None:
+        self.set_frequency_range(20.0, 20_000.0)
+        self.set_level_range(-30.0, 30.0)
+        self._cursor_position = None
+
     def _plot_rect(self) -> QRectF:
         return QRectF(62.0, 18.0, max(1.0, self.width() - 82.0), max(1.0, self.height() - 62.0))
 
@@ -268,6 +295,18 @@ class FrequencyResponsePlot(QWidget):
             event.ignore()
             return
         factor = 0.8 if event.angleDelta().y() > 0 else 1.25
+        if event.modifiers() & Qt.KeyboardModifier.ShiftModifier:
+            fraction_y = (event.position().y() - rect.top()) / rect.height()
+            anchor_db = self._level_max_db - fraction_y * (
+                self._level_max_db - self._level_min_db
+            )
+            span_db = (self._level_max_db - self._level_min_db) * factor
+            self.set_level_range(
+                anchor_db - (1.0 - fraction_y) * span_db,
+                anchor_db + fraction_y * span_db,
+            )
+            event.accept()
+            return
         current_min = math.log10(self._frequency_min_hz)
         current_max = math.log10(self._frequency_max_hz)
         anchor_fraction = (event.position().x() - rect.left()) / rect.width()
