@@ -105,6 +105,19 @@ def test_navigation_exposes_all_primary_workspaces(application) -> None:
     window.close()
 
 
+def test_context_inspector_tracks_selected_workspace(application) -> None:
+    window = AwaveSQMainWindow(storage=ProjectArchiveStorage())
+
+    assert window.inspector_heading.text() == "Обзор проекта"
+    assert window.inspector_dock.isHidden() is False
+
+    window.navigation.setCurrentRow(3)
+    assert window.pages.currentIndex() == 3
+    assert window.inspector_heading.text() == "Параметры эквализации"
+
+    window.close()
+
+
 def test_measurement_workspace_does_not_claim_hardware_is_connected(application) -> None:
     window = AwaveSQMainWindow(storage=ProjectArchiveStorage())
     window.navigation.setCurrentRow(1)
