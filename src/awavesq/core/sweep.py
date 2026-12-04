@@ -622,8 +622,9 @@ def _estimate_direct_arrival(
     else:
         noise_threshold = 0.0
     # A later reflection may be much stronger than the direct wave. Keep the
-    # relative floor low enough to detect a direct arrival 40 dB below the
-    # strongest event; the robust pre-arrival MAD bound remains the noise gate.
+    # relative floor low enough to detect a direct arrival about 34 dB below the
+    # strongest event at the 6 dB confidence boundary; the robust pre-arrival
+    # MAD bound remains the noise gate.
     threshold = max(local_peak * 0.01, noise_threshold, np.finfo(float).tiny)
     candidates = np.flatnonzero(envelope[start:end] >= threshold)
     if candidates.size == 0:
