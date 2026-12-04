@@ -33,11 +33,11 @@ class FakeUsbMicrophonePort:
     def list_microphones(self):
         return (
             UsbMicrophoneDescriptor(
-                device_id="SWD\\\\MMDEVAPI\\\\USB-MIC",
+                device_id="SWD\\MMDEVAPI\\USB-MIC",
                 name="USB Measurement Microphone",
                 sample_rates_hz=(48_000, 96_000),
                 input_channels=1,
-                usb_transport_id="USB\\\\VID_1234&PID_5678\\\\SERIAL",
+                usb_transport_id="USB\\VID_1234&PID_5678\\SERIAL",
                 vendor_id=0x1234,
                 product_id=0x5678,
             ),
@@ -66,7 +66,7 @@ def test_measurement_workspace_lists_usb_mic_and_independent_playback(applicatio
     assert window.usb_microphone_combo.count() == 1
     assert window.audio_output_combo.count() == 1
     assert window.selected_audio_device_ids() == (
-        "SWD\\\\MMDEVAPI\\\\USB-MIC",
+        "SWD\\MMDEVAPI\\USB-MIC",
         "portaudio:2",
     )
     assert "USB-микрофонов: 1" in window.audio_devices_detail_label.text()
