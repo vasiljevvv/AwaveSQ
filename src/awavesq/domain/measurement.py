@@ -24,8 +24,8 @@ class MeasurementSettings:
                 raise TypeError(f"{name} must be an integer.")
             if value < 0:
                 raise ValueError(f"{name} must be zero or greater.")
-        if not math.isfinite(self.signal_level_dbfs) or not -60.0 <= self.signal_level_dbfs <= -0.1:
-            raise ValueError("signal_level_dbfs must be finite and in the range -60.0..-0.1 dBFS.")
+        if not math.isfinite(self.signal_level_dbfs) or not -30.0 <= self.signal_level_dbfs <= -0.1:
+            raise ValueError("signal_level_dbfs must be finite and in the range -30.0..-0.1 dBFS.")
 
 
 @dataclass(frozen=True, slots=True)
