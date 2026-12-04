@@ -213,7 +213,7 @@ def test_capture_stream_selects_requested_channel_and_reports_overflow() -> None
     assert status == 1
 
 
-def test_playback_stream_queues_interleaved_float32_and_starts_lazily() -> None:
+def test_playback_stream_queues_interleaved_float32_before_explicit_start() -> None:
     raw = FakeStream()
     playback_queue: queue.Queue[np.ndarray] = queue.Queue(maxsize=128)
     timing_queue = queue.Queue()
@@ -228,6 +228,8 @@ def test_playback_stream_queues_interleaved_float32_and_starts_lazily() -> None:
     assert not raw.started
     status = stream.write(np.array([[0.1, -0.1], [0.2, -0.2]], dtype=np.float32))
     assert status == 0
+    assert not raw.started
+    stream.start()
     assert raw.started
     queued = playback_queue.get_nowait()
     np.testing.assert_allclose(queued, [[0.1, -0.1], [0.2, -0.2]])
@@ -280,6 +282,8 @@ def test_backend_opens_streams_and_closes_on_start_failure(monkeypatch: pytest.M
         output.device_id, sample_rate_hz=48_000, channels=2, block_size_frames=256
     )
     assert playback.write(np.array([[0.1, -0.1], [0.2, -0.2]], dtype=np.float32)) == 0
+    assert not audio.streams[1].started
+    playback.start()
     timing = playback.read_timing_block(timeout_seconds=0.1)
     assert timing.first_frame_index == 0
     assert timing.frame_count == 2
@@ -572,3 +576,10 @@ def test_capture_callback_loss_counters_survive_when_no_later_block_arrives(
 )
 def test_portaudio_timestamp_conversion_fails_closed(value: object, expected: int) -> None:
     assert _portaudio_timestamp_ns(value) == expected
+
+
+
+def test_playback_stream_refuses_to_start_without_prefilled_stimulus() -> None:
+    stream = _make_playback_stream(2)
+    with pytest.raises(AudioBackendError, match="empty stimulus queue"):
+        stream.start()
