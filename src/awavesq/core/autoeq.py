@@ -126,7 +126,7 @@ def _detect_narrow_cancellations(
     measured_db: np.ndarray,
     valid_mask: np.ndarray,
     *,
-    depth_threshold_db: float = 6.0,
+    depth_threshold_db: float = 2.0,
     maximum_width_octaves: float = 1.0 / 3.0,
 ) -> np.ndarray:
     """Identify deep, narrow dips that should not drive positive EQ boosts."""
