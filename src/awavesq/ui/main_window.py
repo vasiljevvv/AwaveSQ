@@ -660,7 +660,10 @@ class AwaveSQMainWindow(QMainWindow):
         )
         self.audio_devices_detail_label.setObjectName("muted")
         self.audio_devices_detail_label.setWordWrap(True)
-        self.audio_devices_detail_label.setMaximumHeight(34)
+        # Discovery failures must be visible without relying on a mouse-hover tooltip.
+        # Raw PortAudio/PnP inventory is the only actionable evidence when USB identity
+        # matching rejects a device on the user's machine.
+        self.audio_devices_detail_label.setMaximumHeight(180)
         layout.addWidget(self.audio_devices_detail_label)
         calibration_panel = QWidget()
         calibration_layout = QHBoxLayout(calibration_panel)
@@ -942,7 +945,7 @@ class AwaveSQMainWindow(QMainWindow):
         if microphone_error:
             details.append(f"Ошибка обнаружения микрофона: {microphone_error}")
         if microphone_diagnostic:
-            details.append("Микрофон не прошёл проверку; подробности доступны в подсказке.")
+            details.append("Диагностика необнаруженного входа:")
             self.audio_devices_detail_label.setToolTip(microphone_diagnostic)
         else:
             self.audio_devices_detail_label.setToolTip("")
@@ -954,7 +957,10 @@ class AwaveSQMainWindow(QMainWindow):
                 "остальные USB-микрофоны показывают проверенные драйвером режимы."
             )
         details.append("Обнаружение не открывает аудиопотоки.")
-        self.audio_devices_detail_label.setText(" ".join(details))
+        visible_details = " ".join(details)
+        if microphone_diagnostic:
+            visible_details += "\\n" + microphone_diagnostic
+        self.audio_devices_detail_label.setText(visible_details)
         self.audio_status_label.setText(
             f"USB mic: {len(microphones)} · Audio out: {len(outputs)}"
             if not microphone_error and not output_error
