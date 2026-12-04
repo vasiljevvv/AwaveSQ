@@ -1202,6 +1202,15 @@ class AwaveSQMainWindow(QMainWindow):
         calibration_hash = (
             selected_calibration.assignment.sha256 if selected_calibration is not None else None
         )
+        speaker_selection = self.measurement_speaker_combo.currentData()
+        if (
+            isinstance(speaker_selection, tuple)
+            and len(speaker_selection) == 3
+            and isinstance(speaker_selection[1], str)
+        ):
+            speaker_id, speaker_class, speaker_name = speaker_selection
+        else:
+            speaker_id, speaker_class, speaker_name = None, "wideband", "Широкополосный"
 
         def operation(cancel_event):
             if cancel_event.is_set():
@@ -1227,7 +1236,7 @@ class AwaveSQMainWindow(QMainWindow):
                         session,
                         settings,
                         calibration=calibration_curve,
-                        speaker_class="wideband",
+                        speaker_class=speaker_class,
                         active_output_channel=0,
                         block_size_frames=1_024,
                         analog_gain_db=None,
@@ -1242,6 +1251,9 @@ class AwaveSQMainWindow(QMainWindow):
                         "analysis": measured.analysis,
                         "analysis_error": measured.analysis_error,
                         "noise_preflight_result": measured.noise_preflight_result,
+                        "speaker_id": speaker_id,
+                        "speaker_class": speaker_class,
+                        "speaker_name": speaker_name,
                     }
                 settings = SweepSettings(
                     sample_rate_hz=preferred_rate,
@@ -1304,8 +1316,11 @@ class AwaveSQMainWindow(QMainWindow):
         acquisition = result["acquisition"]
         mode = result.get("mode", "unknown")
         if mode == "mmm":
+            speaker_id = result.get("speaker_id")
+            speaker_class = result.get("speaker_class", "wideband")
+            speaker_name = result.get("speaker_name", "Широкополосный")
             source_id = self._register_acquired_measurement(
-                name="MMM — исходная запись",
+                name=f"MMM — {speaker_name} — исходная запись",
                 kind="mmm",
                 sample_rate_hz=acquisition.sample_rate_hz,
                 samples=acquisition.measured_samples,
@@ -1335,6 +1350,9 @@ class AwaveSQMainWindow(QMainWindow):
                     acquisition.sample_rate_hz,
                     analysis,
                     noise_preflight_result=noise_preflight_result,
+                    speaker_id=speaker_id,
+                    speaker_class=speaker_class,
+                    speaker_name=speaker_name,
                 )
                 self.display_mmm_result(analysis)
                 self.navigation.setCurrentRow(2)
@@ -1345,6 +1363,7 @@ class AwaveSQMainWindow(QMainWindow):
             )
             if analysis is not None:
                 summary += (
+                    f"Динамик: {speaker_name} ({speaker_class}). "
                     f"АЧХ рассчитана: {analysis.frequencies_hz.size} частотных точек. "
                     f"SNR gate пройден: {noise_preflight_result.valid_band_count}/"
                     f"{noise_preflight_result.total_band_count} полос, порог "
@@ -1501,6 +1520,9 @@ class AwaveSQMainWindow(QMainWindow):
         result: MmmAnalysisResult,
         *,
         noise_preflight_result: NoisePreflightResult | None = None,
+        speaker_id: str | None = None,
+        speaker_class: str = "wideband",
+        speaker_name: str | None = None,
     ) -> str:
         """Persist calibrated MMM response, masks and quality diagnostics."""
         valid = np.asarray(result.valid_mask, dtype=bool)
@@ -1524,6 +1546,9 @@ class AwaveSQMainWindow(QMainWindow):
             "normalization_band_hz": [float(x) for x in result.normalization_band_hz],
             "quality_fft_bin_spacing_hz": float(result.quality_fft_bin_spacing_hz),
             "resolution_limited_below_hz": float(result.resolution_limited_below_hz),
+            "speaker_id": speaker_id,
+            "speaker_class": speaker_class,
+            "speaker_name": speaker_name,
             "frequency_columns": [
                 "frequency_hz", "raw_response_db", "normalized_response_db", "valid",
                 "temporal_coherence", "coherence_valid", "resolution_confidence",
