@@ -130,13 +130,19 @@ class _CaptureStream:
         if frames.size % self._channel_count:
             raise AudioBackendError("USB microphone returned an incomplete interleaved frame.")
         frames = frames.reshape(-1, self._channel_count)[:, self._selected_channel].copy()
+        if frames.size != frame_count:
+            raise AudioBackendError(
+                f"USB microphone returned {frames.size} frames; {frame_count} were requested."
+            )
         return frames, 1 if overflowed else 0
 
     def close(self) -> None:
         if not self._closed:
             self._closed = True
-            self._stream.stop()
-            self._stream.close()
+            try:
+                self._stream.stop()
+            finally:
+                self._stream.close()
 
 
 class _PlaybackStream:
