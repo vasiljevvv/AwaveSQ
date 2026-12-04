@@ -151,3 +151,17 @@ def test_manual_setup_checklist_covers_settings_excluded_from_peq_block() -> Non
     assert "output gain" in checklist
     assert "phase and polarity" in checklist
     assert "delay / time alignment" in checklist
+
+
+def test_copy_paste_formatter_round_trips_full_float_precision() -> None:
+    frequency = 1_234.5678901234567
+    gain = -2.123456789012345
+    quality = 1.2345678901234567
+    export = BuildDspEqCopyPasteExport().execute(
+        channel_id="front_left",
+        autoeq=_result((_filter(frequency, gain, quality),)),
+    )
+    fields = format_dsp_eq_copy_paste(export).splitlines()[1].split("\\t")
+    assert float(fields[1]) == frequency
+    assert float(fields[2]) == gain
+    assert float(fields[3]) == quality
