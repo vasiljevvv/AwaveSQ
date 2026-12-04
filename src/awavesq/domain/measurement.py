@@ -36,6 +36,7 @@ class MmmSettings:
     duration_seconds: float = 10.0
     segment_length_samples: int = 65_536
     hop_length_samples: int = 4_096
+    window_type: str = "rectangular"
     reference_band_low_hz: float = 500.0
     reference_band_high_hz: float = 1_000.0
 
@@ -50,6 +51,8 @@ class MmmSettings:
             raise TypeError("hop_length_samples must be an integer.")
         if not 1 <= self.hop_length_samples <= self.segment_length_samples:
             raise ValueError("hop_length_samples must be in 1..segment_length_samples.")
+        if self.window_type not in ("rectangular", "hann"):
+            raise ValueError("MMM window_type must be 'rectangular' or 'hann'.")
         if not all(math.isfinite(value) for value in (self.reference_band_low_hz, self.reference_band_high_hz)):
             raise ValueError("MMM reference band limits must be finite.")
         if not 0 < self.reference_band_low_hz < self.reference_band_high_hz:
