@@ -4,7 +4,7 @@ import pytest
 
 pytest.importorskip("PySide6")
 
-from awavesq.ui.components.xy_plot import XYTrace  # noqa: E402
+from awavesq.ui.components.xy_plot import XYPlot, XYTrace  # noqa: E402
 
 
 def test_xy_trace_preserves_values_and_validity_mask() -> None:
@@ -31,3 +31,34 @@ def test_xy_trace_preserves_values_and_validity_mask() -> None:
 def test_xy_trace_rejects_malformed_data(x_values, y_values, valid_mask) -> None:
     with pytest.raises(ValueError):
         XYTrace("invalid", x_values, y_values, valid_mask)
+
+
+def test_xy_plot_accepts_valid_autoscaled_axes(application) -> None:
+    plot = XYPlot(
+        x_label="Time, ms",
+        y_label="Amplitude",
+        x_range=(0.0, 10.0),
+        y_range=(-1.0, 1.0),
+    )
+    plot.set_ranges(
+        (2.0, 8.0),
+        (-0.25, 0.75),
+        x_ticks=((2.0, "2"), (5.0, "5"), (8.0, "8")),
+        y_ticks=((-0.25, "-0.25"), (0.25, "0.25"), (0.75, "0.75")),
+    )
+    assert plot._x_min == 2.0
+    assert plot._x_max == 8.0
+    assert plot._y_min == -0.25
+    assert plot._y_max == 0.75
+
+
+def test_xy_plot_rejects_nonpositive_log_axis_range(application) -> None:
+    plot = XYPlot(
+        x_label="Frequency, Hz",
+        y_label="Phase, degrees",
+        x_range=(20.0, 20_000.0),
+        y_range=(-180.0, 180.0),
+        x_scale="log",
+    )
+    with pytest.raises(ValueError):
+        plot.set_ranges((-1.0, 100.0), (-90.0, 90.0))
