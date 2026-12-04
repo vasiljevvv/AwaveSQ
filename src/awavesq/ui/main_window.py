@@ -1235,7 +1235,10 @@ class AwaveSQMainWindow(QMainWindow):
             try:
                 if mode == "mmm":
                     settings = MmmSettings(
-                        acquisition=MeasurementSettings(sample_rate_hz=preferred_rate, output_channel=0),
+                        acquisition=MeasurementSettings(
+                            sample_rate_hz=preferred_rate,
+                            output_channel=active_output_channel,
+                        ),
                         duration_seconds=10.0,
                         segment_length_samples=65_536,
                         hop_length_samples=4_096,
