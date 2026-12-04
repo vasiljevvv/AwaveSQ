@@ -3,7 +3,7 @@ $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
 python -m pip install --upgrade pip
 python -m pip install -e ".[desktop,build]"
-python -m PyInstaller --noconfirm --clean --windowed --name AwaveSQ --paths src --collect-all PySide6 src/awavesq/ui/launch_app.py
+python -m PyInstaller --noconfirm --clean --windowed --name AwaveSQ --paths src --collect-all PySide6 --collect-all sounddevice src/awavesq/ui/launch_app.py
 $iscc = Get-Command "ISCC.exe" -ErrorAction SilentlyContinue
 if ($iscc) {
     $compiler = $iscc.Source
