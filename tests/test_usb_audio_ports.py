@@ -4,6 +4,7 @@ import pytest
 
 from awavesq.application.ports.audio import (
     AudioOutputDescriptor,
+    AudioPlaybackTimingBlock,
     UsbMicrophoneDescriptor,
 )
 
@@ -95,3 +96,42 @@ def test_usb_microphone_rejects_vid_pid_mismatch_with_pnp_evidence() -> None:
             vendor_id=0x4321,
             product_id=0x5678,
         )
+
+
+
+def test_audio_playback_timing_block_validates_dac_callback_metadata() -> None:
+    block = AudioPlaybackTimingBlock(
+        first_frame_index=256,
+        frame_count=256,
+        dac_time_ns=1_000_000_000,
+        stream_current_time_ns=999_000_000,
+        callback_monotonic_ns=2_000_000_000,
+        underflowed=False,
+    )
+    assert block.first_frame_index == 256
+    assert block.dac_time_ns == 1_000_000_000
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"first_frame_index": -1},
+        {"frame_count": 0},
+        {"dac_time_ns": -1},
+        {"stream_current_time_ns": -1},
+        {"callback_monotonic_ns": -1},
+        {"underflowed": 1},
+    ],
+)
+def test_audio_playback_timing_block_rejects_invalid_metadata(kwargs: dict[str, object]) -> None:
+    values: dict[str, object] = {
+        "first_frame_index": 0,
+        "frame_count": 256,
+        "dac_time_ns": 1_000_000,
+        "stream_current_time_ns": 1_000_000,
+        "callback_monotonic_ns": 1_000_000,
+        "underflowed": False,
+    }
+    values.update(kwargs)
+    with pytest.raises((TypeError, ValueError)):
+        AudioPlaybackTimingBlock(**values)  # type: ignore[arg-type]
