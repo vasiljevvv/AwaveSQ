@@ -204,3 +204,13 @@ rebuilt from the latest head before distribution.
 Every live MMM/Sweep capture is attached to the active project and stored in the .awavesq archive with its immutable numeric array. Measurement records retain the capture timestamp, USB microphone and playback endpoint IDs, selected input/output channel where applicable, calibration-file SHA-256, microphone orientation, known analog gain (or null when unavailable), peak/RMS/headroom, clipped and near-clipping sample counts, callback block count, first ADC frame index and stimulus SHA-256. Sweep source records additionally retain timing-reference and timing-session IDs. The Sweep impulse response retains the source device, level and stimulus provenance, but does not claim to be an independent timing-reference acquisition.
 
 The archive manifest remains backward-compatible with older version-1 records: newly added provenance fields have conservative defaults when absent. Missing provenance is represented as unknown, never inferred from the device label.
+
+
+
+## Persisted analysis datasets and archive restoration
+
+- Every successful MMM analysis is stored as a derived response record linked to its exact raw MMM source. The numeric array retains frequency, raw and normalized response, response-validity mask, temporal coherence, coherence-validity mask and resolution confidence.
+- Every successful Sweep analysis is stored as a derived response record linked to its exact raw Sweep source. The array retains frequency, magnitude, phase, group delay, magnitude-validity mask and phase-validity mask. The source Sweep record continues to retain timing-reference and session identity; the separate IR record remains available.
+- Diagnostic scalars and analysis settings (averaging count, clipping fractions, FFT resolution, normalization band, arrival delay, clock drift, onset confidence and timing identity) are serialized as validated JSON metadata in the project manifest. Non-finite numeric bins are stored as zero only alongside explicit validity masks; they are never reinterpreted as valid measurements.
+- Archive loading validates analysis-source references and sample-rate consistency. The Analysis workspace reconstructs magnitude traces and diagnostic summaries from the persisted arrays after reopening a project; no acoustic analysis is silently recomputed during restore.
+- Regression tests cover derived-array save/load, metadata/source linkage and rejection of orphan analysis records.
