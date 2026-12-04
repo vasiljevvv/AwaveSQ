@@ -35,3 +35,19 @@ def format_dsp_eq_headroom_advisory(export: DspEqCopyPasteExport) -> str:
         f"of {_number(export.recommended_preamp_db)} dB. Apply or verify this separately "
         "in the DSP; it is not included in the PEQ copy block."
     )
+
+
+def format_dsp_manual_setup_checklist(export: DspEqCopyPasteExport) -> str:
+    """List DSP settings intentionally left for the user to enter manually."""
+    if not isinstance(export, DspEqCopyPasteExport):
+        raise TypeError("export must be a DspEqCopyPasteExport.")
+    return "\\n".join(
+        (
+            f"Manual DSP setup — channel {export.channel_id}",
+            "[ ] Set the required HPF/LPF crossover frequencies, alignments and slopes.",
+            "[ ] Set the channel output gain / level.",
+            "[ ] Set phase and polarity.",
+            "[ ] Set channel delay / time alignment.",
+            "[ ] Apply or verify the separate AutoEQ preamp/headroom recommendation.",
+        )
+    )
