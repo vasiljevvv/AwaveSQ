@@ -1331,6 +1331,7 @@ class AwaveSQMainWindow(QMainWindow):
             if result.phase_valid_mask is not None
             else np.isfinite(result.phase_rad)
         )
+        group_delay_valid = np.isfinite(result.group_delay_ms)
         values = np.column_stack((
             result.frequencies_hz,
             np.nan_to_num(result.magnitude_db, nan=0.0, posinf=0.0, neginf=0.0),
@@ -1338,6 +1339,7 @@ class AwaveSQMainWindow(QMainWindow):
             np.nan_to_num(result.group_delay_ms, nan=0.0, posinf=0.0, neginf=0.0),
             magnitude_valid.astype(np.float64),
             phase_valid.astype(np.float64),
+            group_delay_valid.astype(np.float64),
         ))
         diagnostics = {
             "format": "awavesq.sweep-analysis.v1",
@@ -1351,7 +1353,7 @@ class AwaveSQMainWindow(QMainWindow):
             "timing_session_id": result.timing_session_id,
             "frequency_columns": [
                 "frequency_hz", "magnitude_db", "phase_rad", "group_delay_ms",
-                "magnitude_valid", "phase_valid",
+                "magnitude_valid", "phase_valid", "group_delay_valid",
             ],
         }
         return self._register_acquired_measurement(
@@ -1589,18 +1591,20 @@ class AwaveSQMainWindow(QMainWindow):
                     f"клиппинг {metadata['input_clipped_fraction'] * 100:.4f}% / "
                     f"{metadata['reference_clipped_fraction'] * 100:.4f}%."
                 )
-            elif record.data_role == "sweep_analysis" and values.shape[1] == 6:
+            elif record.data_role == "sweep_analysis" and values.shape[1] == 7:
                 mask = values[:, 4] > 0.5
                 traces.append(FrequencyTrace(
                     label=record.name, frequency_hz=tuple(values[:, 0]),
                     level_db=tuple(values[:, 1]), valid_mask=tuple(mask), color="#e3a34b",
                 ))
                 phase_count = int(np.count_nonzero(values[:, 5] > 0.5))
+                group_delay_count = int(np.count_nonzero(values[:, 6] > 0.5))
                 summaries.append(
                     f"Sweep из проекта: задержка {metadata['arrival_delay_ms']:.3f} ms; "
                     f"дрейф {metadata['clock_drift_ppm']:.1f} ppm; "
                     f"onset confidence {metadata['arrival_onset_confidence_db']:.1f} dB; "
-                    f"достоверная фаза {phase_count}/{values.shape[0]}."
+                    f"достоверная фаза {phase_count}/{values.shape[0]}; "
+                    f"достоверная групповая задержка {group_delay_count}/{values.shape[0]}."
                 )
             elif record.data_role == "sweep_impulse" and values.shape[1] == 2:
                 summaries.append(
