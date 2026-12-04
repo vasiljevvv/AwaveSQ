@@ -58,6 +58,38 @@ class DspAllPassBand:
             raise ValueError("DSP all-pass frequency or Q is outside supported bounds.")
 
 
+
+
+@dataclass(frozen=True, slots=True)
+class DspCrossoverFilter:
+    """One electrical HPF or LPF stage in a vendor-neutral DSP model.
+
+    The generic engine can calculate 6..48 dB/octave. A device adapter must
+    separately constrain this range to the exact hardware capabilities.
+    """
+
+    filter_type: str
+    frequency_hz: float
+    alignment: str = "butterworth"
+    slope_db_oct: int = 24
+
+    def __post_init__(self) -> None:
+        if self.filter_type not in ("high_pass", "low_pass"):
+            raise ValueError("Crossover filter_type must be high_pass or low_pass.")
+        if not _finite_number(self.frequency_hz) or self.frequency_hz <= 0.0:
+            raise ValueError("Crossover frequency must be finite and positive.")
+        if self.alignment not in ("butterworth", "bessel", "linkwitz_riley"):
+            raise ValueError("Crossover alignment must be butterworth, bessel or linkwitz_riley.")
+        if (
+            isinstance(self.slope_db_oct, bool)
+            or not isinstance(self.slope_db_oct, int)
+            or self.slope_db_oct not in (6, 12, 18, 24, 30, 36, 42, 48)
+        ):
+            raise ValueError("Crossover slope must be one of 6, 12, 18, 24, 30, 36, 42 or 48 dB/oct.")
+        if self.alignment == "linkwitz_riley" and self.slope_db_oct not in (12, 24, 36, 48):
+            raise ValueError("Linkwitz-Riley crossover slopes must be even order: 12, 24, 36 or 48 dB/oct.")
+
+
 @dataclass(frozen=True, slots=True)
 class DspChannelConfig:
     channel_id: str
@@ -68,6 +100,8 @@ class DspChannelConfig:
     shelf_bands: tuple[DspShelfBand, ...] = ()
     all_pass_bands: tuple[DspAllPassBand, ...] = ()
     phase_rotation_deg: float = 0.0
+    high_pass: DspCrossoverFilter | None = None
+    low_pass: DspCrossoverFilter | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.channel_id, str) or not self.channel_id.strip():
@@ -92,6 +126,12 @@ class DspChannelConfig:
             isinstance(band, DspAllPassBand) for band in self.all_pass_bands
         ):
             raise TypeError("DSP all_pass_bands must be a tuple of DspAllPassBand values.")
+        if self.high_pass is not None and (not isinstance(self.high_pass, DspCrossoverFilter) or self.high_pass.filter_type != "high_pass"):
+            raise TypeError("high_pass must be a high_pass DspCrossoverFilter or None.")
+        if self.low_pass is not None and (not isinstance(self.low_pass, DspCrossoverFilter) or self.low_pass.filter_type != "low_pass"):
+            raise TypeError("low_pass must be a low_pass DspCrossoverFilter or None.")
+        if self.high_pass is not None and self.low_pass is not None and self.high_pass.frequency_hz >= self.low_pass.frequency_hz:
+            raise ValueError("Band-pass crossover requires HPF frequency below LPF frequency.")
         if not _finite_number(self.phase_rotation_deg):
             raise ValueError("DSP phase rotation must be a finite number.")
         if not 0.0 <= self.phase_rotation_deg <= 360.0 or not math.isclose(
