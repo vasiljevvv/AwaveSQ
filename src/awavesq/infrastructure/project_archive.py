@@ -19,6 +19,7 @@ from awavesq.domain.autoeq import AutoEqSettings
 from awavesq.domain.dsp import (
     DspAllPassBand,
     DspChannelConfig,
+    DspCrossoverFilter,
     DspEqBand,
     DspProfile,
     DspShelfBand,
@@ -124,6 +125,8 @@ def _dsp_from_dict(data: dict[str, Any]) -> DspProfile:
                 eq_bands=tuple(DspEqBand(**band) for band in bands),
                 shelf_bands=tuple(DspShelfBand(**band) for band in shelves),
                 all_pass_bands=tuple(DspAllPassBand(**band) for band in all_pass),
+                high_pass=(DspCrossoverFilter(**channel["high_pass"]) if channel.get("high_pass") is not None else None),
+                low_pass=(DspCrossoverFilter(**channel["low_pass"]) if channel.get("low_pass") is not None else None),
                 phase_rotation_deg=channel.get("phase_rotation_deg", 0.0),
             )
         )
