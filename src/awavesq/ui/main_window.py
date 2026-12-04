@@ -118,7 +118,7 @@ class AwaveSQMainWindow(QMainWindow):
         self._acoustic_preflight_task: MeasurementTask | None = None
         self._measurement_task: MeasurementTask | None = None
         self._measurement_speaker_options: dict[
-            str, tuple[str | None, str, str, float | None, float | None]
+            str, tuple[str | None, str, str, float | None, float | None, str | None]
         ] = {}
 
         self.setWindowTitle("AwaveSQ")
@@ -717,8 +717,8 @@ class AwaveSQMainWindow(QMainWindow):
         speaker_controls.addWidget(self.measurement_speaker_combo, 1)
         preflight_layout.addLayout(speaker_controls)
         self.measurement_speaker_hint = QLabel(
-            "Выбор определяет усреднение и полосу нормализации. DSP-выходы программа пока не переключает: "
-            "перед измерением проверьте, что тестовый сигнал направлен только на выбранный динамик."
+            "Сторона динамика выбирает L/R-канал стереовыхода (центр — L). DSP-выходы программа "
+            "пока не переключает: проверьте, что выбранный вход DSP направлен только на этот динамик."
         )
         self.measurement_speaker_hint.setObjectName("muted")
         self.measurement_speaker_hint.setWordWrap(True)
@@ -1208,10 +1208,18 @@ class AwaveSQMainWindow(QMainWindow):
         speaker_key = self.measurement_speaker_combo.currentData()
         speaker_selection = self._measurement_speaker_options.get(speaker_key)
         if speaker_selection is not None:
-            speaker_id, speaker_class, speaker_name, speaker_hpf_hz, speaker_lpf_hz = speaker_selection
+            (
+                speaker_id,
+                speaker_class,
+                speaker_name,
+                speaker_hpf_hz,
+                speaker_lpf_hz,
+                speaker_side,
+            ) = speaker_selection
         else:
             speaker_id, speaker_class, speaker_name = None, "wideband", "Широкополосный"
-            speaker_hpf_hz, speaker_lpf_hz = None, None
+            speaker_hpf_hz, speaker_lpf_hz, speaker_side = None, None, None
+        active_output_channel = 1 if speaker_side == "right" else 0
 
         def operation(cancel_event):
             if cancel_event.is_set():
@@ -1238,7 +1246,7 @@ class AwaveSQMainWindow(QMainWindow):
                         settings,
                         calibration=calibration_curve,
                         speaker_class=speaker_class,
-                        active_output_channel=0,
+                        active_output_channel=active_output_channel,
                         block_size_frames=1_024,
                         analog_gain_db=None,
                         calibration_file_sha256=calibration_hash,
@@ -1259,6 +1267,8 @@ class AwaveSQMainWindow(QMainWindow):
                         "speaker_name": speaker_name,
                         "speaker_acoustic_hpf_hz": speaker_hpf_hz,
                         "speaker_acoustic_lpf_hz": speaker_lpf_hz,
+                        "speaker_side": speaker_side,
+                        "active_output_channel": active_output_channel,
                     }
                 settings = SweepSettings(
                     sample_rate_hz=preferred_rate,
@@ -1349,6 +1359,8 @@ class AwaveSQMainWindow(QMainWindow):
                     "speaker_name": speaker_name,
                     "speaker_acoustic_hpf_hz": result.get("speaker_acoustic_hpf_hz"),
                     "speaker_acoustic_lpf_hz": result.get("speaker_acoustic_lpf_hz"),
+                    "speaker_side": result.get("speaker_side"),
+                    "active_output_channel": active_output_channel,
                     "analysis_status": "accepted" if analysis is not None else "rejected",
                     "analysis_error": result.get("analysis_error"),
                     "working_band_hz": [float(x) for x in result["working_band_hz"]],
@@ -2082,6 +2094,7 @@ class AwaveSQMainWindow(QMainWindow):
                     speaker.name,
                     speaker.acoustic_hpf.frequency_hz if speaker.acoustic_hpf is not None else None,
                     speaker.acoustic_lpf.frequency_hz if speaker.acoustic_lpf is not None else None,
+                    speaker.side.value,
                 )
                 combo.addItem(label, key)
         else:
@@ -2094,7 +2107,7 @@ class AwaveSQMainWindow(QMainWindow):
             ):
                 key = f"class:{speaker_class}"
                 self._measurement_speaker_options[key] = (
-                    None, speaker_class, label, None, None
+                    None, speaker_class, label, None, None, None
                 )
                 combo.addItem(f"{label} · класс без конфигурации", key)
         selected_index = combo.findData(previous) if previous is not None else -1
