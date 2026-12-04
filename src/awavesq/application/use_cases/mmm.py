@@ -6,6 +6,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from awavesq.core.calibration import CalibrationCurve
+from awavesq.core.audio_clock import build_periodic_reference_on_capture_timeline
 from awavesq.core.mmm import (
     analyze_mmm_quality,
     analyze_mmm_recording,
@@ -266,4 +267,72 @@ class AnalyzeMmm:
                 (settings.acquisition.sample_rate_hz / settings.segment_length_samples)
                 / (2.0 ** (1.0 / 96.0) - 2.0 ** (-1.0 / 96.0))
             ),
+        )
+
+
+
+@dataclass(frozen=True, slots=True)
+class AcquiredMmmResult:
+    """MMM analysis paired with the reconstructed ADC-domain output reference."""
+
+    analysis: MmmAnalysisResult
+    output_reference: np.ndarray
+    clock_alignment_uncertainty_samples: float
+
+    def __post_init__(self) -> None:
+        reference = np.array(self.output_reference, dtype=np.float32, copy=True)
+        if reference.ndim != 1 or not np.isfinite(reference).all():
+            raise ValueError("Acquired MMM output reference must be finite and mono.")
+        reference.setflags(write=False)
+        object.__setattr__(self, "output_reference", reference)
+        if (
+            not np.isfinite(self.clock_alignment_uncertainty_samples)
+            or self.clock_alignment_uncertainty_samples < 0.0
+        ):
+            raise ValueError("Clock alignment uncertainty must be finite and non-negative.")
+
+
+class AnalyzeAcquiredMmm:
+    """Run MMM only when the USB ADC/DAC sample timelines can be aligned."""
+
+    def execute(
+        self,
+        acquisition: object,
+        stimulus: MmmStimulus,
+        settings: MmmSettings,
+        calibration: CalibrationCurve | None = None,
+    ) -> AcquiredMmmResult:
+        from awavesq.application.use_cases.periodic_acquisition import (
+            PeriodicAcquisitionResult,
+        )
+
+        if not isinstance(acquisition, PeriodicAcquisitionResult):
+            raise TypeError("acquisition must be a PeriodicAcquisitionResult.")
+        if acquisition.capture_overflowed or acquisition.playback_underflowed:
+            raise ValueError("MMM acquisition contains an ADC overflow or DAC underflow.")
+        if acquisition.sample_rate_hz != settings.acquisition.sample_rate_hz:
+            raise ValueError("MMM settings sample rate does not match the USB acquisition.")
+        if stimulus.sample_rate_hz != acquisition.sample_rate_hz:
+            raise ValueError("MMM stimulus sample rate does not match the USB acquisition.")
+        alignment = acquisition.clock_diagnostics.alignment
+        if not alignment.valid:
+            raise ValueError(
+                "ADC/DAC sample timeline alignment is not accurate enough for MMM reference reconstruction."
+            )
+        output_reference = build_periodic_reference_on_capture_timeline(
+            stimulus.periodic_samples,
+            capture_first_frame_index=acquisition.measured_first_frame_index,
+            capture_frame_count=acquisition.measured_samples.size,
+            alignment=alignment,
+        )
+        analysis = AnalyzeMmm().execute(
+            acquisition.measured_samples,
+            output_reference,
+            settings,
+            calibration,
+        )
+        return AcquiredMmmResult(
+            analysis=analysis,
+            output_reference=output_reference,
+            clock_alignment_uncertainty_samples=alignment.origin_uncertainty_samples,
         )
