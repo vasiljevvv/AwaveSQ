@@ -101,3 +101,23 @@ def test_calibration_registration_replaces_only_same_orientation(tmp_path) -> No
     assert len(assignments) == 2
     assert store.resolve(microphone(), "0deg").assignment.file_path.endswith("second.txt")
     assert store.resolve(microphone(), "90deg").assignment.file_path.endswith("ninety.txt")
+
+
+
+def test_unknown_usb_microphone_can_have_its_own_serial_bound_calibration(tmp_path) -> None:
+    store = MicrophoneCalibrationStore(tmp_path / "calibrations.json")
+    generic = UsbMicrophoneDescriptor(
+        device_id="generic-usb",
+        name="USB Measurement Microphone",
+        sample_rates_hz=(48_000,),
+        input_channels=1,
+        usb_transport_id=r"USB\VID_4321&PID_8765\DEVICE-INSTANCE",
+        manufacturer="Example Audio",
+        product="Measurement Mic",
+        vendor_id=0x4321,
+        product_id=0x8765,
+        serial_number="MIC-SERIAL-1",
+    )
+    path = calibration_file(tmp_path / "generic.txt")
+    store.register(generic, "0deg", path)
+    assert store.resolve(generic, "0deg") is not None
