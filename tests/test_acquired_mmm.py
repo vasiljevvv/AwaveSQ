@@ -222,3 +222,42 @@ def test_acquired_mmm_noise_gate_rejects_changed_calibration_or_orientation():
             background_noise=baseline,
             working_band_hz=(1_000.0, 8_000.0),
         )
+
+
+
+def test_acquired_mmm_refuses_measurement_below_required_noise_margin():
+    settings = MmmSettings(
+        acquisition=MeasurementSettings(sample_rate_hz=48_000),
+        duration_seconds=mmm_capture_duration_seconds(48_000, 1024, 512, 3),
+        segment_length_samples=1024,
+        hop_length_samples=512,
+    )
+    stimulus = CreateMmmStimulus().execute(settings)
+    expected_reference = stimulus.periodic_samples[
+        (np.arange(2048, dtype=np.int64) + 512) % 1024
+    ]
+    acquisition = _acquisition(expected_reference.copy(), stimulus)
+    background = np.full(4096, 0.1, dtype=np.float32)
+    baseline = NoiseCaptureResult(
+        samples=background,
+        metadata=NoiseCaptureMetadata(
+            microphone_device_id="usb-em01",
+            input_channel=0,
+            sample_rate_hz=48_000,
+            analog_gain_db=0.0,
+        ),
+        first_frame_index=0,
+        sample_count=background.size,
+        block_count=4,
+        duration_seconds=background.size / 48_000,
+        clipped_fraction=0.0,
+    )
+
+    with pytest.raises(ValueError, match="ambient-noise preflight failed"):
+        AnalyzeAcquiredMmm().execute(
+            acquisition,
+            stimulus,
+            settings,
+            background_noise=baseline,
+            working_band_hz=(1_000.0, 8_000.0),
+        )
