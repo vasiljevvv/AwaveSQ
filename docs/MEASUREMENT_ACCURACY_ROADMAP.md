@@ -178,3 +178,13 @@ rebuilt from the latest head before distribution.
 - Periodic acquisition now requires DAC callback frame coverage to reach the complete requested stimulus length. A capture is rejected if the timing stream does not account for every scheduled stimulus frame. This proves callback timeline coverage, not that the final acoustic energy has decayed; a later explicit post-roll/tail acquisition is still required for Sweep.
 
 - The pre-roll block is now included in the ADC clock fit while remaining excluded from the analyzed acoustic response. This anchors the ADC timeline closer to the capture stream's frame-zero origin and improves the extrapolated ADC/DAC offset estimate.
+
+
+## Finite Sweep acquisition integration — 2026-12-04
+
+- Added `RunSweepAcquisition` for the actual finite stereo Sweep stimulus. It requires a stereo playback endpoint, routes the sweep and right-channel timing markers independently to output channels 0 and 1, primes the DAC queue before starting, and replenishes it while consuming timestamped USB microphone ADC blocks.
+- The first ADC block is retained as pre-roll and excluded from the analysis recording. The complete Sweep buffer (including the designed marker guards and stimulus tail) is queued exactly once; an additional configurable acoustic post-roll is captured after the finite buffer.
+- The use case rejects ADC overflow, frame-index discontinuity, non-monotonic ADC timestamps, DAC underflow, DAC frame discontinuity, callback queue loss, and incomplete DAC timing coverage. It preserves device identities, channel routing, exact stereo stimulus SHA-256, ADC/DAC clock diagnostics, stimulus length and post-roll length.
+- Added `AnalyzeAcquiredSweep`, which verifies the exact played-stimulus digest, sample rate, frame count and post-roll before invoking marker-based clock correction, deconvolution, IR gating, magnitude/phase confidence and optional microphone magnitude calibration.
+- Synthetic application tests cover stereo channel routing, complete finite playback, extra post-roll, mono-output refusal, ADC-overflow refusal and rejection of a substituted stimulus.
+- Important distinction: host ADC/DAC callback timestamps remain diagnostics. Sweep's two acoustic markers are still the authority for acoustic sample-rate correction and relative time origin. The test suite does not establish physical speaker routing, DSP marker audibility, acoustic decay or absolute microphone-to-output latency.
