@@ -32,12 +32,14 @@ class UsbMicrophoneDescriptor:
     def __post_init__(self) -> None:
         if not self.device_id.strip() or not self.name.strip():
             raise ValueError("USB microphone identity and name must not be empty.")
-        if not self.sample_rates_hz or any(
+        rates = tuple(self.sample_rates_hz)
+        object.__setattr__(self, "sample_rates_hz", rates)
+        if not rates or any(
             isinstance(rate, bool) or not isinstance(rate, int) or rate < 8_000
             for rate in self.sample_rates_hz
         ):
             raise ValueError("USB microphone sample rates must be non-empty valid integer rates.")
-        if len(set(self.sample_rates_hz)) != len(self.sample_rates_hz):
+        if len(set(rates)) != len(rates):
             raise ValueError("USB microphone sample rates must be unique.")
         if (
             isinstance(self.input_channels, bool)
@@ -68,11 +70,15 @@ class AudioOutputDescriptor:
     def __post_init__(self) -> None:
         if not self.device_id.strip() or not self.name.strip():
             raise ValueError("Audio output identity and name must not be empty.")
-        if not self.sample_rates_hz or any(
+        rates = tuple(self.sample_rates_hz)
+        object.__setattr__(self, "sample_rates_hz", rates)
+        if not rates or any(
             isinstance(rate, bool) or not isinstance(rate, int) or rate < 8_000
             for rate in self.sample_rates_hz
         ):
             raise ValueError("Audio output must advertise supported sample rates.")
+        if len(set(rates)) != len(rates):
+            raise ValueError("Audio output sample rates must be unique.")
         if (
             isinstance(self.output_channels, bool)
             or not isinstance(self.output_channels, int)
