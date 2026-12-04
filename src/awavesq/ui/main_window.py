@@ -43,6 +43,7 @@ from awavesq.application.use_cases.mmm import (
 from awavesq.application.use_cases.periodic_acquisition import RunPeriodicAcquisition
 from awavesq.application.use_cases.sweep import CreateSweepStimulus
 from awavesq.application.use_cases.sweep_acquisition import RunSweepAcquisition, AnalyzeAcquiredSweep
+from awavesq.core.sweep import SweepAnalysis
 from awavesq.application.use_cases.acoustic_preflight import RunAcousticPreflight
 from awavesq.application.use_cases.auto_level_setup import AutoLevelSetup, AutoLevelSetupResult
 from awavesq.application.use_cases.audio_devices import OpenMeasurementAudioSession
