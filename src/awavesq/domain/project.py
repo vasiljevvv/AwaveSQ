@@ -10,6 +10,7 @@ import uuid
 from awavesq.domain.autoeq import AutoEqSettings
 from awavesq.domain.dsp import DspEqBand, DspProfile
 from awavesq.domain.measurement import MmmSettings, SweepSettings
+from awavesq.domain.system_configuration import SystemConfiguration
 
 
 def _finite_number(value: object) -> bool:
@@ -249,6 +250,7 @@ class Project:
     target_curves: tuple[ProjectTargetCurve, ...] = ()
     autoeq_results: tuple[ProjectAutoEqResult, ...] = ()
     schema_version: int = 1
+    system_configuration: SystemConfiguration | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.name, str) or not self.name.strip():
@@ -273,6 +275,9 @@ class Project:
             raise TypeError("sweep_settings must be SweepSettings.")
         if not isinstance(self.autoeq_settings, AutoEqSettings):
             raise TypeError("autoeq_settings must be AutoEqSettings.")
+        if self.system_configuration is not None:
+            if not isinstance(self.system_configuration, SystemConfiguration):
+                raise TypeError("system_configuration must be SystemConfiguration or None.")
         if not isinstance(self.measurements, tuple) or not all(
             isinstance(item, ProjectMeasurement) for item in self.measurements
         ):
@@ -300,6 +305,8 @@ class Project:
             raise ValueError("Project AutoEQ result IDs must be unique.")
         measurement_by_id = {item.measurement_id: item for item in self.measurements}
         target_id_set = set(target_ids)
+        if self.system_configuration is not None and self.system_configuration.target_curve_id not in target_id_set:
+            raise ValueError("System configuration references a missing target curve.")
         for item in self.measurements:
             if item.source_measurement_id is not None:
                 source = measurement_by_id.get(item.source_measurement_id)
