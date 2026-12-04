@@ -756,6 +756,7 @@ class AwaveSQMainWindow(QMainWindow):
                         block_size_frames=1_024,
                         segment_length_samples=65_536,
                         hop_length_samples=32_768,
+                        reject_clipping=False,
                     )
                 finally:
                     session.close()
