@@ -434,9 +434,20 @@ class AwaveSQMainWindow(QMainWindow):
 
         for device in microphones:
             rates = ", ".join(f"{rate // 1000:g} kHz" for rate in device.sample_rates_hz)
+            usb_id = (
+                f"USB {device.vendor_id:04X}:{device.product_id:04X}"
+                if device.vendor_id is not None and device.product_id is not None
+                else "USB device"
+            )
+            serial = f" · S/N {device.serial_number}" if device.serial_number else ""
             self.usb_microphone_combo.addItem(
-                f"{device.name} · {device.input_channels} ch · {rates}",
+                f"{device.name} · {usb_id}{serial} · {device.input_channels} ch · {rates}",
                 device.device_id,
+            )
+            self.usb_microphone_combo.setItemData(
+                self.usb_microphone_combo.count() - 1,
+                device.usb_transport_id,
+                Qt.ItemDataRole.ToolTipRole,
             )
         for device in outputs:
             rates = ", ".join(f"{rate // 1000:g} kHz" for rate in device.sample_rates_hz)
