@@ -1766,7 +1766,7 @@ class AwaveSQMainWindow(QMainWindow):
 
 
 class VehicleLayout(QWidget):
-    """Schematic vehicle plan with selectable speaker locations."""
+    """Schematic vehicle plan with seven selectable left/right speaker locations."""
 
     def __init__(self, selected_callback, parent=None):
         super().__init__(parent)
@@ -1774,21 +1774,23 @@ class VehicleLayout(QWidget):
         self.setMinimumHeight(250)
         self.setMinimumWidth(300)
 
-    def mousePressEvent(self, event):
+    def _speaker_points(self):
         rect = self.rect().adjusted(55, 12, -55, -12)
-        left = rect.left() + 22
-        top = rect.top() + 48
-        width = rect.width() - 44
-        height = rect.height() - 96
-        points = (
-            (SpeakerPosition.FRONT_PILLAR, left + 18, top + 18),
-            (SpeakerPosition.FRONT_DOOR, left + 8, top + height / 2 - 5),
-            (SpeakerPosition.REAR_DOOR, left + width - 8, top + height / 2 + 28),
-            (SpeakerPosition.TRUNK, left + width / 2, top + height - 15),
+        cabin = QRectF(rect.left() + 22, rect.top() + 48, rect.width() - 44, rect.height() - 96)
+        return (
+            (SpeakerPosition.FRONT_PILLAR, SpeakerSide.LEFT, cabin.left() + 20, cabin.top() + 18, "FL"),
+            (SpeakerPosition.FRONT_PILLAR, SpeakerSide.RIGHT, cabin.right() - 20, cabin.top() + 18, "FR"),
+            (SpeakerPosition.FRONT_DOOR, SpeakerSide.LEFT, cabin.left() + 8, cabin.center().y() - 28, "FL"),
+            (SpeakerPosition.FRONT_DOOR, SpeakerSide.RIGHT, cabin.right() - 8, cabin.center().y() - 28, "FR"),
+            (SpeakerPosition.REAR_DOOR, SpeakerSide.LEFT, cabin.left() + 8, cabin.center().y() + 28, "RL"),
+            (SpeakerPosition.REAR_DOOR, SpeakerSide.RIGHT, cabin.right() - 8, cabin.center().y() + 28, "RR"),
+            (SpeakerPosition.TRUNK, SpeakerSide.CENTER, cabin.center().x(), cabin.bottom() - 15, "SUB"),
         )
-        for position, x, y in points:
+
+    def mousePressEvent(self, event):
+        for position, side, x, y, _label in self._speaker_points():
             if (event.position().x() - x) ** 2 + (event.position().y() - y) ** 2 <= 22 ** 2:
-                self._selected_callback(position)
+                self._selected_callback(position, side)
                 return
         super().mousePressEvent(event)
 
@@ -1806,23 +1808,16 @@ class VehicleLayout(QWidget):
         painter.setPen(QPen(QColor("#7890aa"), 1))
         painter.drawLine(int(cabin.center().x()), int(cabin.top() + 8),
                          int(cabin.center().x()), int(cabin.bottom() - 8))
-        points = {
-            "Передние стойки": (cabin.left() + 18, cabin.top() + 18),
-            "Передние двери": (cabin.left() + 8, cabin.center().y() - 5),
-            "Задние двери": (cabin.right() - 8, cabin.center().y() + 28),
-            "Сабвуфер": (cabin.center().x(), cabin.bottom() - 15),
-        }
         painter.setPen(QPen(QColor("#9db2c9"), 1))
         painter.setBrush(QBrush(QColor("#2b83bd")))
-        for label, (x, y) in points.items():
+        for _position, _side, x, y, label in self._speaker_points():
             painter.drawEllipse(int(x - 7), int(y - 7), 14, 14)
-            painter.drawText(int(x - 65), int(y - 15), 130, 16,
+            painter.drawText(int(x - 13), int(y - 23), 26, 13,
                              Qt.AlignmentFlag.AlignHCenter, label)
         painter.setPen(QColor("#9aaabd"))
         painter.drawText(self.rect().adjusted(0, 0, 0, -2),
                          Qt.AlignmentFlag.AlignBottom | Qt.AlignmentFlag.AlignHCenter,
-                         "Схематичное расположение динамиков · вид сверху")
-
+                         "Схема автомобиля · вид сверху · FL/FR/RL/RR/SUB")
 
 class SpeakerRow:
     def __init__(self, position, side, label, allowed_types, default_type, channel):
@@ -2015,9 +2010,9 @@ class SystemConfigurationDialog(QDialog):
         root.addWidget(buttons)
         self._table = table
 
-    def _select_position(self, position):
+    def _select_position(self, position, side):
         for index, row in enumerate(self.rows):
-            if row.position is position:
+            if row.position is position and row.side is side:
                 self._table.setCurrentCell(index, 0)
                 self._table.setFocus()
                 return
