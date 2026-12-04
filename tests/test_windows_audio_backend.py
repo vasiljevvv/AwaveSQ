@@ -105,6 +105,7 @@ class FakeAudioApi:
         self.reject_rates: set[int] = set()
         self.reject_exclusive = False
         self.callback_repeats = 1
+        self.output_callback_repeats = 2
 
     def query_devices(self) -> list[dict[str, Any]]:
         return self.devices
