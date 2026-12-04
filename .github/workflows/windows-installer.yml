@@ -1,6 +1,6 @@
 name: Windows installer
 
-# Build the Windows installer on the active development branch and on manual request.
+# Build the Windows installer only after an explicit manual dispatch.
 on:
   workflow_dispatch:
 
