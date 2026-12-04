@@ -1573,7 +1573,7 @@ class AwaveSQMainWindow(QMainWindow):
         traces = []
         summaries = []
         for record in self._project.measurements:
-            if record.data_role not in {"mmm_analysis", "sweep_analysis"}:
+            if record.data_role not in {"mmm_analysis", "sweep_analysis", "sweep_impulse"}:
                 continue
             values = self._measurement_arrays.get(record.measurement_id)
             if values is None or values.ndim != 2 or not record.analysis_metadata_json:
