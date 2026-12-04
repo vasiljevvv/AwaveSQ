@@ -69,9 +69,9 @@ def test_incomplete_preparation_blocks_start() -> None:
         MeasurementPreparation.start(MeasurementMode.SWEEP).require_ready()
 
 
-def test_only_known_boolean_checks_can_be_changed() -> None:
+def test_only_mode_applicable_boolean_checks_can_be_changed() -> None:
     preparation = MeasurementPreparation.start(MeasurementMode.MMM)
-    with pytest.raises(ValueError, match="Unknown preparation check"):
+    with pytest.raises(ValueError, match="Unknown or inapplicable"):
         preparation.confirm("sweep_microphone_fixed_confirmed")
     with pytest.raises(TypeError, match="must be bool"):
         preparation.confirm("usb_microphone_selected", 1)  # type: ignore[arg-type]
