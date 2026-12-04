@@ -120,6 +120,11 @@ class AwaveSQMainWindow(QMainWindow):
         self._measurement_speaker_options: dict[
             str, tuple[str | None, str, str, float | None, float | None, str | None]
         ] = {}
+        self._sweep_reference_speaker_options: dict[
+            str, tuple[str | None, str, str]
+        ] = {}
+        self._sweep_session_id: str | None = None
+        self._sweep_session_context: tuple[object, ...] | None = None
 
         self.setWindowTitle("AwaveSQ")
         self.setMinimumSize(900, 600)
@@ -695,7 +700,7 @@ class AwaveSQMainWindow(QMainWindow):
         self.measurement_mode_combo.addItem("MMM · периодический розовый шум", "mmm")
         self.measurement_mode_combo.addItem("Sweep · логарифмический свип", "sweep")
         preflight_controls.addWidget(self.measurement_mode_combo)
-        self.measurement_speaker_label = QLabel("Динамик MMM:")
+        self.measurement_speaker_label = QLabel("Измеряемый динамик:")
         self.measurement_speaker_combo = QComboBox()
         self.measurement_speaker_combo.setObjectName("measurementSpeakerCombo")
         self.measurement_speaker_combo.setMinimumWidth(210)
@@ -724,6 +729,29 @@ class AwaveSQMainWindow(QMainWindow):
         self.measurement_speaker_hint.setWordWrap(True)
         self.measurement_speaker_hint.setMaximumHeight(34)
         preflight_layout.addWidget(self.measurement_speaker_hint)
+        reference_controls = QHBoxLayout()
+        reference_controls.setContentsMargins(0, 0, 0, 0)
+        self.sweep_reference_speaker_label = QLabel("Опорный динамик Sweep:")
+        self.sweep_reference_speaker_combo = QComboBox()
+        self.sweep_reference_speaker_combo.setObjectName("sweepReferenceSpeakerCombo")
+        self.sweep_reference_speaker_combo.setMinimumWidth(210)
+        self.sweep_reference_speaker_combo.setToolTip(
+            "Через этот динамик воспроизводится акустический временной маркер Sweep."
+        )
+        self.new_sweep_session_button = QPushButton("Новая Sweep-сессия")
+        self.new_sweep_session_button.clicked.connect(self._start_new_sweep_session)
+        reference_controls.addWidget(self.sweep_reference_speaker_label)
+        reference_controls.addWidget(self.sweep_reference_speaker_combo, 1)
+        reference_controls.addWidget(self.new_sweep_session_button)
+        preflight_layout.addLayout(reference_controls)
+        self.sweep_session_hint = QLabel(
+            "Sweep: микрофон фиксирован. Создавайте новую сессию после перемещения микрофона "
+            "или изменения опорного динамика/маршрутизации."
+        )
+        self.sweep_session_hint.setObjectName("muted")
+        self.sweep_session_hint.setWordWrap(True)
+        self.sweep_session_hint.setMaximumHeight(34)
+        preflight_layout.addWidget(self.sweep_session_hint)
         self.measurement_preflight_label = QLabel("MMM и Sweep можно запускать напрямую для проверки оборудования; предварительные проверки носят диагностический характер.")
         self.measurement_preflight_label.setObjectName("muted")
         self.measurement_preflight_label.setWordWrap(True)
