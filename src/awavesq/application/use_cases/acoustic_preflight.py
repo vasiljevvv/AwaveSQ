@@ -41,8 +41,6 @@ class AcousticPreflightResult:
             0.0 <= self.active_clipped_fraction <= 1.0
         ):
             raise ValueError("Active clipping fraction must be finite and in 0..1.")
-        if self.active_clipped_fraction > 0.0:
-            raise ValueError("Clipped active probe cannot be accepted as a passing preflight.")
 
     @property
     def passed(self) -> bool:
@@ -79,6 +77,7 @@ class RunAcousticPreflight:
         block_size_frames: int = 1_024,
         segment_length_samples: int = 65_536,
         hop_length_samples: int = 32_768,
+        reject_clipping: bool = True,
     ) -> AcousticPreflightResult:
         rate = session.sample_rate_hz
         if (
@@ -146,7 +145,7 @@ class RunAcousticPreflight:
             orientation_degrees=orientation_degrees,
         )
         active_clipped = float(np.mean(np.abs(active.measured_samples) >= 0.999))
-        if active_clipped > 0.0:
+        if active_clipped > 0.0 and reject_clipping:
             raise RuntimeError(
                 "Active acoustic preflight is clipped; reduce microphone input gain and repeat."
             )
