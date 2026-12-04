@@ -1962,13 +1962,10 @@ class SystemConfigurationDialog(QDialog):
             widgets = [
                 row.enabled, row.speaker_type, row.channel1, row.channel2,
                 row.hpf_enabled, row.hpf, row.hpf_alignment, row.hpf_slope,
-                row.lpf_enabled, row.lpf, row.lpf_alignment,
+                row.lpf_enabled, row.lpf, row.lpf_alignment, row.lpf_slope,
             ]
             for column, widget in enumerate(widgets):
                 table.setCellWidget(index, column, widget)
-            # LPF slope remains independently editable in the speaker inspector.
-            row.lpf_slope.setParent(self)
-            row.lpf_slope.hide()
         table.setMinimumHeight(300)
         table.resizeColumnsToContents()
         root.addWidget(table, 1)
@@ -1993,7 +1990,11 @@ class SystemConfigurationDialog(QDialog):
         self._table = table
 
     def _select_position(self, position):
-        del position
+        for index, row in enumerate(self.rows):
+            if row.position is position:
+                self._table.setCurrentCell(index, 0)
+                self._table.setFocus()
+                return
 
     def _accept(self):
         try:
