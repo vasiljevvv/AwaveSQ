@@ -80,6 +80,18 @@ class AwaveSQMainWindow(QMainWindow):
         brand.addWidget(subtitle)
         header.addLayout(brand)
         header.addStretch(1)
+        self.audio_status_label = QLabel("Audio I/O: не подключено")
+        self.audio_status_label.setObjectName("muted")
+        self.audio_status_label.setToolTip(
+            "Обнаружение устройств и синхронный аудиозахват ещё не реализованы."
+        )
+        self.calibration_status_label = QLabel("Калибровка: не выбрана")
+        self.calibration_status_label.setObjectName("muted")
+        self.dsp_status_label = QLabel("DSP: не подключён")
+        self.dsp_status_label.setObjectName("muted")
+        header.addWidget(self.audio_status_label)
+        header.addWidget(self.calibration_status_label)
+        header.addWidget(self.dsp_status_label)
         self.agent_status_widget: AgentStatusWidget | None = None
         if sys.platform == "win32":
             self.agent_status_widget = AgentStatusWidget(self)
@@ -99,7 +111,7 @@ class AwaveSQMainWindow(QMainWindow):
         body.setSpacing(14)
         self.navigation = QListWidget()
         self.navigation.setObjectName("navigation")
-        self.navigation.setFixedWidth(205)
+        self.navigation.setFixedWidth(190)
         self.navigation.addItems(
             [
                 "Обзор",
