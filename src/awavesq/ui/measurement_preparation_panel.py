@@ -238,7 +238,7 @@ class MeasurementPreparationPanel(QFrame):
         full_status = (
             physical_state + " " + common_state
             + " " + self._acoustic_preflight_summary
-            + " Измерение не запускается: подключение полного конвейера ещё выполняется."
+            + " Измерение запускается отдельно из рабочей области MMM или Sweep."
         )
         self.readiness.setToolTip(full_status)
         acoustic_state = "пройден" if self._acoustic_preflight_passed else "не пройден"
@@ -246,5 +246,5 @@ class MeasurementPreparationPanel(QFrame):
         self.readiness.setText(
             f"Физическая подготовка: {physical_short} · "
             f"общих замечаний: {len(common_missing)} · "
-            f"акустический тест: {acoustic_state} · запуск полного конвейера пока не подключён"
+            f"акустический тест: {acoustic_state} · запуск измерения доступен отдельно"
         )
