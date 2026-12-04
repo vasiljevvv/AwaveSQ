@@ -213,3 +213,21 @@ def test_periodic_acquisition_rejects_adc_clipping_during_active_mmm_capture():
             active_output_channel=0,
         )
     assert playback.finished
+
+
+def test_periodic_acquisition_rejects_clipped_preroll_before_playback():
+    clipped_preroll = replace(
+        make_block(0),
+        samples=np.ones(8, dtype=np.float32),
+    )
+    playback = FakePlayback()
+
+    with pytest.raises(RuntimeError, match="clipping detected during MMM pre-roll"):
+        RunPeriodicAcquisition().execute(
+            make_session(FakeCapture([clipped_preroll]), playback),
+            np.ones(8, dtype=np.float32) * 0.1,
+            duration_seconds=8 / 48_000,
+            block_size_frames=8,
+            active_output_channel=0,
+        )
+    assert not playback.started
