@@ -206,6 +206,29 @@ def test_microphone_diagnostics_explain_unmatched_wasapi_endpoint(
     assert "SERIAL" not in report
 
 
+def test_raw_portaudio_input_candidates_are_listed_without_pnp_filtering(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(platform, "system", lambda: "Windows")
+    audio = FakeAudioApi()
+    # No PnP identity is available: raw discovery must still expose the input.
+    class EmptyPnp:
+        def enumerate(self):
+            return ()
+
+    backend = WindowsAudioBackend(audio_api=audio, pnp_enumerator=EmptyPnp())
+    candidates = backend.list_input_candidates()
+
+    assert len(candidates) == 2
+    assert candidates[0].device_id == "portaudio:0"
+    assert candidates[0].name == "USB Measurement Mic"
+    assert candidates[0].input_channels == 2
+    assert candidates[0].default_sample_rate_hz == 48_000
+    assert candidates[0].host_api == "Windows WASAPI"
+    # Raw visibility must not silently promote a candidate to a verified mic.
+    assert backend.list_microphones() == ()
+
+
 def test_backend_lists_only_uniquely_verified_usb_microphones(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(platform, "system", lambda: "Windows")
     audio = FakeAudioApi()
