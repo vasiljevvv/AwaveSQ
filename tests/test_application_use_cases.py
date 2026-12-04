@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from awavesq.application.use_cases.mmm import AnalyzeMmm
+from awavesq.application.use_cases.mmm import AnalyzeMmm, CreateMmmStimulus
 from awavesq.core.calibration import CalibrationCurve
 from awavesq.application.use_cases.sweep import CreateSweepStimulus
 from awavesq.domain.measurement import MeasurementSettings, MmmSettings, SweepSettings
@@ -258,3 +258,38 @@ def test_analyze_mmm_applies_calibration_without_extrapolating() -> None:
     assert result.valid_mask.shape == result.frequencies_hz.shape
     assert np.all(np.isfinite(result.normalized_response_db[result.valid_mask]))
     assert np.all(np.isnan(result.normalized_response_db[~result.valid_mask]))
+
+
+
+@pytest.mark.parametrize(
+    ("speaker_class", "expected_segments"),
+    [
+        ("wideband", 100),
+        ("midrange", 80),
+        ("midbass", 80),
+        ("subwoofer", 50),
+    ],
+)
+def test_create_mmm_stimulus_uses_speaker_class_capture_duration(
+    speaker_class: str, expected_segments: int
+) -> None:
+    from awavesq.domain.measurement import mmm_capture_duration_seconds
+
+    settings = MmmSettings()
+    stimulus = CreateMmmStimulus().execute(settings, speaker_class=speaker_class)
+    expected_duration = mmm_capture_duration_seconds(
+        settings.acquisition.sample_rate_hz,
+        settings.segment_length_samples,
+        settings.hop_length_samples,
+        expected_segments,
+    )
+    assert stimulus.recommended_segment_count == expected_segments
+    assert stimulus.measurement_duration_seconds == pytest.approx(expected_duration)
+    assert stimulus.period_duration_seconds == pytest.approx(
+        settings.segment_length_samples / settings.acquisition.sample_rate_hz
+    )
+
+
+def test_create_mmm_stimulus_rejects_unknown_speaker_class() -> None:
+    with pytest.raises(ValueError, match="speaker_class"):
+        CreateMmmStimulus().execute(MmmSettings(), speaker_class="tweeter")
