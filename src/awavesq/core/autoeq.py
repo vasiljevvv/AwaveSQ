@@ -236,11 +236,12 @@ def design_auto_eq(
         ends = np.flatnonzero(edges == -1)
         for start, end in zip(starts, ends, strict=True):
             if end - start > 1:
+                # Smoothing is a measurement-noise treatment only. The
+                # target curve is an intentional design reference and must
+                # remain unchanged; smoothing it would silently alter the
+                # user's requested tonal balance.
                 measured_grid[start:end] = gaussian_filter1d(
                     measured_grid[start:end], sigma=sigma, mode="nearest"
-                )
-                target_grid[start:end] = gaussian_filter1d(
-                    target_grid[start:end], sigma=sigma, mode="nearest"
                 )
 
     initial_error = target_grid - measured_grid
