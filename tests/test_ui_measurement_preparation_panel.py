@@ -42,7 +42,7 @@ def test_sweep_panel_requires_fixed_microphone_and_warns_on_motion(application):
 
     assert panel.mode is MeasurementMode.SWEEP
     assert "фиксированной точке" in panel.heading.text()
-    assert "жёстко закрепите микрофон" in panel.instruction.text().casefold()
+    assert "штативе" in panel.instruction.text().casefold()
     assert "не перемещайте" in panel.instruction.text().casefold()
     assert "повторите" in panel.instruction.text().casefold()
 
