@@ -174,3 +174,5 @@ rebuilt from the latest head before distribution.
 - Periodic acquisition now stores the selected USB microphone/output device IDs, input/output channel routing, period length and SHA-256 of the exact float32 stimulus samples queued to playback. Acquired MMM verifies this digest before reconstructing the reference, preventing analysis with a different period than the one actually played.
 
 - Periodic-reference interpolation was upgraded from linear interpolation to a 64-tap Kaiser-windowed sinc kernel, chunked to bound memory use. For DAC-to-ADC downsampling, the reconstruction cutoff is reduced to the ADC Nyquist limit. A near-Nyquist synthetic tone regression checks fractional-delay fidelity.
+
+- Periodic acquisition now requires DAC callback frame coverage to reach the complete requested stimulus length. A capture is rejected if the timing stream does not account for every scheduled stimulus frame. This proves callback timeline coverage, not that the final acoustic energy has decayed; a later explicit post-roll/tail acquisition is still required for Sweep.
