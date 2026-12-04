@@ -173,6 +173,7 @@ class AnalyzeMmm:
                 settings.reference_band_low_hz,
                 settings.reference_band_high_hz,
             ),
+            window_type=settings.window_type,
         )
         quality = analyze_mmm_quality(
             measured_signal,
@@ -221,7 +222,8 @@ class AnalyzeMmm:
             normalized_response_db=normalized,
             segments_averaged=segments,
             effective_averages=estimate_effective_averages(
-                segments, settings.segment_length_samples, settings.hop_length_samples
+                segments, settings.segment_length_samples, settings.hop_length_samples,
+                settings.window_type,
             ),
             normalization_band_hz=(
                 settings.reference_band_low_hz,
