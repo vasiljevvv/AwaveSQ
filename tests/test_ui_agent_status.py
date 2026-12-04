@@ -52,6 +52,35 @@ def test_agent_status_shows_reported_download_progress(application, tmp_path) ->
     widget.close()
 
 
+
+def test_agent_status_displays_network_preflight(application, tmp_path) -> None:
+    status_dir = tmp_path / "AwaveSQ"
+    status_dir.mkdir()
+    (status_dir / "agent-status.json").write_text(
+        json.dumps(
+            {
+                "state": "checking_network",
+                "stage": "network",
+                "message": "Проверка DNS и HTTPS для Ollama…",
+                "progress": None,
+            }
+        ),
+        encoding="utf-8",
+    )
+    widget = AgentStatusWidget(
+        status_directory=status_dir,
+        installer_script=tmp_path / "missing.ps1",
+        auto_start=False,
+        platform_name="linux",
+    )
+
+    assert widget.state == "running"
+    assert widget.label.text() == "Проверка DNS и HTTPS для Ollama…"
+    assert widget.progress.minimum() == 0
+    assert widget.progress.maximum() == 0
+
+    widget.close()
+
 def test_agent_status_keeps_ready_icon_after_restart(application, tmp_path) -> None:
     status_dir = tmp_path / "AwaveSQ"
     status_dir.mkdir()
