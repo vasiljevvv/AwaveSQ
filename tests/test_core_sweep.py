@@ -559,6 +559,54 @@ def test_deconvolution_estimates_fractional_sample_arrival() -> None:
     assert arrival == pytest.approx(fractional_delay, abs=0.25)
 
 
+def test_deconvolution_recovers_complex_transfer_with_fractional_delay_and_reflection() -> None:
+    from scipy.signal import fftconvolve
+
+    sample_rate = 48_000
+    stimulus = sweep.build_sweep_stimulus(
+        sample_rate,
+        sweep_duration_seconds=1.0,
+        start_frequency_hz=40.0,
+        end_frequency_hz=18_000.0,
+        sweep_level_dbfs=-18.0,
+    )
+    expected_ir = np.zeros(192, dtype=np.float64)
+    tap_indices = np.arange(65, dtype=np.float64)
+    direct_delay = 32.35
+    reflection_delay = 104.6
+    direct = np.sinc(tap_indices - direct_delay) * np.hanning(65)
+    reflection = np.sinc(tap_indices - (reflection_delay - 64.0)) * np.hanning(65)
+    direct /= np.sum(direct)
+    reflection /= np.sum(reflection)
+    expected_ir[:65] += direct
+    expected_ir[64:129] += 0.28 * reflection
+
+    recording = fftconvolve(stimulus.sweep, expected_ir, mode="full")
+    recording = np.pad(recording, (0, 2_000))
+    recovered_ir, peak_arrival = sweep.deconvolve_sweep(
+        recording, stimulus.sweep, stimulus.inverse_sweep, 0
+    )
+
+    fft_size = 16_384
+    expected_transfer = np.fft.rfft(expected_ir, n=fft_size)
+    recovered_transfer = np.fft.rfft(recovered_ir, n=fft_size)
+    frequencies = np.fft.rfftfreq(fft_size, 1.0 / sample_rate)
+    reliable = (
+        (frequencies >= 500.0)
+        & (frequencies <= 12_000.0)
+        & (np.abs(expected_transfer) >= np.max(np.abs(expected_transfer)) * 0.08)
+    )
+    scale = np.vdot(expected_transfer[reliable], recovered_transfer[reliable]) / np.vdot(
+        expected_transfer[reliable], expected_transfer[reliable]
+    )
+    relative_complex_error = np.linalg.norm(
+        recovered_transfer[reliable] - scale * expected_transfer[reliable]
+    ) / np.linalg.norm(recovered_transfer[reliable])
+
+    assert peak_arrival == pytest.approx(direct_delay, abs=0.3)
+    assert relative_complex_error < 0.08
+
+
 def test_timing_marker_detection_is_invariant_to_dc_offset() -> None:
     marker = sweep._make_marker(48_000, 0.025, 1_500.0, 12_000.0, -12.0)
     recording = np.zeros(30_000, dtype=np.float64)
