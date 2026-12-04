@@ -131,6 +131,7 @@ def test_backend_lists_only_uniquely_verified_usb_microphones(monkeypatch: pytes
     assert len(microphones) == 1
     assert microphones[0].vendor_id == 0x1234
     assert microphones[0].product_id == 0x5678
+    assert microphones[0].serial_number == "SERIAL"
     assert microphones[0].sample_rates_hz == (44_100, 48_000, 88_200, 96_000, 176_400, 192_000)
     assert microphones[0].default_sample_rate_hz == 48_000
 
