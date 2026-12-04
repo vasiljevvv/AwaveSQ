@@ -105,6 +105,10 @@ class VehicleSpeaker:
             raise TypeError("Speaker position and side must use their enum types.")
         if not isinstance(self.speaker_type, SpeakerType):
             raise TypeError("speaker_type must be SpeakerType.")
+        if self.position is SpeakerPosition.TRUNK and self.side is not SpeakerSide.CENTER:
+            raise ValueError("Trunk subwoofer position must use CENTER side.")
+        if self.position is not SpeakerPosition.TRUNK and self.side is SpeakerSide.CENTER:
+            raise ValueError("Cabin speakers must use LEFT or RIGHT side.")
         if self.speaker_type not in _ALLOWED_TYPES[self.position]:
             raise ValueError("Speaker type is not valid for this vehicle position.")
         if not isinstance(self.dsp_channel_ids, tuple) or not self.dsp_channel_ids:
@@ -154,6 +158,9 @@ class SystemConfiguration:
         speaker_ids = [item.speaker_id for item in self.speakers]
         if len(speaker_ids) != len(set(speaker_ids)):
             raise ValueError("Speaker IDs must be unique.")
+        active_slots = [(item.position, item.side) for item in self.speakers if item.enabled]
+        if len(active_slots) != len(set(active_slots)):
+            raise ValueError("Only one enabled speaker may occupy each vehicle position and side.")
         occupied: dict[int, str] = {}
         for speaker in self.speakers:
             if not speaker.enabled:
