@@ -692,6 +692,16 @@ class AwaveSQMainWindow(QMainWindow):
         self.measurement_mode_combo.addItem("MMM · периодический розовый шум", "mmm")
         self.measurement_mode_combo.addItem("Sweep · логарифмический свип", "sweep")
         preflight_controls.addWidget(self.measurement_mode_combo)
+        self.measurement_speaker_label = QLabel("Динамик MMM:")
+        self.measurement_speaker_combo = QComboBox()
+        self.measurement_speaker_combo.setObjectName("measurementSpeakerCombo")
+        self.measurement_speaker_combo.setMinimumWidth(210)
+        self.measurement_speaker_combo.setToolTip(
+            "Выбор динамика задаёт класс усреднения и полосу нормализации MMM. "
+            "Он не переключает DSP-маршрутизацию."
+        )
+        preflight_controls.addWidget(self.measurement_speaker_label)
+        preflight_controls.addWidget(self.measurement_speaker_combo, 1)
         self.measurement_preflight_button = QPushButton("Проверить совместимость")
         self.measurement_preflight_button.setObjectName("measurementPreflightButton")
         preflight_controls.addWidget(self.measurement_preflight_button)
@@ -700,6 +710,14 @@ class AwaveSQMainWindow(QMainWindow):
         preflight_controls.addWidget(self.run_acoustic_preflight_button)
         preflight_controls.addStretch(1)
         preflight_layout.addLayout(preflight_controls)
+        self.measurement_speaker_hint = QLabel(
+            "Выбор определяет усреднение и полосу нормализации. DSP-выходы программа пока не переключает: "
+            "перед измерением проверьте, что тестовый сигнал направлен только на выбранный динамик."
+        )
+        self.measurement_speaker_hint.setObjectName("muted")
+        self.measurement_speaker_hint.setWordWrap(True)
+        self.measurement_speaker_hint.setMaximumHeight(34)
+        preflight_layout.addWidget(self.measurement_speaker_hint)
         self.measurement_preflight_label = QLabel("MMM и Sweep можно запускать напрямую для проверки оборудования; предварительные проверки носят диагностический характер.")
         self.measurement_preflight_label.setObjectName("muted")
         self.measurement_preflight_label.setWordWrap(True)
