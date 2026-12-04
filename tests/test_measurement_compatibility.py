@@ -21,6 +21,7 @@ def em01() -> UsbMicrophoneDescriptor:
         product_id=0x5678,
         serial_number="EM01",
         default_sample_rate_hz=48_000,
+        exclusive_mode_supported=True,
     )
 
 
