@@ -51,6 +51,7 @@ class PeriodicAcquisitionResult:
     analog_gain_db: float = 0.0
     calibration_file_sha256: str | None = None
     orientation_degrees: int | None = None
+    capture_level_metrics: CaptureLevelMetrics | None = None
 
     def __post_init__(self) -> None:
         for name in ("measured_samples", "pre_roll_samples"):
@@ -200,6 +201,7 @@ class RunPeriodicAcquisition:
             raise RuntimeError("Playback prefill exceeds the requested acquisition duration.")
 
         captured: list[np.ndarray] = []
+        level_monitor = CaptureLevelMonitor()
         capture_blocks = 0
         timing_blocks = 0
         expected_capture_frame = pre_roll.first_frame_index + pre_roll.samples.size
@@ -229,6 +231,9 @@ class RunPeriodicAcquisition:
                 expected_capture_frame += block.samples.size
                 previous_capture_time_ns = block.adc_time_ns
                 monitor.add_capture_block(block)
+                level_monitor.update(block.samples)
+                if level_monitor.metrics().clipped_sample_count:
+                    raise RuntimeError("ADC clipping detected during MMM periodic capture; run rejected.")
                 remaining = target_frames - captured_frames
                 captured.append(np.array(block.samples[:remaining], copy=True))
                 captured_frames += min(remaining, block.samples.size)
@@ -324,4 +329,5 @@ class RunPeriodicAcquisition:
             analog_gain_db=(None if analog_gain_db is None else float(analog_gain_db)),
             calibration_file_sha256=calibration_file_sha256,
             orientation_degrees=orientation_degrees,
+            capture_level_metrics=level_monitor.metrics(),
         )
