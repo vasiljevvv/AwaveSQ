@@ -104,6 +104,13 @@ def test_autoeq_result_rejects_non_boolean_validity_mask() -> None:
         replace(result, valid_mask=np.ones(result.frequencies_hz.size, dtype=float))
 
 
+def test_autoeq_result_rejects_non_boolean_cancellation_mask() -> None:
+    frequencies = np.geomspace(20.0, 20_000.0, 300)
+    result = design_auto_eq(frequencies, np.zeros(300), _flat_target())
+    with pytest.raises(TypeError, match="cancellation mask must contain booleans"):
+        replace(result, cancellation_mask=np.zeros(result.frequencies_hz.size, dtype=float))
+
+
 
 def test_autoeq_headroom_covers_dense_filter_cascade_peak() -> None:
     frequencies = np.geomspace(20.0, 20_000.0, 500)
