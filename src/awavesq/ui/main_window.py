@@ -124,10 +124,10 @@ class AwaveSQMainWindow(QMainWindow):
         brand = QVBoxLayout()
         title = QLabel("AwaveSQ")
         title.setObjectName("appTitle")
-        subtitle = QLabel("Измерения и настройка автомобильной аудиосистемы")
-        subtitle.setObjectName("muted")
+        self.app_subtitle_label = QLabel("Измерения и настройка автомобильной аудиосистемы")
+        self.app_subtitle_label.setObjectName("muted")
         brand.addWidget(title)
-        brand.addWidget(subtitle)
+        brand.addWidget(self.app_subtitle_label)
         header.addLayout(brand)
         header.addStretch(1)
         self.audio_status_label = QLabel("Audio I/O: не подключено")
@@ -295,7 +295,14 @@ class AwaveSQMainWindow(QMainWindow):
 
     def _update_inspector(self, page_index: int) -> None:
         """Update contextual help without owning workspace or measurement state."""
-        self.inspector_dock.setVisible(page_index != 2)
+        graph_first = page_index == 2
+        self.inspector_dock.setVisible(not graph_first)
+        self.app_subtitle_label.setVisible(not graph_first)
+        self.audio_status_label.setVisible(not graph_first)
+        self.calibration_status_label.setVisible(not graph_first)
+        self.dsp_status_label.setVisible(not graph_first)
+        if self.agent_status_widget is not None:
+            self.agent_status_widget.setVisible(not graph_first)
         summaries = {
             0: ("Обзор проекта", "Состояние проекта, количество данных и общие предупреждения."),
             1: ("Измерительное оборудование", "Выбранные устройства, маршрутизация, уровни и калибровка появятся здесь после подключения audio I/O."),
