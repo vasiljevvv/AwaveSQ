@@ -5,6 +5,7 @@ from dataclasses import dataclass
 import math
 from numbers import Real
 
+from awavesq.domain.dsp import AWAVE_A10D_CAPABILITIES
 from awavesq.core.sweep import (
     PhaseAlignment,
     SweepAnalysis,
@@ -123,6 +124,14 @@ class AnalyzeCrossoverPair:
             crossover_frequency_hz,
             arrival_difference_ms=expected_delay_ms,
         )
+        maximum_relative_delay_ms = AWAVE_A10D_CAPABILITIES.delay_max_ms
+        if abs(alignment.delay_to_add_to_reference_ms) > maximum_relative_delay_ms:
+            raise ValueError(
+                "Фазовое согласование невозможно в пределах Awave A10D: "
+                f"требуемая относительная задержка "
+                f"{abs(alignment.delay_to_add_to_reference_ms):.3f} ms превышает "
+                f"доступный диапазон 0…{maximum_relative_delay_ms:g} ms."
+            )
 
         delays = {reference_channel_id: 0.0, measured_channel_id: 0.0}
         if alignment.delay_to_add_to_reference_ms >= 0.0:
