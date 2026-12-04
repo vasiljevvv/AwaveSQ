@@ -1183,10 +1183,6 @@ class AwaveSQMainWindow(QMainWindow):
                     microphone_channel=acquisition.microphone_channel,
                     calibration_file_sha256=result.get("calibration_file_sha256"),
                     orientation_degrees=result.get("orientation_degrees"),
-                    capture_metrics=acquisition.capture_level_metrics,
-                    capture_block_count=acquisition.capture_block_count,
-                    first_adc_frame_index=acquisition.measured_first_frame_index,
-                    stimulus_sha256=acquisition.stimulus_sha256,
                 )
             summary = (
                 f"Sweep: USB-захват завершён. {acquisition.sample_rate_hz} Hz, "
