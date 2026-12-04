@@ -104,7 +104,7 @@ def test_pair_sum_preview_includes_existing_absolute_delays() -> None:
         measured_channel_id="measured",
         crossover_frequency_hz=1_000.0,
         phase_rotation_deg={"reference": 90.0},
-        current_delays_ms={"reference": 2.0, "measured": 1.0},
+        current_delays_ms={"reference": 2.0, "measured": 1.1},
         points=513,
     )
     assert result.alignment.delay_to_add_to_reference_ms == pytest.approx(0.25)
