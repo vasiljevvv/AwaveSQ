@@ -89,6 +89,12 @@ def test_reference_band_for_speaker_uses_physical_driver_class() -> None:
     assert reference_band_for_speaker("tweeter") == (5_000.0, 10_000.0)
 
 
+
+def test_reference_band_for_speaker_rejects_uuid_instead_of_guessing_wideband() -> None:
+    with pytest.raises(ValueError, match="speaker_class"):
+        reference_band_for_speaker("2f2f7d8b-6e9a-4c8f-a12b-3f0b2f6d1a90")
+
+
 @pytest.mark.parametrize(
     ("speaker_class", "recommended_segments"),
     [
