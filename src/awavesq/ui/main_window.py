@@ -8,6 +8,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import replace
 from datetime import UTC, datetime
+import json
 from pathlib import Path
 import sys
 from uuid import uuid4
@@ -1103,7 +1104,7 @@ class AwaveSQMainWindow(QMainWindow):
         acquisition = result["acquisition"]
         mode = result.get("mode", "unknown")
         if mode == "mmm":
-            self._register_acquired_measurement(
+            source_id = self._register_acquired_measurement(
                 name="MMM — исходная запись",
                 kind="mmm",
                 sample_rate_hz=acquisition.sample_rate_hz,
@@ -1123,6 +1124,7 @@ class AwaveSQMainWindow(QMainWindow):
             metrics = acquisition.capture_level_metrics
             analysis = result.get("analysis")
             if analysis is not None:
+                self._persist_mmm_analysis(source_id, acquisition.sample_rate_hz, analysis)
                 self.display_mmm_result(analysis)
                 self.navigation.setCurrentRow(2)
             summary = (
@@ -1135,7 +1137,7 @@ class AwaveSQMainWindow(QMainWindow):
             else:
                 summary += "Исходная запись добавлена в проект, но анализ отклонён: " + result.get("analysis_error", "неизвестная причина")
         else:
-            self._register_acquired_measurement(
+            source_id = self._register_acquired_measurement(
                 name="Sweep — исходная запись",
                 kind="sweep",
                 sample_rate_hz=acquisition.sample_rate_hz,
@@ -1156,6 +1158,7 @@ class AwaveSQMainWindow(QMainWindow):
             analysis = result.get("analysis")
             metrics = acquisition.capture_level_metrics
             if analysis is not None:
+                self._persist_sweep_analysis(source_id, acquisition.sample_rate_hz, analysis)
                 self.display_sweep_result(analysis)
                 self.navigation.setCurrentRow(2)
                 self._register_acquired_measurement(
@@ -1208,11 +1211,17 @@ class AwaveSQMainWindow(QMainWindow):
         capture_block_count: int | None = None,
         first_adc_frame_index: int | None = None,
         stimulus_sha256: str | None = None,
+        source_measurement_id: str | None = None,
+        data_role: str | None = None,
+        analysis_metadata: dict[str, object] | None = None,
     ) -> str:
-        """Attach an immutable raw capture/IR array to the active project snapshot."""
+        """Attach immutable raw or derived numeric arrays to the active project."""
         values = np.asarray(samples, dtype=np.float64)
-        if values.ndim != 1 or values.size < 1 or not np.isfinite(values).all():
-            raise ValueError("A persisted measurement must be a finite, non-empty mono array.")
+        if values.ndim not in (1, 2) or values.shape[0] < 1 or not np.isfinite(values).all():
+            raise ValueError("A persisted measurement must be a finite, non-empty 1D or 2D array.")
+        channel_count = 1 if values.ndim == 1 else int(values.shape[1])
+        if channel_count < 1:
+            raise ValueError("A persisted measurement must contain at least one data column.")
         if self._project is None:
             self._project = Project(name="Измерения")
         measurement_id = str(uuid4())
@@ -1221,8 +1230,8 @@ class AwaveSQMainWindow(QMainWindow):
             name=name,
             kind=kind,
             sample_rate_hz=sample_rate_hz,
-            sample_count=int(values.size),
-            channel_count=1,
+            sample_count=int(values.shape[0]),
+            channel_count=channel_count,
             timing_reference_id=timing_reference_id,
             timing_session_id=timing_session_id,
             microphone_device_id=microphone_device_id,
@@ -1240,8 +1249,16 @@ class AwaveSQMainWindow(QMainWindow):
             capture_block_count=capture_block_count,
             first_adc_frame_index=first_adc_frame_index,
             stimulus_sha256=stimulus_sha256,
+            source_measurement_id=source_measurement_id,
+            data_role=data_role,
+            analysis_metadata_json=(
+                json.dumps(analysis_metadata, ensure_ascii=False, allow_nan=False, sort_keys=True)
+                if analysis_metadata is not None else None
+            ),
         )
-        self._measurement_arrays[measurement_id] = np.array(values, copy=True)
+        stored = np.array(values, dtype=np.float64, copy=True)
+        stored.setflags(write=False)
+        self._measurement_arrays[measurement_id] = stored
         self._project = replace(
             self._project,
             modified_at=datetime.now(UTC).isoformat(),
@@ -1251,6 +1268,81 @@ class AwaveSQMainWindow(QMainWindow):
         self._dirty = True
         self._refresh()
         return measurement_id
+
+    def _persist_mmm_analysis(self, source_id: str, sample_rate_hz: int, result: MmmAnalysisResult) -> str:
+        """Persist calibrated MMM response, masks and quality diagnostics."""
+        valid = np.asarray(result.valid_mask, dtype=bool)
+        coherence_valid = np.asarray(result.coherence_valid_mask, dtype=bool)
+        values = np.column_stack((
+            result.frequencies_hz,
+            np.nan_to_num(result.normalized_response_db, nan=0.0, posinf=0.0, neginf=0.0),
+            valid.astype(np.float64),
+            np.nan_to_num(result.coherence, nan=0.0, posinf=0.0, neginf=0.0),
+            coherence_valid.astype(np.float64),
+        ))
+        diagnostics = {
+            "format": "awavesq.mmm-analysis.v1",
+            "segments_averaged": int(result.segments_averaged),
+            "effective_averages": float(result.effective_averages),
+            "input_clipped_fraction": float(result.input_clipped_fraction),
+            "reference_clipped_fraction": float(result.reference_clipped_fraction),
+            "response_fft_bin_spacing_hz": float(result.response_fft_bin_spacing_hz),
+            "frequency_columns": ["frequency_hz", "response_db", "valid", "coherence", "coherence_valid"],
+        }
+        return self._register_acquired_measurement(
+            name="MMM — рассчитанная АЧХ и качество",
+            kind="response",
+            sample_rate_hz=sample_rate_hz,
+            samples=values,
+            source_measurement_id=source_id,
+            data_role="mmm_analysis",
+            analysis_metadata=diagnostics,
+        )
+
+    def _persist_sweep_analysis(self, source_id: str, sample_rate_hz: int, result: SweepAnalysis) -> str:
+        """Persist Sweep magnitude, phase, group delay and validity masks."""
+        magnitude_valid = (
+            np.asarray(result.magnitude_valid_mask, dtype=bool)
+            if result.magnitude_valid_mask is not None
+            else np.isfinite(result.magnitude_db)
+        )
+        phase_valid = (
+            np.asarray(result.phase_valid_mask, dtype=bool)
+            if result.phase_valid_mask is not None
+            else np.isfinite(result.phase_rad)
+        )
+        values = np.column_stack((
+            result.frequencies_hz,
+            np.nan_to_num(result.magnitude_db, nan=0.0, posinf=0.0, neginf=0.0),
+            np.nan_to_num(result.phase_rad, nan=0.0, posinf=0.0, neginf=0.0),
+            np.nan_to_num(result.group_delay_ms, nan=0.0, posinf=0.0, neginf=0.0),
+            magnitude_valid.astype(np.float64),
+            phase_valid.astype(np.float64),
+        ))
+        diagnostics = {
+            "format": "awavesq.sweep-analysis.v1",
+            "arrival_delay_ms": float(result.arrival_delay_ms),
+            "clock_drift_ppm": float(result.clock_drift_ppm),
+            "arrival_onset_confidence_db": float(result.arrival_onset_confidence_db),
+            "peak_arrival_delay_ms": (
+                float(result.peak_arrival_delay_ms) if result.peak_arrival_delay_ms is not None else None
+            ),
+            "timing_reference_id": result.timing_reference_id,
+            "timing_session_id": result.timing_session_id,
+            "frequency_columns": [
+                "frequency_hz", "magnitude_db", "phase_rad", "group_delay_ms",
+                "magnitude_valid", "phase_valid",
+            ],
+        }
+        return self._register_acquired_measurement(
+            name="Sweep — АЧХ, фаза и групповая задержка",
+            kind="response",
+            sample_rate_hz=sample_rate_hz,
+            samples=values,
+            source_measurement_id=source_id,
+            data_role="sweep_analysis",
+            analysis_metadata=diagnostics,
+        )
 
     def _on_measurement_run_failed(self, message: str) -> None:
         self.measurement_preflight_label.setText(f"Измерение завершилось ошибкой: {message}")
