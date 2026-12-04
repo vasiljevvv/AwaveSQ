@@ -350,6 +350,7 @@ def test_measurement_ui_mmm_preflight_warns_when_calibration_is_missing(applicat
     assert "Формат совместим, но есть предупреждения" in window.measurement_preflight_label.text()
     assert "calibration is not loaded" in window.measurement_preflight_label.text()
     assert "Потоки ещё не открыты" in window.measurement_preflight_label.text()
+    assert window.measurement_preparation_panel.preparation.checks.format_compatibility_verified
     window.close()
 
 
@@ -374,6 +375,7 @@ def test_measurement_ui_sweep_preflight_rejects_mono_playback(application) -> No
     window.measurement_preflight_button.click()
     assert "Формат несовместим" in window.measurement_preflight_label.text()
     assert "requires stereo playback" in window.measurement_preflight_label.text()
+    assert not window.measurement_preparation_panel.preparation.checks.format_compatibility_verified
     window.close()
 
 
