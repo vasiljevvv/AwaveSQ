@@ -15,6 +15,7 @@ from PySide6.QtWidgets import QApplication, QLabel
 from awavesq.application.project_session import ActiveProjectSession
 from awavesq.domain.project import Project, ProjectMeasurement
 from awavesq.core.sweep import SweepAnalysis, TimingMarkers
+from awavesq.application.use_cases.mmm import MmmAnalysisResult
 from awavesq.application.ports.audio import AudioOutputDescriptor, UsbMicrophoneDescriptor
 from awavesq.infrastructure.project_storage import ProjectArchiveStorage
 from awavesq.infrastructure.microphone_calibration_store import MicrophoneCalibrationStore
@@ -606,5 +607,51 @@ def test_sweep_analysis_dataset_is_saved_and_restored(application, tmp_path) -> 
     np.testing.assert_array_equal(reopened._measurement_arrays[impulse_id][:, 1], result.impulse_response)
     assert "дрейф 3.0 ppm" in reopened.analysis_quality_label.text()
     assert "IR из проекта" in reopened.analysis_quality_label.text()
+    window.close()
+    reopened.close()
+
+
+
+def test_mmm_analysis_dataset_is_saved_and_restored(application, tmp_path) -> None:
+    window = AwaveSQMainWindow(storage=ProjectArchiveStorage())
+    source_id = window._register_acquired_measurement(
+        name="MMM source",
+        kind="mmm",
+        sample_rate_hz=48_000,
+        samples=np.zeros(256),
+    )
+    result = MmmAnalysisResult(
+        frequencies_hz=np.array([100.0, 1_000.0, 10_000.0]),
+        valid_mask=np.array([True, True, False]),
+        resolution_confidence=np.array([1.0, 0.9, 0.5]),
+        raw_response_db=np.array([1.0, 0.0, np.nan]),
+        normalized_response_db=np.array([0.5, -0.5, np.nan]),
+        segments_averaged=20,
+        effective_averages=18.0,
+        normalization_band_hz=(500.0, 1_000.0),
+        temporal_coherence=np.array([0.9, 0.8, np.nan]),
+        coherence_valid_mask=np.array([True, True, False]),
+        input_clipped_fraction=0.0,
+        reference_clipped_fraction=0.0,
+        quality_fft_bin_spacing_hz=2.93,
+        response_fft_bin_spacing_hz=0.73,
+        resolution_limited_below_hz=40.0,
+    )
+    analysis_id = window._persist_mmm_analysis(source_id, 48_000, result)
+    stored = window._measurement_arrays[analysis_id]
+    assert stored.shape == (3, 7)
+    assert stored[2, 3] == 0.0
+    assert stored[2, 5] == 0.0
+    path = tmp_path / "mmm-analysis.awavesq"
+    assert window._save_to_path(path)
+    reopened = AwaveSQMainWindow(storage=ProjectArchiveStorage())
+    assert reopened._open_from_path(path)
+    assert len(reopened.analysis_plot.traces) == 1
+    trace = reopened.analysis_plot.traces[0]
+    assert trace.label == "MMM — рассчитанная АЧХ и качество"
+    np.testing.assert_array_equal(trace.frequency_hz, result.frequencies_hz)
+    np.testing.assert_array_equal(trace.level_db, np.nan_to_num(result.normalized_response_db))
+    assert tuple(trace.valid_mask) == (True, True, False)
+    assert "MMM из проекта" in reopened.analysis_quality_label.text()
     window.close()
     reopened.close()
