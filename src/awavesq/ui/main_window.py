@@ -2773,58 +2773,215 @@ class AwaveSQMainWindow(QMainWindow):
 
 
 class VehicleLayout(QWidget):
-    """Schematic vehicle plan with seven selectable left/right speaker locations."""
+    """Interactive perspective vehicle illustration with selectable speaker zones.
+
+    The drawing is deliberately vector-based: it stays sharp at every DPI and
+    does not depend on external image assets or a bundled 3D runtime.
+    """
+
+    _SLOTS = (
+        (SpeakerPosition.FRONT_PILLAR, SpeakerSide.LEFT, -0.29, -0.36, "A-PILLAR L"),
+        (SpeakerPosition.FRONT_PILLAR, SpeakerSide.RIGHT, 0.29, -0.36, "A-PILLAR R"),
+        (SpeakerPosition.FRONT_DOOR, SpeakerSide.LEFT, -0.39, -0.02, "FRONT L"),
+        (SpeakerPosition.FRONT_DOOR, SpeakerSide.RIGHT, 0.39, -0.02, "FRONT R"),
+        (SpeakerPosition.REAR_DOOR, SpeakerSide.LEFT, -0.39, 0.30, "REAR L"),
+        (SpeakerPosition.REAR_DOOR, SpeakerSide.RIGHT, 0.39, 0.30, "REAR R"),
+        (SpeakerPosition.TRUNK, SpeakerSide.CENTER, 0.0, 0.43, "SUBWOOFER"),
+    )
 
     def __init__(self, selected_callback, parent=None):
         super().__init__(parent)
         self._selected_callback = selected_callback
-        self.setMinimumHeight(250)
-        self.setMinimumWidth(300)
+        self._rows = ()
+        self._selected_slot = None
+        self._yaw = -7.0
+        self._drag_origin = None
+        self.setMinimumHeight(330)
+        self.setMinimumWidth(360)
+        self.setMouseTracking(True)
+        self.setToolTip("Перетаскивайте модель для поворота. Колесо мыши — масштаб. Нажмите на зону динамика для настройки.")
 
-    def _speaker_points(self):
-        rect = self.rect().adjusted(55, 12, -55, -12)
-        cabin = QRectF(rect.left() + 22, rect.top() + 48, rect.width() - 44, rect.height() - 96)
-        return (
-            (SpeakerPosition.FRONT_PILLAR, SpeakerSide.LEFT, cabin.left() + 20, cabin.top() + 18, "FL"),
-            (SpeakerPosition.FRONT_PILLAR, SpeakerSide.RIGHT, cabin.right() - 20, cabin.top() + 18, "FR"),
-            (SpeakerPosition.FRONT_DOOR, SpeakerSide.LEFT, cabin.left() + 8, cabin.center().y() - 28, "FL"),
-            (SpeakerPosition.FRONT_DOOR, SpeakerSide.RIGHT, cabin.right() - 8, cabin.center().y() - 28, "FR"),
-            (SpeakerPosition.REAR_DOOR, SpeakerSide.LEFT, cabin.left() + 8, cabin.center().y() + 28, "RL"),
-            (SpeakerPosition.REAR_DOOR, SpeakerSide.RIGHT, cabin.right() - 8, cabin.center().y() + 28, "RR"),
-            (SpeakerPosition.TRUNK, SpeakerSide.CENTER, cabin.center().x(), cabin.bottom() - 15, "SUB"),
-        )
+    def set_rows(self, rows):
+        self._rows = tuple(rows)
+        self.update()
+
+    def _row_for(self, position, side):
+        return next((row for row in self._rows if row.position is position and row.side is side), None)
+
+    def _geometry(self):
+        scale = min((self.width() - 150) / 300.0, (self.height() - 58) / 440.0)
+        scale = max(0.55, min(scale, 1.12))
+        return self.rect().center(), scale
+
+    def _slot_point(self, position, side):
+        center, scale = self._geometry()
+        slot = next(item for item in self._SLOTS if item[0] is position and item[1] is side)
+        x, y = slot[2] * 180.0, slot[3] * 400.0
+        angle = self._yaw * 3.141592653589793 / 180.0
+        # A small perspective shear makes the plan read as a three-quarter view.
+        px = x * __import__("math").cos(angle) - y * __import__("math").sin(angle) * 0.22
+        py = y * __import__("math").cos(angle) + x * __import__("math").sin(angle) * 0.22
+        return center.x() + px * scale, center.y() + py * scale
 
     def mousePressEvent(self, event):
-        for position, side, x, y, _label in self._speaker_points():
-            if (event.position().x() - x) ** 2 + (event.position().y() - y) ** 2 <= 22 ** 2:
-                self._selected_callback(position, side)
-                return
+        if event.button() == Qt.MouseButton.LeftButton:
+            for position, side, _x, _y, _label in self._SLOTS:
+                x, y = self._slot_point(position, side)
+                if (event.position().x() - x) ** 2 + (event.position().y() - y) ** 2 < 24 ** 2:
+                    self._selected_slot = (position, side)
+                    self._selected_callback(position, side)
+                    self.update()
+                    return
+            self._drag_origin = event.position()
+            self.setCursor(Qt.CursorShape.ClosedHandCursor)
         super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event):
+        if self._drag_origin is not None and event.buttons() & Qt.MouseButton.LeftButton:
+            delta = event.position().x() - self._drag_origin.x()
+            self._yaw = max(-32.0, min(32.0, self._yaw + delta * 0.55))
+            self._drag_origin = event.position()
+            self.update()
+        else:
+            hovered = any(
+                (event.position().x() - self._slot_point(p, s)[0]) ** 2
+                + (event.position().y() - self._slot_point(p, s)[1]) ** 2 < 24 ** 2
+                for p, s, *_ in self._SLOTS
+            )
+            self.setCursor(Qt.CursorShape.PointingHandCursor if hovered else Qt.CursorShape.OpenHandCursor)
+        super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event):
+        self._drag_origin = None
+        self.setCursor(Qt.CursorShape.OpenHandCursor)
+        super().mouseReleaseEvent(event)
+
+    def wheelEvent(self, event):
+        self._yaw = max(-32.0, min(32.0, self._yaw + event.angleDelta().y() / 120.0 * 3.0))
+        self.update()
+        event.accept()
 
     def paintEvent(self, event):
         del event
+        from PySide6.QtGui import QPainterPath, QLinearGradient, QRadialGradient
+        from PySide6.QtCore import QPointF
+        import math
+
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        painter.setPen(QPen(QColor("#66809d"), 2))
-        painter.setBrush(QBrush(QColor("#142238")))
-        rect = self.rect().adjusted(55, 12, -55, -12)
-        painter.drawRoundedRect(QRectF(rect), 48, 48)
-        cabin = QRectF(rect.left() + 22, rect.top() + 48, rect.width() - 44, rect.height() - 96)
-        painter.setBrush(QBrush(QColor("#1c3048")))
-        painter.drawRoundedRect(cabin, 30, 30)
-        painter.setPen(QPen(QColor("#7890aa"), 1))
-        painter.drawLine(int(cabin.center().x()), int(cabin.top() + 8),
-                         int(cabin.center().x()), int(cabin.bottom() - 8))
-        painter.setPen(QPen(QColor("#9db2c9"), 1))
-        painter.setBrush(QBrush(QColor("#2b83bd")))
-        for _position, _side, x, y, label in self._speaker_points():
-            painter.drawEllipse(int(x - 7), int(y - 7), 14, 14)
-            painter.drawText(int(x - 13), int(y - 23), 26, 13,
-                             Qt.AlignmentFlag.AlignHCenter, label)
-        painter.setPen(QColor("#9aaabd"))
-        painter.drawText(self.rect().adjusted(0, 0, 0, -2),
-                         Qt.AlignmentFlag.AlignBottom | Qt.AlignmentFlag.AlignHCenter,
-                         "Схема автомобиля · вид сверху · FL/FR/RL/RR/SUB")
+        painter.setRenderHint(QPainter.RenderHint.TextAntialiasing)
+        center, scale = self._geometry()
+        painter.translate(center)
+        painter.scale(scale, scale)
+        painter.rotate(self._yaw)
+        painter.shear(0.10, 0.0)
+
+        # Ground shadow and soft studio platform.
+        shadow = QRadialGradient(0, 24, 230)
+        shadow.setColorAt(0.0, QColor(4, 10, 19, 150))
+        shadow.setColorAt(1.0, QColor(4, 10, 19, 0))
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(shadow)
+        painter.drawEllipse(QRectF(-165, -220, 330, 470))
+
+        # Wheels sit behind the body.
+        painter.setBrush(QColor("#080d15"))
+        painter.setPen(QPen(QColor("#53657a"), 2))
+        for x in (-105, 105):
+            for y in (-125, 112):
+                painter.drawRoundedRect(QRectF(x - 19, y - 43, 38, 86), 13, 13)
+                painter.setBrush(QColor("#263548"))
+                painter.drawRoundedRect(QRectF(x - 11, y - 32, 22, 64), 8, 8)
+                painter.setBrush(QColor("#080d15"))
+
+        # Sculpted body shell.
+        body = QPainterPath()
+        body.moveTo(-62, -211)
+        body.cubicTo(-89, -204, -105, -178, -111, -135)
+        body.lineTo(-121, 106)
+        body.cubicTo(-120, 163, -96, 201, -65, 211)
+        body.cubicTo(-32, 220, 32, 220, 65, 211)
+        body.cubicTo(96, 201, 120, 163, 121, 106)
+        body.lineTo(111, -135)
+        body.cubicTo(105, -178, 89, -204, 62, -211)
+        body.cubicTo(34, -222, -34, -222, -62, -211)
+        body.closeSubpath()
+        shell = QLinearGradient(-125, -210, 125, 205)
+        shell.setColorAt(0.0, QColor("#9db2c8"))
+        shell.setColorAt(0.18, QColor("#526a83"))
+        shell.setColorAt(0.48, QColor("#263b54"))
+        shell.setColorAt(0.78, QColor("#17283d"))
+        shell.setColorAt(1.0, QColor("#60758d"))
+        painter.setBrush(shell)
+        painter.setPen(QPen(QColor("#c1d0df"), 2.0))
+        painter.drawPath(body)
+
+        # Hood, windshield, roof and rear glass are distinct surfaces.
+        painter.setPen(QPen(QColor("#a8bdd1"), 1.2))
+        painter.setBrush(QColor("#344b64"))
+        hood = QPainterPath()
+        hood.moveTo(-79, -174); hood.cubicTo(-48, -192, 48, -192, 79, -174)
+        hood.lineTo(88, -119); hood.cubicTo(50, -106, -50, -106, -88, -119); hood.closeSubpath()
+        painter.drawPath(hood)
+        glass = QLinearGradient(-80, -110, 80, 85)
+        glass.setColorAt(0, QColor("#142d43"))
+        glass.setColorAt(0.5, QColor("#345a72"))
+        glass.setColorAt(1, QColor("#142638"))
+        painter.setBrush(glass)
+        cabin = QPainterPath()
+        cabin.moveTo(-87, -108); cabin.cubicTo(-77, -65, -75, 58, -83, 106)
+        cabin.cubicTo(-53, 124, 53, 124, 83, 106)
+        cabin.cubicTo(75, 58, 77, -65, 87, -108)
+        cabin.cubicTo(49, -126, -49, -126, -87, -108)
+        cabin.closeSubpath()
+        painter.drawPath(cabin)
+        painter.setPen(QPen(QColor("#7f9db5"), 1.1))
+        painter.drawLine(QPointF(-79, -3), QPointF(79, -3))
+        painter.drawLine(QPointF(-82, 83), QPointF(82, 83))
+        painter.drawLine(QPointF(0, -117), QPointF(0, 112))
+        painter.setBrush(QColor("#1c3147"))
+        painter.drawRoundedRect(QRectF(-51, -72, 102, 138), 20, 20)
+        painter.setPen(QPen(QColor("#6f8da7"), 1))
+        painter.drawRoundedRect(QRectF(-43, -63, 86, 119), 15, 15)
+        painter.setPen(QPen(QColor("#b8c8d8"), 1.4))
+        painter.setBrush(QColor("#dce8f1"))
+        painter.drawRoundedRect(QRectF(-31, -188, 62, 5), 2, 2)
+        painter.drawRoundedRect(QRectF(-31, 188, 62, 5), 2, 2)
+        painter.setPen(QPen(QColor("#9bb0c5"), 1))
+        painter.setBrush(QColor("#1a293a"))
+        painter.drawRoundedRect(QRectF(-112, -15, 13, 44), 5, 5)
+        painter.drawRoundedRect(QRectF(99, -15, 13, 44), 5, 5)
+
+        # Speaker locations are projected over the cabin/body.
+        painter.resetTransform()
+        for position, side, nx, ny, label in self._SLOTS:
+            x, y = self._slot_point(position, side)
+            row = self._row_for(position, side)
+            active = bool(row and row.enabled.isChecked())
+            selected = self._selected_slot == (position, side)
+            channel = ""
+            if active and row is not None:
+                channels = [str(row.channel1.value())]
+                if row.speaker_type.currentData() is SpeakerType.SUBWOOFER and row.channel2_enabled.isChecked():
+                    channels.append(str(row.channel2.value()))
+                channel = "CH " + "/".join(channels)
+            radius = 13 if selected else 10
+            painter.setPen(QPen(QColor("#eaf5ff") if active else QColor("#60758b"), 2))
+            painter.setBrush(QColor("#19b6a4") if selected else (QColor("#2588c7") if active else QColor("#26384b")))
+            painter.drawEllipse(QPointF(x, y), radius, radius)
+            painter.setPen(QPen(QColor("#d8e6f3"), 1))
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.drawEllipse(QPointF(x, y), 16 if selected else 13, 16 if selected else 13)
+            painter.setPen(QColor("#d8e6f3") if active else QColor("#8294a8"))
+            painter.drawText(QRectF(x - 48, y + 15, 96, 15), Qt.AlignmentFlag.AlignHCenter, label)
+            if channel:
+                painter.setPen(QColor("#6ed9ce"))
+                painter.drawText(QRectF(x - 42, y + 29, 84, 13), Qt.AlignmentFlag.AlignHCenter, channel)
+
+        painter.setPen(QColor("#8fa5bb"))
+        painter.drawText(QRectF(12, self.height() - 25, self.width() - 24, 18),
+                         Qt.AlignmentFlag.AlignHCenter,
+                         "ПОВОРОТ: перетащите модель  ·  КОЛЕСО: изменить ракурс  ·  НАЖМИТЕ НА ДИНАМИК")
 
 class SpeakerRow:
     def __init__(self, position, side, label, allowed_types, default_type, channel):
