@@ -940,8 +940,25 @@ class AwaveSQMainWindow(QMainWindow):
     def _on_measurement_mode_changed(self, *_args: object) -> None:
         mode = self.measurement_mode_combo.currentData()
         task_running = self._measurement_task is not None and self._measurement_task.is_running
-        self.measurement_speaker_label.setEnabled(mode == "mmm" and not task_running)
-        self.measurement_speaker_combo.setEnabled(mode == "mmm" and not task_running)
+        is_sweep = mode == "sweep"
+        self.measurement_speaker_label.setEnabled(
+            mode in ("mmm", "sweep") and not task_running
+        )
+        self.measurement_speaker_combo.setEnabled(
+            mode in ("mmm", "sweep") and not task_running
+        )
+        self.sweep_reference_speaker_label.setEnabled(is_sweep and not task_running)
+        self.sweep_reference_speaker_combo.setEnabled(is_sweep and not task_running)
+        self.new_sweep_session_button.setEnabled(is_sweep and not task_running)
+        self.sweep_session_hint.setVisible(is_sweep)
+        self.measurement_speaker_hint.setText(
+            "Сторона выбранного динамика выбирает L/R-канал стереовыхода (центр — L). "
+            "DSP-выходы программа не переключает; проверьте маршрутизацию выбранного входа."
+            if mode == "mmm"
+            else
+            "Выбранный динамик — объект Sweep. Направьте sweep-вход DSP на него, а маркерный "
+            "вход — на выбранный опорный динамик. DSP-выходы программа не переключает."
+        )
         self.measurement_preparation_panel.set_mode(mode)
         self._update_measurement_preparation_environment()
         self.measurement_preflight_label.setText(
@@ -1711,12 +1728,26 @@ class AwaveSQMainWindow(QMainWindow):
             and self._selected_microphone is not None
             and bool(self._selected_microphone.serial_number)
         )
-        self.measurement_speaker_label.setEnabled(
-            self.measurement_mode_combo.currentData() == "mmm"
+        mode = self.measurement_mode_combo.currentData()
+        self.measurement_speaker_label.setEnabled(mode in ("mmm", "sweep"))
+        self.measurement_speaker_combo.setEnabled(mode in ("mmm", "sweep"))
+        self.sweep_reference_speaker_label.setEnabled(mode == "sweep")
+        self.sweep_reference_speaker_combo.setEnabled(mode == "sweep")
+        self.new_sweep_session_button.setEnabled(mode == "sweep")
+
+    def _start_new_sweep_session(self) -> None:
+        self._sweep_session_id = None
+        self._sweep_session_context = None
+        self.sweep_session_hint.setText(
+            "Будет создана новая Sweep-сессия. Микрофон должен оставаться неподвижным "
+            "на протяжении всех замеров этой серии."
         )
-        self.measurement_speaker_combo.setEnabled(
-            self.measurement_mode_combo.currentData() == "mmm"
-        )
+
+    def _sweep_session_for_context(self, context: tuple[object, ...]) -> str:
+        if self._sweep_session_id is None or self._sweep_session_context != context:
+            self._sweep_session_id = str(uuid4())
+            self._sweep_session_context = context
+        return self._sweep_session_id
 
     def _select_microphone_calibration(self) -> None:
         microphone = self._selected_microphone_descriptor()
