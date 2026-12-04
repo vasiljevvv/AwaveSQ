@@ -84,6 +84,7 @@ def test_microphone_discovery_failure_does_not_hide_playback_outputs(application
         audio_output_port=FakeAudioOutputPort(),
     )
 
+    window._refresh_audio_devices()
     assert window.usb_microphone_combo.count() == 0
     assert window.audio_output_combo.count() == 1
     assert window.audio_output_combo.itemText(0).startswith("Laptop Speakers")
@@ -201,6 +202,7 @@ def test_measurement_workspace_lists_usb_mic_and_independent_playback(applicatio
         audio_output_port=FakeAudioOutputPort(),
     )
 
+    window._refresh_audio_devices()
     assert window.usb_microphone_combo.count() == 1
     assert window.audio_output_combo.count() == 1
     assert "Eversolo EM-01" in window.usb_microphone_combo.currentText()
@@ -228,6 +230,7 @@ def test_measurement_workspace_refresh_handles_device_enumeration_error(applicat
         usb_microphone_port=FailingUsbPort(),
         audio_output_port=FakeAudioOutputPort(),
     )
+    window._refresh_audio_devices()
     assert "PnP enumeration failed" in window.audio_devices_detail_label.text()
     assert window.audio_status_label.text() == "Audio I/O: ошибка обнаружения"
     window.close()
@@ -472,6 +475,7 @@ def test_measurement_ui_resolves_calibration_for_selected_orientation(applicatio
         audio_output_port=FakeAudioOutputPort(),
         calibration_store=store,
     )
+    window._refresh_audio_devices()
     assert window.calibration_status_label.text() == "Калибровка: назначена"
     assert "em01_0deg.txt" in window.microphone_calibration_detail_label.text()
     assert "SHA-256 проверен" in window.microphone_calibration_detail_label.text()
@@ -508,6 +512,7 @@ def test_measurement_ui_does_not_enable_auto_calibration_without_serial(applicat
         audio_output_port=FakeAudioOutputPort(),
         calibration_store=MicrophoneCalibrationStore(tmp_path / "calibrations.json"),
     )
+    window._refresh_audio_devices()
     assert not window.select_calibration_button.isEnabled()
     assert "не назначен" in window.microphone_calibration_detail_label.text()
     window.close()
@@ -522,6 +527,7 @@ def test_measurement_ui_mmm_preflight_warns_when_calibration_is_missing(applicat
     )
     window.measurement_mode_combo.setCurrentIndex(0)
     window.measurement_preflight_button.click()
+    window._refresh_audio_devices()
     assert "Формат совместим, но есть предупреждения" in window.measurement_preflight_label.text()
     assert "calibration is not loaded" in window.measurement_preflight_label.text()
     assert "Потоки ещё не открыты" in window.measurement_preflight_label.text()
@@ -548,6 +554,7 @@ def test_measurement_ui_sweep_preflight_rejects_mono_playback(application) -> No
     )
     window.measurement_mode_combo.setCurrentIndex(1)
     window.measurement_preflight_button.click()
+    window._refresh_audio_devices()
     assert "Формат несовместим" in window.measurement_preflight_label.text()
     assert "requires stereo playback" in window.measurement_preflight_label.text()
     assert not window.measurement_preparation_panel.preparation.checks.format_compatibility_verified
