@@ -252,3 +252,4 @@ def test_sweep_acquisition_rejects_adc_clipping_during_active_capture():
             post_roll_seconds=0.1,
             preload_blocks=3,
         )
+    assert playback.finished
