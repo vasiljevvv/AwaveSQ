@@ -2,8 +2,6 @@ name: Windows installer
 
 # Build the Windows installer on the active development branch and on manual request.
 on:
-  push:
-    branches: ["foundation/**"]
   workflow_dispatch:
 
 concurrency:
