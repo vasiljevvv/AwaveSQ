@@ -1,0 +1,23 @@
+# AwaveSQ desktop layout and graph workspace
+
+## Layout contract
+
+- Prefer one-screen stages: the default window target is 1280 × 800, with a 900 × 600 minimum working size.
+- Avoid introducing page-level horizontal or vertical scroll areas for primary workflows. Fit controls by reducing redundant descriptions, margins and control height before shrinking plot areas.
+- Use compact buttons, combo boxes and table headers with a font size appropriate to their physical size. Keep readable text and tooltips for full diagnostics.
+- The Analysis workspace is graph-first. Its contextual inspector is hidden while Analysis is selected and restored on other stages.
+- Graph tabs share the available workspace area; no separate graph window is required for normal inspection.
+
+## Graph workspace
+
+- Separate tabs: magnitude response, wrapped phase in degrees, and impulse response versus stored time.
+- Frequency and XY plots preserve input samples and validity masks. Invalid samples are drawn as gaps; the plot layer must not interpolate, smooth, unwrap or otherwise alter measurement data.
+- Mouse wheel zooms the horizontal axis around the cursor. Shift + wheel zooms the vertical axis. Middle-button drag pans both axes. Double-click restores the last data-fit view; the frequency response has a dedicated full-range reset.
+- Frequency response includes a cursor crosshair and readout, dB autoscale over valid visible samples, and fixed logarithmic frequency grid.
+- Phase and impulse plots include independent axis labels, grid, cursor readout and interactive zoom/pan.
+- The Analysis toolbar must remain compact and must not consume the area needed for graph readability.
+
+## Validation
+
+- UI tests cover tab availability, inspector visibility, axis fitting/reset behavior, and preservation of valid-data masks.
+- A screenshot/visual smoke pass at 1280 × 800 and 900 × 600 is still required on Windows before calling the no-scroll layout visually verified.
