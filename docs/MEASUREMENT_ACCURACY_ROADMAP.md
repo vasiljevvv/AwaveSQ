@@ -159,3 +159,12 @@ rebuilt from the latest head before distribution.
 
 
 - Follow-up precision correction: ADC and DAC `callback_monotonic_ns` are now sampled at the very beginning of each PortAudio callback, before array conversion/copying or output rendering. This minimizes software-processing delay between the PortAudio `currentTime` observation and the host monotonic timestamp used by the cross-stream timeline estimator.
+
+
+## MMM reference reconstruction on the measured ADC timeline — 2026-12-04
+
+- Added periodic-reference reconstruction using the estimated DAC frame position at ADC frame zero and the measured playback/capture rate ratio. Fractional sample positions are interpolated periodically across the loop boundary.
+- The acquisition result now retains the first ADC frame index of the measured section, so the generated reference begins at the correct absolute capture frame rather than assuming that the first analyzed sample is frame zero.
+- Added AnalyzeAcquiredMmm: it accepts the USB acquisition result and the exact MmmStimulus, rejects overflow/underflow, sample-rate mismatch, duration mismatch and invalid clock alignment, reconstructs the output reference on the ADC timeline, and then invokes the existing pure MMM analysis.
+- The timeline model now also estimates relative sample-rate uncertainty. Reference reconstruction accumulates that uncertainty across the entire capture interval and rejects the run if the bound exceeds two DAC samples. This prevents a good start-time estimate from hiding an inaccurate long-duration drift fit.
+- The reconstructed reference is immutable and retained with the MMM result. This is a software alignment path; it still requires validation against actual USB ADC/DAC hardware before treating the resulting response as acoustically certified.
