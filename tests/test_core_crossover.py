@@ -193,6 +193,7 @@ def test_single_edge_synthesis_rejects_fractional_order() -> None:
             acoustic_order=4.5,
         )
 
+
 def test_single_edge_solution_trace_arrays_are_immutable() -> None:
     frequencies = np.geomspace(100.0, 18_000.0, 200)
     measured = np.zeros_like(frequencies)
