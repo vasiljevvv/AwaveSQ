@@ -67,6 +67,8 @@ class XYPlot(QWidget):
         self._y_min, self._y_max = y_range
         self._home_ranges = (x_range, y_range)
         self._cursor_position: QPointF | None = None
+        self._pan_anchor: QPointF | None = None
+        self._pan_ranges: tuple[float, float, float, float] | None = None
         if self._x_max <= self._x_min or self._y_max <= self._y_min:
             raise ValueError("Plot ranges must be increasing.")
         if x_scale == "log" and self._x_min <= 0:
@@ -76,7 +78,7 @@ class XYPlot(QWidget):
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.setMouseTracking(True)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
-        self.setToolTip("Колесо мыши — масштаб X; Shift + колесо — масштаб Y; двойной щелчок — сброс масштаба.")
+        self.setToolTip("Колесо — масштаб X; Shift + колесо — масштаб Y; средняя кнопка — перемещение; двойной щелчок — сброс.")
 
     @property
     def traces(self) -> tuple[XYTrace, ...]:
@@ -220,10 +222,45 @@ class XYPlot(QWidget):
             )
         painter.end()
 
+    def mousePressEvent(self, event: QMouseEvent) -> None:
+        if event.button() == Qt.MouseButton.MiddleButton:
+            self._pan_anchor = event.position()
+            self._pan_ranges = (self._x_min, self._x_max, self._y_min, self._y_max)
+            event.accept()
+            return
+        super().mousePressEvent(event)
+
     def mouseMoveEvent(self, event: QMouseEvent) -> None:
         self._cursor_position = event.position()
+        if self._pan_anchor is not None and self._pan_ranges is not None:
+            rect = self._plot_rect()
+            dx = event.position().x() - self._pan_anchor.x()
+            dy = event.position().y() - self._pan_anchor.y()
+            x_min, x_max, y_min, y_max = self._pan_ranges
+            if self.x_scale == "log":
+                span = math.log10(x_max) - math.log10(x_min)
+                shift = -dx / rect.width() * span
+                x_range = (10 ** (math.log10(x_min) + shift), 10 ** (math.log10(x_max) + shift))
+            else:
+                span = x_max - x_min
+                shift = -dx / rect.width() * span
+                x_range = (x_min + shift, x_max + shift)
+            y_shift = dy / rect.height() * (y_max - y_min)
+            self.set_ranges(
+                x_range,
+                (y_min + y_shift, y_max + y_shift),
+                remember=False,
+            )
         self.update()
         super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event: QMouseEvent) -> None:
+        if event.button() == Qt.MouseButton.MiddleButton:
+            self._pan_anchor = None
+            self._pan_ranges = None
+            event.accept()
+            return
+        super().mouseReleaseEvent(event)
 
     def leaveEvent(self, event: QEvent) -> None:
         self._cursor_position = None
