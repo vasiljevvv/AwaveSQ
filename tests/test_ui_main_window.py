@@ -27,7 +27,7 @@ from awavesq.domain.system_configuration import (
 )
 from awavesq.core.sweep import SweepAnalysis, TimingMarkers
 from awavesq.application.use_cases.mmm import MmmAnalysisResult
-from awavesq.application.ports.audio import AudioOutputDescriptor, UsbMicrophoneDescriptor
+from awavesq.application.ports.audio import AudioInputCandidate, AudioOutputDescriptor, UsbMicrophoneDescriptor
 from awavesq.infrastructure.project_storage import ProjectArchiveStorage
 from awavesq.infrastructure.microphone_calibration_store import MicrophoneCalibrationStore
 from awavesq.ui.main_window import AwaveSQMainWindow, SystemConfigurationDialog, _phase_plot_valid_mask
@@ -126,6 +126,42 @@ def test_audio_device_discovery_runs_without_blocking_gui(application) -> None:
     assert window.audio_output_combo.count() == 1
     assert window.audio_status_label.text().startswith("USB mic: 1")
     assert window.refresh_audio_devices_button.isEnabled()
+    window.close()
+
+
+def test_unverified_portaudio_inputs_are_visible_but_not_selectable(application) -> None:
+    class RawInputPort:
+        def list_microphones(self):
+            return ()
+
+        def list_input_candidates(self):
+            return (
+                AudioInputCandidate(
+                    device_id="portaudio:4",
+                    name="Microphone (Eversolo EM-01)",
+                    host_api="Windows MME",
+                    input_channels=1,
+                    default_sample_rate_hz=48_000,
+                ),
+            )
+
+        def diagnose_microphone_discovery(self):
+            return "USB PnP identity match: 0"
+
+    window = AwaveSQMainWindow(
+        storage=ProjectArchiveStorage(),
+        usb_microphone_port=RawInputPort(),
+        audio_output_port=FakeAudioOutputPort(),
+    )
+
+    window._refresh_audio_devices()
+
+    assert window.usb_microphone_combo.count() == 1
+    assert "Microphone (Eversolo EM-01)" in window.usb_microphone_combo.itemText(0)
+    assert "USB не подтверждён" in window.usb_microphone_combo.itemText(0)
+    assert not window.usb_microphone_combo.model().item(0).isEnabled()
+    assert window._selected_microphone_descriptor() is None
+    assert "Входов PortAudio: 1" in window.audio_devices_detail_label.text()
     window.close()
 
 
