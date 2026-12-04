@@ -41,3 +41,10 @@ The Windows PnP enumerator now reads the USB parent manufacturer and bus-reporte
 The manufacturer's published specification does not publish a VID/PID pair or guarantee that the USB descriptors expose the marketing model name. If Windows reports only generic USB Audio Device strings, automatic model recognition intentionally returns unknown. The endpoint remains eligible as a verified USB microphone, but EM-01-specific assumptions and calibration must not be applied. A manual profile override is not yet exposed in the UI.
 
 See [USB MMM and Sweep compatibility](USB_MMM_SWEEP_COMPATIBILITY.md) for mode-specific signal, resolution, calibration, clock and acceptance requirements.
+
+
+### Per-device calibration assignments
+
+A persistent registry stores the selected 0° and 90° calibration files per USB device. Matching requires the actual Windows USB serial-number property; the final segment of a PnP instance ID is not treated as a serial number. The file's SHA-256 is verified on each load. Assignments are not shared across two units of the same microphone model. Generic USB models can also receive a calibration when VID/PID and a verified serial are available.
+
+The measurement workspace exposes orientation selection, calibration file assignment, calibration-range coverage and a format-only pre-flight check for MMM/Sweep. This is not yet an acquisition-ready status: capture/playback streams, actual levels and clock-domain synchronization still need to be verified.
