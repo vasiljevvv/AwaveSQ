@@ -10,7 +10,7 @@ import math
 
 import numpy as np
 from scipy.optimize import least_squares
-from scipy.signal import butter
+from scipy.signal import bessel, butter
 
 from awavesq.core.filters import Biquad, frequency_response, high_pass, low_pass, magnitude_db
 
@@ -106,6 +106,55 @@ def acoustic_crossover_target(
             return np.exp(-0.5 * np.logaddexp(0.0, exponent))
         return np.exp(-0.5 * np.logaddexp(0.0, -exponent))
     raise ValueError("Supported acoustic target families are Linkwitz-Riley and Butterworth.")
+
+
+def design_electrical_crossover(
+    sample_rate_hz: int,
+    frequency_hz: float,
+    *,
+    filter_type: str,
+    alignment: str,
+    slope_db_oct: int,
+) -> tuple[Biquad, ...]:
+    """Design a digital IIR HPF/LPF stage for a generic DSP response model."""
+    sample_rate = _real(sample_rate_hz, "Sample rate")
+    cutoff = _real(frequency_hz, "Crossover frequency")
+    if sample_rate < 8_000 or not 0.0 < cutoff < sample_rate / 2.0:
+        raise ValueError("Crossover frequency must be positive and below Nyquist.")
+    if filter_type not in ("high_pass", "low_pass"):
+        raise ValueError("filter_type must be high_pass or low_pass.")
+    if alignment not in ("butterworth", "bessel", "linkwitz_riley"):
+        raise ValueError("Unsupported electrical crossover alignment.")
+    if isinstance(slope_db_oct, bool) or slope_db_oct not in (6, 12, 18, 24, 30, 36, 42, 48):
+        raise ValueError("Unsupported electrical crossover slope.")
+    order = slope_db_oct // 6
+    if alignment == "linkwitz_riley":
+        if slope_db_oct not in (12, 24, 36, 48):
+            raise ValueError("Linkwitz-Riley requires 12, 24, 36 or 48 dB/oct.")
+        prototype_order = order // 2
+        sos = butter(
+            prototype_order, cutoff,
+            btype="highpass" if filter_type == "high_pass" else "lowpass",
+            fs=sample_rate, output="sos",
+        )
+        sos = np.concatenate((sos, sos), axis=0)
+    elif alignment == "butterworth":
+        sos = butter(
+            order, cutoff,
+            btype="highpass" if filter_type == "high_pass" else "lowpass",
+            fs=sample_rate, output="sos",
+        )
+    else:
+        sos = bessel(
+            order, cutoff,
+            btype="highpass" if filter_type == "high_pass" else "lowpass",
+            fs=sample_rate, output="sos", norm="mag",
+        )
+    sections = []
+    for row in sos:
+        b0, b1, b2, a0, a1, a2 = (float(value) for value in row)
+        sections.append(Biquad(b0 / a0, b1 / a0, b2 / a0, a1 / a0, a2 / a0))
+    return tuple(sections)
 
 
 def _log_frequency_weights(frequencies_hz: np.ndarray) -> np.ndarray:
