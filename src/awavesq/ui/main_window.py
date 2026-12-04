@@ -74,6 +74,7 @@ from awavesq.ui.components.frequency_response_plot import FrequencyResponsePlot,
 from awavesq.ui.components.xy_plot import XYPlot, XYTrace
 from awavesq.ui.theme import apply_dark_theme
 from awavesq.ui.workspace_pages import build_workspace_page
+from awavesq.ui.dsp_eq_export_panel import DspEqExportPanel
 
 
 def _phase_plot_valid_mask(phase_degrees: np.ndarray, valid_mask: np.ndarray) -> np.ndarray:
@@ -198,20 +199,8 @@ class AwaveSQMainWindow(QMainWindow):
         self.pages.addWidget(self._build_overview_page())
         self.pages.addWidget(self._build_measurements_page())
         self.pages.addWidget(self._build_analysis_page())
-        self.pages.addWidget(
-            build_workspace_page(
-                "Эквализация",
-                "Ручная коррекция и AutoEQ с контролем качества измерения и запаса по уровню.",
-                (
-                    ("AutoEQ", "Расчёт до 31 PEQ с ограничениями частоты, Q и усиления.", "Сценарий ещё не подключён к UI"),
-                    ("Ручной редактор", "Редактирование фильтров с графическим просмотром их вклада.", "Редактор фильтров не реализован"),
-                    ("Целевая кривая", "Выбор и сравнение целевой и измеренной характеристики.", "Хранилище целей доступно в проекте"),
-                    ("Запас по уровню", "Учёт усиления канала, фильтров и доступного headroom.", "Полная модель цепочки ещё не подключена"),
-                ),
-                empty_title="Выберите измерение и целевую кривую",
-                empty_description="До подключения сценария AutoEQ экран остаётся обзорным. Никакие фильтры не рассчитываются и не применяются из этого раздела.",
-            )
-        )
+        self.dsp_eq_export_panel = DspEqExportPanel()
+        self.pages.addWidget(self.dsp_eq_export_panel)
         self.pages.addWidget(
             build_workspace_page(
                 "Сведение полос",
@@ -2440,6 +2429,7 @@ class AwaveSQMainWindow(QMainWindow):
     def _refresh(self) -> None:
         self._refresh_measurement_speaker_options()
         project = self._project
+        self.dsp_eq_export_panel.set_project(project)
         has_project = project is not None
         self.save_button.setEnabled(has_project)
         if not has_project:
