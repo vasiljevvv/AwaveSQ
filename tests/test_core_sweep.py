@@ -206,6 +206,21 @@ def test_coherent_sum_rejects_invalid_magnitude_bins() -> None:
         )
 
 
+def test_coherent_sum_exact_valid_bin_does_not_require_invalid_predecessor() -> None:
+    base = _analysis(0.0)
+    mask = np.ones(base.frequencies_hz.shape, dtype=bool)
+    mask[119] = False
+    analysis = replace(base, magnitude_valid_mask=mask)
+
+    result = sweep.coherent_sum_responses(
+        {"masked": analysis, "reference": base},
+        frequency_min_hz=float(base.frequencies_hz[120]),
+        frequency_max_hz=float(base.frequencies_hz[180]),
+        points=128,
+    )
+    assert np.isfinite(result.magnitude_db).all()
+
+
 def test_coherent_sum_allows_valid_magnitude_mask() -> None:
     base = _analysis(0.0)
     valid = replace(base, magnitude_valid_mask=np.ones(base.frequencies_hz.shape, dtype=bool))
