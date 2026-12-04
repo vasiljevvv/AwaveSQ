@@ -5,6 +5,10 @@ on:
     branches: ["foundation/**"]
   workflow_dispatch:
 
+concurrency:
+  group: awavesq-installer-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
