@@ -64,12 +64,19 @@ def test_auto_level_fails_closed_when_snr_cannot_be_met_at_safe_maximum():
         ).execute((0,), probe)
 
 
-def test_auto_level_rejects_clipped_recording():
-    with pytest.raises(RuntimeError, match="clipping"):
-        AutoLevelSetup().execute(
-            (0,),
-            lambda channel, level: _measurement(amplitude=1.0, passed=True),
-        )
+def test_auto_level_reduces_stimulus_after_clipped_recording():
+    calls = []
+
+    def probe(channel, level):
+        calls.append(level)
+        amplitude = 1.0 if level == -30.0 else 0.4
+        return _measurement(amplitude=amplitude, passed=True)
+
+    result = AutoLevelSetup().execute((0,), probe)
+
+    assert calls == [-30.0, -36.0]
+    assert result.passed
+    assert result.channels[0].headroom_db > 6.0
 
 
 def test_auto_level_checks_unique_channels_and_bounds():
