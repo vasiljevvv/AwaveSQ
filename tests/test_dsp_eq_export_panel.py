@@ -2,6 +2,8 @@ import json
 import os
 import uuid
 
+import numpy as np
+
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
@@ -17,6 +19,7 @@ from awavesq.domain.project import (  # noqa: E402
 from awavesq.domain.system_configuration import (  # noqa: E402
     SpeakerPosition, SpeakerSide, SpeakerType, SystemConfiguration, VehicleSpeaker,
 )
+from awavesq.infrastructure.project_archive import load_project, save_project  # noqa: E402
 from awavesq.ui.dsp_eq_export_panel import DspEqExportPanel  # noqa: E402
 
 
@@ -276,4 +279,44 @@ def test_refresh_does_not_fallback_when_selected_channel_was_removed(application
     assert panel.speaker_combo.currentData() == speaker.speaker_id
     assert panel.channel_combo.currentData() is None
     assert not panel.copy_button.isEnabled()
+    panel.close()
+
+
+
+@pytest.mark.parametrize(
+    ("source_kind", "metadata_key"),
+    [("mmm", "speaker_id"), ("sweep", "measured_speaker_id")],
+)
+def test_measurement_mapping_and_autoeq_export_survive_archive_round_trip(
+    tmp_path, application, source_kind: str, metadata_key: str
+) -> None:
+    project = _project(
+        source_speaker_id="placeholder",
+        source_kind=source_kind,
+        source_metadata_key=metadata_key,
+        channels=(7, 8),
+    )
+    speaker_id = project.system_configuration.speakers[0].speaker_id
+    project = _with_source_identity(project, metadata_key, speaker_id)
+    arrays = {
+        project.measurements[0].measurement_id: np.zeros(256, dtype=np.float64),
+        project.measurements[1].measurement_id: np.zeros((3, 5), dtype=np.float64),
+    }
+    archive_path = save_project(project, arrays, tmp_path / "export-round-trip.awavesq")
+
+    restored, restored_arrays = load_project(archive_path)
+
+    assert restored.autoeq_results == project.autoeq_results
+    assert restored.system_configuration == project.system_configuration
+    assert restored.measurements[0].analysis_metadata_json == (
+        project.measurements[0].analysis_metadata_json
+    )
+    for measurement_id, expected in arrays.items():
+        np.testing.assert_array_equal(restored_arrays[measurement_id], expected)
+
+    panel = DspEqExportPanel()
+    panel.set_project(restored)
+    assert panel.source_label.text().endswith(f"({source_kind})")
+    assert panel.copy_button.isEnabled()
+    assert panel.channel_combo.count() == 2
     panel.close()
