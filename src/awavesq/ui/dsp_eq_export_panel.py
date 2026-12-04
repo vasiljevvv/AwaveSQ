@@ -75,6 +75,13 @@ class DspEqExportPanel(QWidget):
         self.copy_button.clicked.connect(self._copy_selected)
 
     def set_project(self, project: Project | None) -> None:
+        # Keep the user's working selection across ordinary project refreshes.
+        previous_result_id = self.result_combo.currentData()
+        previous_speaker_id = self.speaker_combo.currentData()
+        previous_channel_id = self.channel_combo.currentData()
+        previous_manual_confirmation = self.confirm_mapping_checkbox.isChecked()
+        previous_source_speaker_id = self._source_speaker_id
+
         self._project = project
         self._results.clear()
         self._speakers.clear()
@@ -97,11 +104,35 @@ class DspEqExportPanel(QWidget):
                     if speaker.enabled:
                         self._speakers[speaker.speaker_id] = speaker
                         self.speaker_combo.addItem(speaker.name, speaker.speaker_id)
+
+        result_index = self.result_combo.findData(previous_result_id)
+        speaker_index = self.speaker_combo.findData(previous_speaker_id)
+        if result_index >= 0:
+            self.result_combo.setCurrentIndex(result_index)
+        if speaker_index >= 0:
+            self.speaker_combo.setCurrentIndex(speaker_index)
         self.result_combo.blockSignals(False)
         self.speaker_combo.blockSignals(False)
         self.channel_combo.blockSignals(False)
         self.confirm_mapping_checkbox.setChecked(False)
         self._selection_changed()
+
+        channel_index = self.channel_combo.findData(previous_channel_id)
+        if channel_index >= 0:
+            self.channel_combo.setCurrentIndex(channel_index)
+
+        # A manual mapping confirmation is retained only for the same result and
+        # speaker when the source still has no machine-readable speaker identity.
+        same_mapping = (
+            previous_manual_confirmation
+            and self.result_combo.currentData() == previous_result_id
+            and self.speaker_combo.currentData() == previous_speaker_id
+            and previous_source_speaker_id is None
+            and self._source_speaker_id is None
+        )
+        if same_mapping:
+            self.confirm_mapping_checkbox.setChecked(True)
+        self._update_state()
 
     def _selected_result(self):
         return self._results.get(self.result_combo.currentData())
