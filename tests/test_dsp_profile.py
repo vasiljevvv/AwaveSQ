@@ -176,3 +176,53 @@ def test_awave_a10d_delay_accepts_exact_15_ms_limit() -> None:
 def test_awave_a10d_delay_rejects_values_outside_0_to_15_ms(delay_ms: float) -> None:
     with pytest.raises(ValueError, match="0..15 ms"):
         DspChannelConfig("left", delay_ms=delay_ms)
+
+
+
+def test_awave_a10d_crossover_capabilities_match_dsp6_8() -> None:
+    capabilities = AWAVE_A10D_CAPABILITIES
+    assert capabilities.crossover_modes == ("full", "high_pass", "low_pass", "band_pass")
+    assert capabilities.crossover_families == ("butterworth", "bessel", "linkwitz_riley")
+    assert capabilities.crossover_slopes_db_oct == (6, 12, 18, 24, 30, 36, 42, 48)
+    assert capabilities.crossover_frequency_min_hz == 20.0
+    assert capabilities.crossover_frequency_max_hz == 20_000.0
+    assert capabilities.crossover_frequency_steps == 68
+    assert capabilities.delay_max_ms == 15.0
+
+
+@pytest.mark.parametrize("slope", [6, 12, 18, 24, 30, 36, 42, 48])
+@pytest.mark.parametrize("family", ["butterworth", "bessel"])
+def test_awave_a10d_accepts_documented_crossover_families_and_slopes(
+    family: str, slope: int
+) -> None:
+    crossover = DspCrossoverFilter("high_pass", 400.0, family, slope)
+    AWAVE_A10D_CAPABILITIES.validate_filter(crossover)
+
+
+@pytest.mark.parametrize("family", ["butterworth", "bessel", "linkwitz_riley"])
+@pytest.mark.parametrize("slope", [12, 24, 36, 48])
+def test_awave_a10d_accepts_even_order_linkwitz_riley(
+    family: str, slope: int
+) -> None:
+    crossover = DspCrossoverFilter("low_pass", 4_000.0, family, slope)
+    AWAVE_A10D_CAPABILITIES.validate_filter(crossover)
+
+
+@pytest.mark.parametrize(
+    "crossover",
+    [
+        DspCrossoverFilter("high_pass", 19.9),
+        DspCrossoverFilter("low_pass", 20_000.1),
+    ],
+)
+def test_awave_a10d_rejects_crossover_frequency_outside_hardware_range(crossover) -> None:
+    with pytest.raises(ValueError, match="20..20000 Hz"):
+        AWAVE_A10D_CAPABILITIES.validate_filter(crossover)
+
+
+def test_dsp_profile_checks_crossover_frequencies_against_nyquist() -> None:
+    channel = DspChannelConfig(
+        "left", high_pass=DspCrossoverFilter("high_pass", 24_000.0)
+    )
+    with pytest.raises(ValueError, match="below Nyquist"):
+        DspProfile("invalid", 48_000, (channel,))
