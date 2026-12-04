@@ -180,9 +180,11 @@ def _audio_endpoint_names_match(portaudio_name: str, pnp_name: str) -> bool:
     retain model/manufacturer tokens and require a sufficiently specific
     remaining identity before accepting a partial match.
     """
+    # Strip only endpoint-role wrappers. Keep transport/product words such
+    # as "USB Audio Device": for inexpensive USB microphones these may be
+    # the only stable label shared by PortAudio and the Windows PnP endpoint.
     generic_tokens = {
-        "microphone", "mic", "input", "usb", "audio", "device", "endpoint",
-        "capture", "recording",
+        "microphone", "mic", "input", "endpoint", "capture", "recording",
     }
 
     def compact(value: str) -> str:
