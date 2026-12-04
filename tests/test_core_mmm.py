@@ -10,6 +10,7 @@ from awavesq.core.mmm import (
     generate_periodic_pink_noise,
     reference_band_for_speaker,
 )
+from awavesq.domain.measurement import mmm_averaging_preset
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -78,11 +79,32 @@ def test_mmm_frequency_axis_has_exact_one_forty_eighth_octave_spacing() -> None:
     )
 
 
-def test_mmm_uses_speaker_specific_reference_bands() -> None:
-    assert reference_band_for_speaker("wide_r") == (500.0, 1000.0)
-    assert reference_band_for_speaker("mid_l") == (150.0, 300.0)
-    assert reference_band_for_speaker("sub") == (30.0, 60.0)
-    assert reference_band_for_speaker("rear_r") == (500.0, 1000.0)
+def test_reference_band_for_speaker_uses_physical_driver_class() -> None:
+    assert reference_band_for_speaker("wideband") == (500.0, 1_000.0)
+    assert reference_band_for_speaker("fullrange") == (500.0, 1_000.0)
+    assert reference_band_for_speaker("coaxial") == (500.0, 1_000.0)
+    assert reference_band_for_speaker("midrange") == (150.0, 300.0)
+    assert reference_band_for_speaker("midbass") == (150.0, 300.0)
+    assert reference_band_for_speaker("subwoofer") == (30.0, 60.0)
+    assert reference_band_for_speaker("tweeter") == (5_000.0, 10_000.0)
+
+
+@pytest.mark.parametrize(
+    ("speaker_class", "recommended_segments"),
+    [
+        ("wideband", 100),
+        ("fullrange", 100),
+        ("tweeter", 100),
+        ("coaxial", 100),
+        ("midrange", 80),
+        ("midbass", 80),
+        ("subwoofer", 50),
+    ],
+)
+def test_mmm_averaging_presets_accept_vehicle_speaker_classes(
+    speaker_class: str, recommended_segments: int
+) -> None:
+    assert mmm_averaging_preset(speaker_class).recommended_segments == recommended_segments
 
 
 def test_mmm_rejects_non_finite_capture_samples() -> None:
