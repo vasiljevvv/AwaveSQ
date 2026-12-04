@@ -11,7 +11,12 @@ def test_calibration_curve_uses_log_frequency_interpolation_and_no_extrapolation
         np.array([-1.0, 0.0, 2.0]),
     )
     result = curve.correction_at(np.array([10.0, 100.0, np.sqrt(10_000_000.0), 10_000.0, 20_000.0]))
-    np.testing.assert_allclose(result, [0.0, -1.0, 1.0, 2.0, 0.0])
+    assert np.isnan(result[[0, 4]]).all()
+    np.testing.assert_allclose(result[1:4], [-1.0, 1.0, 2.0])
+    valid = curve.valid_mask_at(
+        np.array([10.0, 100.0, np.sqrt(10_000_000.0), 10_000.0, 20_000.0])
+    )
+    np.testing.assert_array_equal(valid, [False, True, True, True, False])
 
 
 def test_calibration_rejects_unsorted_or_duplicate_frequencies() -> None:
