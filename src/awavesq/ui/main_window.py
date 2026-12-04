@@ -1564,7 +1564,17 @@ class AwaveSQMainWindow(QMainWindow):
             analysis = result.get("analysis")
             metrics = acquisition.capture_level_metrics
             if analysis is not None:
-                self._persist_sweep_analysis(source_id, acquisition.sample_rate_hz, analysis)
+                self._persist_sweep_analysis(
+                    source_id,
+                    acquisition.sample_rate_hz,
+                    analysis,
+                    measured_speaker_id=result.get("speaker_id"),
+                    measured_speaker_name=speaker_name,
+                    reference_speaker_id=result.get("reference_speaker_id"),
+                    reference_speaker_name=reference_speaker_name,
+                    marker_channel=result.get("marker_channel"),
+                    sweep_channel=result.get("sweep_channel"),
+                )
                 self.display_sweep_result(analysis)
                 self.navigation.setCurrentRow(2)
                 self._register_acquired_measurement(
@@ -1574,6 +1584,9 @@ class AwaveSQMainWindow(QMainWindow):
                     samples=np.column_stack((analysis.impulse_time_seconds, analysis.impulse_response)),
                     source_measurement_id=source_id,
                     data_role="sweep_impulse",
+                    timing_reference_id=result.get("timing_reference_id"),
+                    timing_session_id=timing_session_id,
+                    output_channel=result.get("sweep_channel"),
                     analysis_metadata={
                         "format": "awavesq.sweep-impulse.v1",
                         "arrival_delay_ms": float(analysis.arrival_delay_ms),
@@ -1769,7 +1782,19 @@ class AwaveSQMainWindow(QMainWindow):
             analysis_metadata=diagnostics,
         )
 
-    def _persist_sweep_analysis(self, source_id: str, sample_rate_hz: int, result: SweepAnalysis) -> str:
+    def _persist_sweep_analysis(
+        self,
+        source_id: str,
+        sample_rate_hz: int,
+        result: SweepAnalysis,
+        *,
+        measured_speaker_id: str | None = None,
+        measured_speaker_name: str | None = None,
+        reference_speaker_id: str | None = None,
+        reference_speaker_name: str | None = None,
+        marker_channel: int | None = None,
+        sweep_channel: int | None = None,
+    ) -> str:
         """Persist Sweep magnitude, phase, group delay and validity masks."""
         magnitude_valid = (
             np.asarray(result.magnitude_valid_mask, dtype=bool)
@@ -1801,6 +1826,12 @@ class AwaveSQMainWindow(QMainWindow):
             ),
             "timing_reference_id": result.timing_reference_id,
             "timing_session_id": result.timing_session_id,
+            "measured_speaker_id": measured_speaker_id,
+            "measured_speaker_name": measured_speaker_name,
+            "reference_speaker_id": reference_speaker_id,
+            "reference_speaker_name": reference_speaker_name,
+            "marker_channel": marker_channel,
+            "sweep_channel": sweep_channel,
             "frequency_columns": [
                 "frequency_hz", "magnitude_db", "phase_rad", "group_delay_ms",
                 "magnitude_valid", "phase_valid", "group_delay_valid",
@@ -1813,6 +1844,9 @@ class AwaveSQMainWindow(QMainWindow):
             samples=values,
             source_measurement_id=source_id,
             data_role="sweep_analysis",
+            timing_reference_id=result.timing_reference_id,
+            timing_session_id=result.timing_session_id,
+            output_channel=sweep_channel,
             analysis_metadata=diagnostics,
         )
 
