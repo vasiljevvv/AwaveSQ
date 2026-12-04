@@ -680,6 +680,48 @@ def test_sweep_unwrapped_phase_is_preserved_and_autoscaled(application) -> None:
     window.close()
 
 
+def test_sweep_display_handles_all_impulse_traces_hidden(application) -> None:
+    window = AwaveSQMainWindow(storage=ProjectArchiveStorage())
+    hidden_impulse = XYTrace(
+        label="Sweep — IR",
+        x_values=(0.0, 1.0),
+        y_values=(0.0, 1.0),
+        valid_mask=(True, True),
+    )
+    window.impulse_plot.set_traces((hidden_impulse,))
+    assert window.impulse_plot.set_trace_visible("Sweep — IR", False)
+
+    markers = TimingMarkers(
+        first_sample=100,
+        second_sample=1_100,
+        expected_separation_samples=1_000,
+        observed_separation_samples=1_000,
+        drift_ppm=0.0,
+        correlation_first=0.99,
+        correlation_second=0.98,
+    )
+    result = SweepAnalysis(
+        frequencies_hz=np.array([100.0, 1_000.0, 10_000.0]),
+        magnitude_db=np.array([-2.0, 0.0, -3.0]),
+        phase_rad=np.array([0.1, 0.2, 0.3]),
+        group_delay_ms=np.array([0.4, 0.5, 0.6]),
+        impulse_response=np.array([0.0, 1.0, 0.0]),
+        impulse_time_seconds=np.array([0.0, 1 / 48_000, 2 / 48_000]),
+        arrival_delay_ms=2.5,
+        clock_drift_ppm=0.0,
+        timing_markers=markers,
+        arrival_onset_confidence_db=18.0,
+        phase_valid_mask=np.array([True, True, True]),
+        magnitude_valid_mask=np.array([True, True, True]),
+    )
+
+    window.display_sweep_result(result)
+
+    assert window.impulse_plot.traces
+    assert window.impulse_plot.visible_traces == ()
+    window.close()
+
+
 def test_sweep_analysis_dataset_is_saved_and_restored(application, tmp_path) -> None:
     window = AwaveSQMainWindow(storage=ProjectArchiveStorage())
     source_id = window._register_acquired_measurement(
