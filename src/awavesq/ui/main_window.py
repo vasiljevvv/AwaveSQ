@@ -699,13 +699,16 @@ class AwaveSQMainWindow(QMainWindow):
         if accepted is not QMessageBox.StandardButton.Yes:
             return
 
+        microphone_port = self._usb_microphone_port
+        output_port = self._audio_output_port
+
         def operation(cancel_event):
             results = []
             for channel in range(output_channels):
                 if cancel_event.is_set():
                     raise RuntimeError("Акустический preflight отменён.")
                 session = OpenMeasurementAudioSession(
-                    self._usb_microphone_port, self._audio_output_port
+                    microphone_port, output_port
                 ).execute(
                     microphone_id=microphone.device_id,
                     output_id=output.device_id,
@@ -719,7 +722,7 @@ class AwaveSQMainWindow(QMainWindow):
                         RunAcousticPreflight().execute(
                             session,
                             active_output_channel=channel,
-                            analog_gain_db=0.0,
+                            analog_gain_db=None,
                             calibration_file_sha256=calibration_hash,
                             orientation_degrees=orientation,
                             background_duration_seconds=5.0,
