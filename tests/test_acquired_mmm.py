@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -67,6 +68,25 @@ def _acquisition(
         capture_overflowed=False,
         playback_underflowed=False,
     )
+
+
+
+
+def test_mmm_analysis_result_rejects_non_boolean_validity_masks() -> None:
+    settings = MmmSettings(
+        acquisition=MeasurementSettings(sample_rate_hz=48_000),
+        segment_length_samples=1_024,
+        hop_length_samples=1_024,
+    )
+    rng = np.random.default_rng(20261204)
+    reference = rng.standard_normal(4_096).astype(np.float32)
+    result = mmm_use_cases.AnalyzeMmm().execute(
+        0.5 * reference, reference, settings
+    )
+    with pytest.raises(TypeError, match="validity mask must contain booleans"):
+        replace(result, valid_mask=result.valid_mask.astype(np.uint8))
+    with pytest.raises(TypeError, match="coherence validity mask must contain booleans"):
+        replace(result, coherence_valid_mask=result.coherence_valid_mask.astype(np.uint8))
 
 
 def test_acquired_mmm_reconstructs_reference_and_analyzes_measurement():
