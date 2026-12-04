@@ -304,6 +304,11 @@ def design_auto_eq(
             np.abs(grid_log - cancellation_log[left]),
             np.abs(grid_log - cancellation_log[right]),
         )
+    cancellation_influence_grid = np.clip(
+        1.0 - cancellation_distance_octaves / (1.0 / 6.0),
+        0.0,
+        1.0,
+    )
 
     initial_error = target_grid - measured_grid
     initial_rms = _weighted_rms(initial_error[fit_mask], grid_weights[fit_mask])
@@ -384,14 +389,13 @@ def design_auto_eq(
                     )
             q_penalty = np.maximum(0.0, log_q - math.log(4.0)) * 0.05
             cancellation_penalties: list[float] = []
-            if np.any(cancellation_mask):
-                cancellation_frequencies = grid[cancellation_mask]
+            if cancellation_frequencies.size:
                 for center_log10, gain in zip(centers_log10, gains, strict=True):
-                    center_hz = 10.0 ** float(center_log10)
-                    distance = float(np.min(
-                        np.abs(np.log2(cancellation_frequencies / center_hz))
+                    influence = float(np.interp(
+                        float(center_log10),
+                        np.log10(grid),
+                        cancellation_influence_grid,
                     ))
-                    influence = max(0.0, 1.0 - distance / (1.0 / 6.0))
                     cancellation_penalties.append(
                         max(0.0, float(gain)) * influence * 25.0
                     )
