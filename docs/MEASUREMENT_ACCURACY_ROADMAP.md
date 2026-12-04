@@ -61,3 +61,13 @@ This roadmap is specific to the Awave A10D capability boundary: IIR PEQ, low/hig
 ## Definition of done
 
 The measurement and equalization subsystem is complete only when all software gates pass on Windows and Linux, all synthetic reference cases meet documented tolerances, no invalid frequency region can silently enter AutoEQ, the UI shows quality/provenance clearly, and physical USB/audio-interface/A10D acceptance tests have been executed and recorded. If hardware is unavailable, that part remains explicitly unverified rather than being marked complete.
+
+
+## Implemented progress (software; hardware validation pending)
+
+- MMM now reports temporal coherence only where its own FFT can resolve the requested 1/48-octave bands. The application maps quality data without extrapolating below or above that range and carries an explicit coherence-validity mask.
+- MMM result objects validate response masks, coherence masks, clipping fractions, segment counts and FFT-resolution metadata. Quality arrays are immutable.
+- AutoEQ smooths the measured response only. The user-defined target curve is preserved exactly during optimization and in the result.
+- AutoEQ detects deep, narrow dips relative to a broader local response envelope and excludes those bins from the fitting objective. The measurement remains valid and visible; the optimizer is not instructed to fill the cancellation with positive EQ.
+- AutoEQ returns an explicit cancellation mask separately from the measurement-validity mask. Broad response dips are not classified as narrow cancellations by this detector.
+- These changes are covered by deterministic synthetic tests. CI for the newest revision is pending; physical microphone, interface and A10D validation is still required.
