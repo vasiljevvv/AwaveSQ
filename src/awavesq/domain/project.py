@@ -227,8 +227,8 @@ class ProjectAutoEqResult:
                 raise ValueError(f"{field_name} must be finite.")
         if self.initial_rms_error_db < 0 or self.final_rms_error_db < 0 or self.peak_boost_db < 0:
             raise ValueError("AutoEQ error and peak boost metrics cannot be negative.")
-        if not -24.0 <= self.recommended_preamp_db <= 0.0:
-            raise ValueError("AutoEQ recommended preamp must be in the range -24..0 dB.")
+        if not -60.0 <= self.recommended_preamp_db <= 0.0:
+            raise ValueError("AutoEQ recommended preamp must be in the range -60..0 dB.")
         if not isinstance(self.converged, bool):
             raise TypeError("AutoEQ converged must be a boolean.")
         if isinstance(self.optimizer_evaluations, bool) or not isinstance(self.optimizer_evaluations, int):
