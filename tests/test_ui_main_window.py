@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import uuid
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -15,6 +16,13 @@ from PySide6.QtWidgets import QApplication, QFileDialog, QLabel, QMessageBox
 
 from awavesq.application.project_session import ActiveProjectSession
 from awavesq.domain.project import Project, ProjectMeasurement, ProjectTargetCurve
+from awavesq.domain.system_configuration import (
+    SpeakerPosition,
+    SpeakerSide,
+    SpeakerType,
+    SystemConfiguration,
+    VehicleSpeaker,
+)
 from awavesq.core.sweep import SweepAnalysis, TimingMarkers
 from awavesq.application.use_cases.mmm import MmmAnalysisResult
 from awavesq.application.ports.audio import AudioOutputDescriptor, UsbMicrophoneDescriptor
@@ -72,9 +80,60 @@ def test_measurement_workspace_is_compact_and_has_no_page_scroll_area(applicatio
     page = window.pages.widget(1)
     assert page.findChildren(QScrollArea) == []
     assert window.measurement_preparation_panel.readiness.maximumHeight() <= 36
+    assert window.measurement_speaker_combo.count() == 5
+    assert window.measurement_speaker_combo.currentData()[1] == "wideband"
+    assert "DSP-маршрутизацию" in window.measurement_speaker_hint.text()
     assert window.audio_devices_detail_label.maximumHeight() <= 34
     assert window.microphone_calibration_detail_label.maximumHeight() <= 34
     assert window.measurement_preflight_label.maximumHeight() <= 34
+    window.close()
+
+
+
+
+
+def test_mmm_speaker_selector_uses_project_system_configuration(application) -> None:
+    target_id = str(uuid.uuid4())
+    target = ProjectTargetCurve(
+        target_id, "Flat", (20.0, 20_000.0), (0.0, 0.0)
+    )
+    speakers = (
+        VehicleSpeaker(
+            str(uuid.uuid4()), "Right fullrange", SpeakerPosition.FRONT_PILLAR,
+            SpeakerSide.RIGHT, SpeakerType.FULLRANGE, (1,),
+        ),
+        VehicleSpeaker(
+            str(uuid.uuid4()), "Left midbass", SpeakerPosition.FRONT_DOOR,
+            SpeakerSide.LEFT, SpeakerType.MIDBASS, (2,),
+        ),
+        VehicleSpeaker(
+            str(uuid.uuid4()), "Subwoofer", SpeakerPosition.TRUNK,
+            SpeakerSide.CENTER, SpeakerType.SUBWOOFER, (3, 4),
+        ),
+    )
+    configuration = SystemConfiguration(4, speakers, target_id)
+    project = Project(
+        "Speaker selection",
+        target_curves=(target,),
+        system_configuration=configuration,
+    )
+    window = AwaveSQMainWindow(storage=ProjectArchiveStorage())
+    window._project = project
+    window._refresh()
+
+    combo = window.measurement_speaker_combo
+    assert combo.count() == 3
+    assert "DSP 1" in combo.itemText(0)
+    assert "DSP 3/4" in combo.itemText(2)
+    midbass_index = combo.findData((speakers[1].speaker_id, "midbass", "Left midbass"))
+    assert midbass_index == 1
+    combo.setCurrentIndex(midbass_index)
+    assert combo.currentData() == (speakers[1].speaker_id, "midbass", "Left midbass")
+
+    window.measurement_mode_combo.setCurrentIndex(1)
+    assert not combo.isEnabled()
+    window.measurement_mode_combo.setCurrentIndex(0)
+    assert combo.isEnabled()
     window.close()
 
 
@@ -905,8 +964,15 @@ def test_mmm_analysis_dataset_is_saved_and_restored(application, tmp_path) -> No
         total_band_count=2,
         failed_center_frequencies_hz=(),
     )
+    speaker_id = "2f2f7d8b-6e9a-4c8f-a12b-3f0b2f6d1a90"
     analysis_id = window._persist_mmm_analysis(
-        source_id, 48_000, result, noise_preflight_result=noise_preflight
+        source_id,
+        48_000,
+        result,
+        noise_preflight_result=noise_preflight,
+        speaker_id=speaker_id,
+        speaker_class="midbass",
+        speaker_name="Left midbass",
     )
     stored = window._measurement_arrays[analysis_id]
     assert stored.shape == (3, 7)
@@ -932,6 +998,9 @@ def test_mmm_analysis_dataset_is_saved_and_restored(application, tmp_path) -> No
     assert metadata["noise_preflight"]["required_margin_db"] == 30.0
     assert metadata["noise_preflight"]["valid_band_count"] == 2
     assert metadata["noise_preflight"]["passed_mask"] == [True, True]
+    assert metadata["speaker_id"] == speaker_id
+    assert metadata["speaker_class"] == "midbass"
+    assert metadata["speaker_name"] == "Left midbass"
     window.close()
     reopened.close()
 
