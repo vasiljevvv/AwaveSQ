@@ -13,7 +13,7 @@
 
 - Separate tabs: magnitude response, wrapped phase in degrees, group delay in milliseconds, and impulse response versus stored time.
 - The phase plot preserves the wrapped phase values. A discontinuity greater than 180 degrees is rendered as a gap on both sides of the wrap; values are not unwrapped or modified.
-- Group delay is displayed from the stored Sweep analysis array and its persisted validity mask. Its vertical range is fitted to valid finite samples; no additional smoothing or differentiation is performed by the UI.
+- Group delay is displayed from the stored Sweep analysis array and its persisted validity mask. The core derives that mask conservatively from the phase-valid derivative stencil, excludes DC and non-finite bins, and stores it with the analysis. Its vertical range is fitted to valid finite samples; no additional smoothing or differentiation is performed by the UI.
 - Frequency and XY plots preserve input samples and validity masks. Invalid samples are drawn as gaps; the plot layer must not interpolate, smooth, unwrap or otherwise alter measurement data.
 - Mouse wheel zooms the horizontal axis around the cursor. Shift + wheel zooms the vertical axis. Middle-button drag pans both axes. Axis ticks are regenerated at each zoom level. Double-click restores the last data-fit view; the frequency response has a dedicated full-range reset.
 - Frequency response includes a cursor crosshair and readout, dB autoscale over valid visible samples, and fixed logarithmic frequency grid.
