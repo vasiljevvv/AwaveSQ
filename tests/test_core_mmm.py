@@ -60,6 +60,7 @@ def test_mmm_hann_periodogram_recovers_frequency_dependent_fir_response() -> Non
     frequencies, response, _, _ = analyze_mmm_recording(
         measured, reference, 48_000, segment_length=8_192,
         hop_length=4_096, reference_band_hz=(1_000.0, 2_000.0),
+        window_type="hann",
     )
     band = (frequencies >= 500.0) & (frequencies <= 8_000.0)
     expected = 20.0 * np.log10(np.cos(np.pi * frequencies[band] / 48_000.0) ** 2)
