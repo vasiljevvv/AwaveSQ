@@ -138,14 +138,16 @@ class MeasurementPreparationPanel(QFrame):
             ("calibration_verified", calibration_verified),
         ):
             self._preparation = self._preparation.confirm(field, value)
-        if output_routing_verified is not None:
-            self._preparation = self._preparation.confirm(
-                "output_routing_verified", output_routing_verified
-            )
-        if ambient_noise_preflight_passed is not None:
-            self._preparation = self._preparation.confirm(
-                "ambient_noise_preflight_passed", ambient_noise_preflight_passed
-            )
+        expected_routing = (
+            self._acoustic_preflight_passed and self.routing_confirmation.isChecked()
+        )
+        if output_routing_verified is not None and output_routing_verified is not expected_routing:
+            raise ValueError("Output routing can only be verified by a passing acoustic probe and operator confirmation.")
+        if (
+            ambient_noise_preflight_passed is not None
+            and ambient_noise_preflight_passed is not self._acoustic_preflight_passed
+        ):
+            raise ValueError("Ambient-noise readiness can only be set by the acoustic preflight result.")
         self._render_readiness()
 
     @property
