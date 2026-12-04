@@ -48,6 +48,7 @@ class AnalyzeCrossoverPair:
         gains_db: dict[str, float] | None = None,
         polarity_inverted: dict[str, bool] | None = None,
         phase_rotation_deg: dict[str, float] | None = None,
+        current_delays_ms: dict[str, float] | None = None,
     ) -> CrossoverPairAnalysis:
         if not isinstance(analyses, dict):
             raise TypeError("analyses must be a mapping of channel IDs to SweepAnalysis.")
@@ -133,11 +134,39 @@ class AnalyzeCrossoverPair:
                 f"доступный диапазон 0…{maximum_relative_delay_ms:g} ms."
             )
 
-        delays = {reference_channel_id: 0.0, measured_channel_id: 0.0}
+        if current_delays_ms is not None and not isinstance(current_delays_ms, dict):
+            raise TypeError("current_delays_ms must be a mapping keyed by channel ID.")
+        current_delays_ms = current_delays_ms or {}
+        unknown_delay_channels = set(current_delays_ms) - {
+            reference_channel_id, measured_channel_id
+        }
+        if unknown_delay_channels:
+            raise ValueError(
+                "current_delays_ms contains channels outside the selected crossover pair: "
+                + ", ".join(sorted(unknown_delay_channels))
+            )
+        delays: dict[str, float] = {}
+        for channel_id in (reference_channel_id, measured_channel_id):
+            value = current_delays_ms.get(channel_id, 0.0)
+            if isinstance(value, bool) or not isinstance(value, Real) or not math.isfinite(float(value)):
+                raise TypeError("Current DSP delays must be finite real numbers.")
+            if not 0.0 <= float(value) <= maximum_relative_delay_ms:
+                raise ValueError(
+                    f"Current delay for {channel_id} must be in the A10D range "
+                    f"0…{maximum_relative_delay_ms:g} ms."
+                )
+            delays[channel_id] = float(value)
         if alignment.delay_to_add_to_reference_ms >= 0.0:
-            delays[reference_channel_id] = alignment.delay_to_add_to_reference_ms
+            delays[reference_channel_id] += alignment.delay_to_add_to_reference_ms
         else:
-            delays[measured_channel_id] = -alignment.delay_to_add_to_reference_ms
+            delays[measured_channel_id] += -alignment.delay_to_add_to_reference_ms
+        for channel_id, total_delay in delays.items():
+            if total_delay > maximum_relative_delay_ms:
+                raise ValueError(
+                    "Фазовое согласование превышает абсолютный диапазон задержки Awave A10D: "
+                    f"канал {channel_id} потребует {total_delay:.3f} ms, "
+                    f"максимум {maximum_relative_delay_ms:g} ms."
+                )
 
         summed = coherent_sum_crossover_pair(
             {
