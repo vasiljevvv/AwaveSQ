@@ -2,6 +2,7 @@ import numpy as np
 import pytest
 
 from awavesq.application.use_cases.mmm import AnalyzeMmm
+from awavesq.core.calibration import CalibrationCurve
 from awavesq.application.use_cases.sweep import CreateSweepStimulus
 from awavesq.domain.measurement import MeasurementSettings, MmmSettings, SweepSettings
 
@@ -229,3 +230,29 @@ def test_analyze_mmm_does_not_interpolate_coherence_across_unexcited_bands() -> 
     assert np.isnan(
         result.temporal_coherence[~result.coherence_valid_mask]
     ).all()
+
+
+
+def test_analyze_mmm_applies_calibration_without_extrapolating() -> None:
+    rng = np.random.default_rng(20261204)
+    reference = rng.normal(0.0, 0.1, 48_000 * 2)
+    settings = MmmSettings(
+        segment_length_samples=4_096,
+        hop_length_samples=2_048,
+    )
+    calibration = CalibrationCurve(
+        np.array([500.0, 1_000.0, 2_000.0]),
+        np.array([1.0, 1.0, 1.0]),
+        source="EM01-0deg.txt",
+    )
+    result = AnalyzeMmm().execute(
+        reference * 0.5,
+        reference,
+        settings,
+        calibration=calibration,
+    )
+    assert np.any(result.valid_mask)
+    assert np.any(~result.valid_mask)
+    assert result.valid_mask.shape == result.frequencies_hz.shape
+    assert np.all(np.isfinite(result.normalized_response_db[result.valid_mask]))
+    assert np.all(np.isnan(result.normalized_response_db[~result.valid_mask]))
