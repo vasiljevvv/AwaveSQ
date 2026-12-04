@@ -60,11 +60,21 @@ for their locations, duplicate DSP channel assignments, channel numbers outside
 the configured capacity, invalid subwoofer channel counts, and incorrectly
 typed or ordered acoustic crossover boundaries.
 
-## Persistence and UI integration plan
+## Current implementation status
 
-The first implementation slice adds the immutable domain model and its unit
-tests. The next slice integrates it into the Project aggregate and .awavesq
-manifest with backwards-compatible loading of projects that predate system
-configuration. The UI slice adds a project-creation wizard, interactive vehicle
-layout, speaker editor and target-curve selection. No placeholder configuration
-or fake vehicle image is to be presented as a completed workflow.
+- Immutable domain model is integrated into the Project aggregate.
+- The .awavesq manifest persists the system configuration and loads older
+  projects without it.
+- Project creation opens a configuration dialog with a schematic top-view
+  vehicle map, seven selectable speaker positions, speaker-type selectors,
+  DSP channel assignments, optional second subwoofer output, independent
+  acoustic HPF/LPF controls and a custom target-curve point editor.
+- The overview reports active transducers, DSP channel usage and target curve.
+- Domain, archive round-trip and UI-level tests cover core configuration rules.
+
+The current vehicle drawing is a functional schematic, not yet a vehicle-specific
+Changan UNI-S illustration. Clicking a location selects its matching speaker
+row; acoustic controls are currently visible in the configuration table.
+A dedicated speaker inspector and a curated target-curve library remain follow-up
+UI work. The curve editor requires explicit user-entered points and does not
+silently assign a generic target.
