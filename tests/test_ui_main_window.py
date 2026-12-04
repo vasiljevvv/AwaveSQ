@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -882,7 +883,31 @@ def test_mmm_analysis_dataset_is_saved_and_restored(application, tmp_path) -> No
         response_fft_bin_spacing_hz=0.73,
         resolution_limited_below_hz=40.0,
     )
-    analysis_id = window._persist_mmm_analysis(source_id, 48_000, result)
+    from awavesq.application.use_cases.noise_preflight import NoisePreflightResult
+    from awavesq.core.noise import NoiseMarginResult
+
+    noise_analysis = NoiseMarginResult(
+        center_frequencies_hz=np.array([100.0, 1_000.0]),
+        background_power=np.array([1e-8, 1e-8]),
+        active_power=np.array([1e-5, 1e-5]),
+        estimated_signal_power=np.array([1e-5 - 1e-8, 1e-5 - 1e-8]),
+        margin_db=np.array([30.0, 31.0]),
+        valid_mask=np.array([True, True]),
+        passed_mask=np.array([True, True]),
+        recommended_margin_db=30.0,
+    )
+    noise_preflight = NoisePreflightResult(
+        analysis=noise_analysis,
+        passed=True,
+        required_margin_db=30.0,
+        working_band_hz=(20.0, 20_000.0),
+        valid_band_count=2,
+        total_band_count=2,
+        failed_center_frequencies_hz=(),
+    )
+    analysis_id = window._persist_mmm_analysis(
+        source_id, 48_000, result, noise_preflight_result=noise_preflight
+    )
     stored = window._measurement_arrays[analysis_id]
     assert stored.shape == (3, 7)
     assert stored[2, 3] == 0.0
@@ -898,6 +923,15 @@ def test_mmm_analysis_dataset_is_saved_and_restored(application, tmp_path) -> No
     np.testing.assert_array_equal(trace.level_db, np.nan_to_num(result.normalized_response_db))
     assert tuple(trace.valid_mask) == (True, True, False)
     assert "MMM из проекта" in reopened.analysis_quality_label.text()
+    analysis_record = next(
+        item for item in reopened.active_project.measurements
+        if item.measurement_id == analysis_id
+    )
+    metadata = json.loads(analysis_record.analysis_metadata_json)
+    assert metadata["noise_preflight"]["passed"] is True
+    assert metadata["noise_preflight"]["required_margin_db"] == 30.0
+    assert metadata["noise_preflight"]["valid_band_count"] == 2
+    assert metadata["noise_preflight"]["passed_mask"] == [True, True]
     window.close()
     reopened.close()
 
