@@ -32,3 +32,12 @@ reject unsupported sample rates/channels instead of silently resampling or remap
 Physical acceptance must cover USB unplug/replug, stable identity, exclusive/shared-mode
 behavior, sample-rate negotiation, dropped/overrun frames, playback underruns, independent
 clock drift, calibration-file selection, and a complete MMM/Sweep capture on Windows.
+
+
+## Eversolo EM-01 profile recognition
+
+The Windows PnP enumerator now reads the USB parent manufacturer and bus-reported product strings in addition to the VID/PID instance path. The application recognizes the Eversolo EM-01 only when the endpoint/USB-parent strings explicitly identify both Eversolo and EM-01. The profile constrains capture to mono at 48 kHz, matching the manufacturer's 24-bit/48-kHz single-channel ADC specification; Windows shared-mode resampling rates are not advertised as native microphone rates.
+
+The manufacturer's published specification does not publish a VID/PID pair or guarantee that the USB descriptors expose the marketing model name. If Windows reports only generic USB Audio Device strings, automatic model recognition intentionally returns unknown. The endpoint remains eligible as a verified USB microphone, but EM-01-specific assumptions and calibration must not be applied until the user confirms the model.
+
+See [USB MMM and Sweep compatibility](USB_MMM_SWEEP_COMPATIBILITY.md) for mode-specific signal, resolution, calibration, clock and acceptance requirements.
