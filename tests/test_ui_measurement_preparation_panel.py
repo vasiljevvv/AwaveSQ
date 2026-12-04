@@ -111,3 +111,21 @@ def test_invalidating_acoustic_preflight_clears_noise_and_route_confirmations(ap
     assert not panel.preparation.checks.ambient_noise_preflight_passed
     assert not panel.preparation.checks.output_routing_verified
     panel.close()
+
+
+
+def test_environment_refresh_cannot_fabricate_acoustic_or_routing_success(application):
+    panel = MeasurementPreparationPanel()
+    with pytest.raises(ValueError, match="acoustic probe"):
+        panel.set_environment(
+            usb_microphone_selected=True,
+            calibration_verified=True,
+            output_routing_verified=True,
+        )
+    with pytest.raises(ValueError, match="acoustic preflight"):
+        panel.set_environment(
+            usb_microphone_selected=True,
+            calibration_verified=True,
+            ambient_noise_preflight_passed=True,
+        )
+    panel.close()
