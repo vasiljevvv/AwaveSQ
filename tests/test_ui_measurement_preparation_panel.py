@@ -26,8 +26,12 @@ def test_mmm_panel_requires_and_describes_spatial_microphone_motion(application)
     panel = MeasurementPreparationPanel()
     assert panel.mode is MeasurementMode.MMM
     assert "пространственное измерение" in panel.heading.text()
-    assert "перемещайте микрофон рукой" in panel.instruction.text()
-    assert "обязательно" in panel.instruction.text()
+    instruction = panel.instruction.text().casefold()
+    assert "перемещайте" in instruction
+    assert "рукой" in instruction
+    assert "вокруг головы" in instruction
+    assert "неподвижная точка" in instruction
+    assert "обязательно" in instruction
 
     panel.physical_confirmation.setChecked(True)
     assert panel.preparation.checks.mmm_movement_procedure_confirmed
