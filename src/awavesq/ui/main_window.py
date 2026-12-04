@@ -14,6 +14,7 @@ import numpy as np
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QAbstractItemView,
+    QComboBox,
     QFileDialog,
     QHBoxLayout,
     QLabel,
@@ -35,6 +36,7 @@ from awavesq.application.use_cases.mmm import MmmAnalysisResult
 from awavesq.application.ports.assistant_conversation import AssistantConversationPort
 from awavesq.application.ports.cloud_provider_settings import CloudProviderSettingsPort
 from awavesq.application.ports.project_storage import ProjectStoragePort
+from awavesq.application.ports.audio import AudioOutputPort, UsbMicrophonePort
 from awavesq.domain.project import Project
 from awavesq.ui.agent_status import AgentStatusWidget
 from awavesq.ui.components.frequency_response_plot import FrequencyResponsePlot, FrequencyTrace
@@ -51,11 +53,15 @@ class AwaveSQMainWindow(QMainWindow):
         project_session: ActiveProjectSession | None = None,
         provider_settings_factory: Callable[[], CloudProviderSettingsPort] | None = None,
         assistant_service_factory: Callable[[], AssistantConversationPort] | None = None,
+        usb_microphone_port: UsbMicrophonePort | None = None,
+        audio_output_port: AudioOutputPort | None = None,
     ) -> None:
         super().__init__()
         self._storage = storage
         self._provider_settings_factory = provider_settings_factory
         self._assistant_service_factory = assistant_service_factory
+        self._usb_microphone_port = usb_microphone_port
+        self._audio_output_port = audio_output_port
         self._project_session = project_session or ActiveProjectSession()
         self._project: Project | None = None
         self._measurement_arrays: dict[str, np.ndarray] = {}
@@ -214,9 +220,12 @@ class AwaveSQMainWindow(QMainWindow):
         self.navigation.currentRowChanged.connect(self.pages.setCurrentIndex)
         self.navigation.currentRowChanged.connect(self._update_inspector)
         self.providers_button.clicked.connect(self._open_provider_settings)
+        self.refresh_audio_devices_button.clicked.connect(self._refresh_audio_devices)
 
         apply_dark_theme(self)
         self._refresh()
+        if self._usb_microphone_port is not None and self._audio_output_port is not None:
+            self._refresh_audio_devices()
 
     def _update_inspector(self, page_index: int) -> None:
         """Update contextual help without owning workspace or measurement state."""
@@ -364,6 +373,29 @@ class AwaveSQMainWindow(QMainWindow):
                 ("Sweep", "Свип, акустическая временная опора, clock drift и IR gate.", "Запуск измерения пока недоступен"),
             ),
         )
+        device_panel = QWidget()
+        device_layout = QHBoxLayout(device_panel)
+        device_layout.setContentsMargins(0, 0, 0, 0)
+        device_layout.addWidget(QLabel("USB-микрофон:"))
+        self.usb_microphone_combo = QComboBox()
+        self.usb_microphone_combo.setObjectName("usbMicrophoneCombo")
+        self.usb_microphone_combo.setMinimumWidth(250)
+        device_layout.addWidget(self.usb_microphone_combo, 1)
+        device_layout.addWidget(QLabel("Выход на DSP:"))
+        self.audio_output_combo = QComboBox()
+        self.audio_output_combo.setObjectName("audioOutputCombo")
+        self.audio_output_combo.setMinimumWidth(250)
+        device_layout.addWidget(self.audio_output_combo, 1)
+        self.refresh_audio_devices_button = QPushButton("Обновить устройства")
+        self.refresh_audio_devices_button.setObjectName("refreshAudioDevicesButton")
+        device_layout.addWidget(self.refresh_audio_devices_button)
+        layout.addWidget(device_panel)
+        self.audio_devices_detail_label = QLabel(
+            "Обнаружение USB-микрофонов и выходов пока не подключено."
+        )
+        self.audio_devices_detail_label.setObjectName("muted")
+        self.audio_devices_detail_label.setWordWrap(True)
+        layout.addWidget(self.audio_devices_detail_label)
         overview.setMaximumHeight(270)
         layout.addWidget(overview)
         table_title = QLabel("Измерения в текущем проекте")
@@ -380,6 +412,56 @@ class AwaveSQMainWindow(QMainWindow):
         layout.addWidget(table, 1)
         self.measurements_table = table
         return page
+
+    def _refresh_audio_devices(self) -> None:
+        """Refresh real device lists through injected application ports."""
+        self.usb_microphone_combo.clear()
+        self.audio_output_combo.clear()
+        if self._usb_microphone_port is None or self._audio_output_port is None:
+            self.audio_devices_detail_label.setText(
+                "Windows audio backend недоступен. Требуется USB-микрофон; встроенные и аналоговые входы не поддерживаются."
+            )
+            return
+        try:
+            microphones = self._usb_microphone_port.list_microphones()
+            outputs = self._audio_output_port.list_outputs()
+        except Exception as exc:
+            self.audio_devices_detail_label.setText(
+                f"Не удалось обновить устройства: {type(exc).__name__}: {exc}"
+            )
+            self.audio_status_label.setText("Audio I/O: ошибка обнаружения")
+            return
+
+        for device in microphones:
+            rates = ", ".join(f"{rate // 1000:g} kHz" for rate in device.sample_rates_hz)
+            self.usb_microphone_combo.addItem(
+                f"{device.name} · {device.input_channels} ch · {rates}",
+                device.device_id,
+            )
+        for device in outputs:
+            rates = ", ".join(f"{rate // 1000:g} kHz" for rate in device.sample_rates_hz)
+            self.audio_output_combo.addItem(
+                f"{device.name} · {device.output_channels} ch · {rates}",
+                device.device_id,
+            )
+
+        self.audio_devices_detail_label.setText(
+            f"USB-микрофонов: {len(microphones)}. Выходов воспроизведения: {len(outputs)}. "
+            "Частоты дискретизации проверены через аудиодрайвер; устройства не открыты."
+        )
+        self.audio_status_label.setText(
+            f"USB mic: {len(microphones)} · Audio out: {len(outputs)}"
+        )
+        self.audio_status_label.setToolTip(
+            "Обнаружение завершено. Потоки не открыты; измерения ещё не запускаются."
+        )
+
+    def selected_audio_device_ids(self) -> tuple[str | None, str | None]:
+        """Return currently selected device IDs without opening audio streams."""
+        return (
+            self.usb_microphone_combo.currentData(),
+            self.audio_output_combo.currentData(),
+        )
 
     def _build_table_page(self, heading: str, columns: tuple[str, ...]) -> QWidget:
         page = QWidget()
