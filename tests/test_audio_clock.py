@@ -90,7 +90,9 @@ def test_periodic_reference_is_resampled_to_adc_clock_and_frame_origin():
         capture_frame_count=4,
         alignment=alignment,
     )
-    np.testing.assert_allclose(reference, [0.503, 0.496, -0.505, -0.494], atol=1e-6)
+    expected_positions = np.array([0.503, 1.504, 2.505, 3.506])
+    expected = np.sin((2.0 * np.pi / 4.0) * expected_positions)
+    np.testing.assert_allclose(reference, expected, atol=2e-4)
     assert not reference.flags.writeable
 
 
@@ -140,3 +142,32 @@ def test_periodic_reference_rejects_accumulated_clock_rate_uncertainty():
             capture_frame_count=480_000,
             alignment=alignment,
         )
+
+
+
+def test_periodic_reference_sinc_interpolation_preserves_near_nyquist_tone():
+    import numpy as np
+
+    from awavesq.core.audio_clock import (
+        AudioClockAlignment,
+        ClockTimelineEstimate,
+        build_periodic_reference_on_capture_timeline,
+    )
+
+    capture = ClockTimelineEstimate(
+        48_000, 48_000.0, 1_000_000_000.0, 0.001, 0.001, 32, 4.0, True, 0.001
+    )
+    playback = ClockTimelineEstimate(
+        48_000, 48_000.0, 1_000_000_000.0, 0.001, 0.001, 32, 4.0, True, 0.001
+    )
+    alignment = AudioClockAlignment(capture, playback, 0.5, 0.01, True, 0.001)
+    indices = np.arange(32, dtype=np.float64)
+    period = np.sin(2.0 * np.pi * 13.0 * indices / 32.0).astype(np.float32)
+    result = build_periodic_reference_on_capture_timeline(
+        period,
+        capture_first_frame_index=0,
+        capture_frame_count=32,
+        alignment=alignment,
+    )
+    expected = np.sin(2.0 * np.pi * 13.0 * (indices + 0.5) / 32.0)
+    np.testing.assert_allclose(result, expected, atol=2e-4)
