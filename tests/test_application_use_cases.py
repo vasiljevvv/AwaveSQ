@@ -140,6 +140,36 @@ def test_autoeq_from_mmm_uses_validity_and_rejects_clipping() -> None:
     )
     measurement = AnalyzeMmm().execute(0.5 * reference, reference, settings)
     target = TargetCurve(np.geomspace(20.0, 20_000.0, 300), np.zeros(300))
+    with pytest.raises(ValueError, match="SNR preflight"):
+        AnalyzeAutoEq().execute_from_mmm(
+            measurement, target,
+            AutoEqSettings(max_filters=2, smoothing_octaves=0.0),
+        )
+
+    from dataclasses import replace
+    from awavesq.application.use_cases.noise_preflight import NoisePreflightResult
+    from awavesq.core.noise import NoiseMarginResult
+
+    noise_analysis = NoiseMarginResult(
+        center_frequencies_hz=np.array([1_000.0, 2_000.0]),
+        background_power=np.array([1e-8, 1e-8]),
+        active_power=np.array([1e-5, 1e-5]),
+        estimated_signal_power=np.array([1e-5 - 1e-8, 1e-5 - 1e-8]),
+        margin_db=np.array([30.0, 31.0]),
+        valid_mask=np.array([True, True]),
+        passed_mask=np.array([True, True]),
+        recommended_margin_db=30.0,
+    )
+    noise_preflight = NoisePreflightResult(
+        analysis=noise_analysis,
+        passed=True,
+        required_margin_db=30.0,
+        working_band_hz=(500.0, 4_000.0),
+        valid_band_count=2,
+        total_band_count=2,
+        failed_center_frequencies_hz=(),
+    )
+    measurement = replace(measurement, noise_preflight_result=noise_preflight)
     result = AnalyzeAutoEq().execute_from_mmm(
         measurement, target,
         AutoEqSettings(max_filters=2, smoothing_octaves=0.0),
