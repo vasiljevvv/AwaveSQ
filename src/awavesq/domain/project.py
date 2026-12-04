@@ -196,6 +196,8 @@ class ProjectAutoEqResult:
     recommended_preamp_db: float
     converged: bool
     optimizer_evaluations: int
+    # Empty means a legacy response with no persisted validity metadata.
+    valid_mask: tuple[bool, ...] = ()
 
     def __post_init__(self) -> None:
         for field_name in ("result_id", "source_measurement_id", "target_curve_id", "response_measurement_id"):
@@ -233,6 +235,10 @@ class ProjectAutoEqResult:
             raise TypeError("AutoEQ optimizer evaluations must be an integer.")
         if self.optimizer_evaluations < 0:
             raise ValueError("AutoEQ optimizer evaluations cannot be negative.")
+        if not isinstance(self.valid_mask, tuple) or any(
+            not isinstance(value, bool) for value in self.valid_mask
+        ):
+            raise TypeError("AutoEQ validity mask must be a tuple of booleans.")
 
 
 @dataclass(frozen=True, slots=True)
@@ -325,3 +331,5 @@ class Project:
                 raise ValueError("AutoEQ result references a missing response measurement.")
             if response.channel_count != 5 or response.sample_rate_hz != result.sample_rate_hz:
                 raise ValueError("AutoEQ response measurement metadata is inconsistent.")
+            if result.valid_mask and len(result.valid_mask) != response.sample_count:
+                raise ValueError("AutoEQ validity mask length differs from its response trace.")
