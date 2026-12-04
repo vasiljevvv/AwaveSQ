@@ -1202,15 +1202,13 @@ class AwaveSQMainWindow(QMainWindow):
         calibration_hash = (
             selected_calibration.assignment.sha256 if selected_calibration is not None else None
         )
-        speaker_selection = self.measurement_speaker_combo.currentData()
-        if (
-            isinstance(speaker_selection, tuple)
-            and len(speaker_selection) == 3
-            and isinstance(speaker_selection[1], str)
-        ):
-            speaker_id, speaker_class, speaker_name = speaker_selection
+        speaker_key = self.measurement_speaker_combo.currentData()
+        speaker_selection = self._measurement_speaker_options.get(speaker_key)
+        if speaker_selection is not None:
+            speaker_id, speaker_class, speaker_name, speaker_hpf_hz, speaker_lpf_hz = speaker_selection
         else:
             speaker_id, speaker_class, speaker_name = None, "wideband", "Широкополосный"
+            speaker_hpf_hz, speaker_lpf_hz = None, None
 
         def operation(cancel_event):
             if cancel_event.is_set():
@@ -2037,6 +2035,9 @@ class AwaveSQMainWindow(QMainWindow):
         previous = combo.currentData()
         blocked = combo.blockSignals(True)
         combo.clear()
+        self._measurement_speaker_options: dict[
+            str, tuple[str | None, str, str, float | None, float | None]
+        ] = {}
         project = self._project
         configuration = project.system_configuration if project is not None else None
         speakers = (
@@ -2066,7 +2067,15 @@ class AwaveSQMainWindow(QMainWindow):
                     f"{side_labels[speaker.side.value]} · {type_labels[speaker_class]} "
                     f"· DSP {channels}"
                 )
-                combo.addItem(label, (speaker.speaker_id, speaker_class, speaker.name))
+                key = f"speaker:{speaker.speaker_id}"
+                self._measurement_speaker_options[key] = (
+                    speaker.speaker_id,
+                    speaker_class,
+                    speaker.name,
+                    speaker.acoustic_hpf.frequency_hz if speaker.acoustic_hpf is not None else None,
+                    speaker.acoustic_lpf.frequency_hz if speaker.acoustic_lpf is not None else None,
+                )
+                combo.addItem(label, key)
         else:
             for label, speaker_class in (
                 ("Широкополосный", "wideband"),
@@ -2075,7 +2084,11 @@ class AwaveSQMainWindow(QMainWindow):
                 ("Коаксиал", "coaxial"),
                 ("Сабвуфер", "subwoofer"),
             ):
-                combo.addItem(f"{label} · класс без конфигурации", (None, speaker_class, label))
+                key = f"class:{speaker_class}"
+                self._measurement_speaker_options[key] = (
+                    None, speaker_class, label, None, None
+                )
+                combo.addItem(f"{label} · класс без конфигурации", key)
         selected_index = combo.findData(previous) if previous is not None else -1
         combo.setCurrentIndex(selected_index if selected_index >= 0 else 0)
         combo.blockSignals(blocked)
