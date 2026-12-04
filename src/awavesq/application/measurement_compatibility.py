@@ -21,6 +21,7 @@ def validate_mmm_compatibility(
     settings: MmmSettings,
     *,
     calibration_loaded: bool,
+    calibration_range_hz: tuple[float, float] | None = None,
 ) -> MeasurementCompatibilityReport:
     errors: list[str] = []
     warnings: list[str] = []
@@ -53,6 +54,13 @@ def validate_mmm_compatibility(
         warnings.append(
             f"{profile.display_name} calibration is not loaded; do not use this result for AutoEQ."
         )
+    if profile is not None and calibration_loaded and calibration_range_hz is not None:
+        low, high = calibration_range_hz
+        if low > profile.frequency_low_hz or high < profile.frequency_high_hz:
+            warnings.append(
+                f"Calibration file covers {low:g}–{high:g} Hz only; "
+                f"{profile.frequency_low_hz:g}–{profile.frequency_high_hz:g} Hz is the full profile band."
+            )
     if settings.segment_length_samples / rate < 1.0:
         warnings.append("MMM analysis window is shorter than one second.")
     return MeasurementCompatibilityReport(not errors, tuple(errors), tuple(warnings))
