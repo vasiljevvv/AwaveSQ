@@ -147,7 +147,8 @@ def test_empty_microphone_list_exposes_raw_discovery_diagnostics(application) ->
 
     assert window.usb_microphone_combo.count() == 0
     assert "Microphone (EM-01)" in window.audio_devices_detail_label.toolTip()
-    assert "подробности доступны в подсказке" in window.audio_devices_detail_label.text()
+    assert "Microphone (EM-01)" in window.audio_devices_detail_label.text()
+    assert window.audio_devices_detail_label.maximumHeight() >= 120
     window.close()
 
 
