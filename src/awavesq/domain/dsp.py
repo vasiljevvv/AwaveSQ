@@ -128,7 +128,7 @@ class DspDeviceCapabilities:
             or self.crossover_frequency_min_hz >= self.crossover_frequency_max_hz
         ):
             raise ValueError("Invalid crossover frequency range.")
-        if isinstance(self.crossover_frequency_steps, bool) or not isinstance(self.crossover_frequency_steps, int)\n            or self.crossover_frequency_steps < 2:
+        if (\n            isinstance(self.crossover_frequency_steps, bool)\n            or not isinstance(self.crossover_frequency_steps, int)\n            or self.crossover_frequency_steps < 2\n        ):
             raise ValueError("Crossover frequency steps must be at least two.")
         if not _finite_number(self.delay_max_ms) or self.delay_max_ms <= 0:
             raise ValueError("Device delay maximum must be finite and positive.")
