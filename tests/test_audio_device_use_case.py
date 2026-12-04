@@ -21,6 +21,7 @@ class FakeMicrophonePort:
             name="USB mic",
             sample_rates_hz=(48_000, 96_000),
             input_channels=1,
+            usb_transport_id="USB\\VID_1234&PID_5678\\abc",
         )
         self.stream = FakeStream()
         self.open_args: dict[str, object] | None = None
