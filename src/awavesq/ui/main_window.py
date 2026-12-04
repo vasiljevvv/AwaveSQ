@@ -541,7 +541,7 @@ class AwaveSQMainWindow(QMainWindow):
         )
         self.phase_plot.set_traces((*self.phase_plot.traces, phase_trace))
         group_delay_values = np.asarray(result.group_delay_ms, dtype=np.float64)
-        group_delay_valid = np.isfinite(group_delay_values) & np.isfinite(result.frequencies_hz)
+        group_delay_valid = np.asarray(result.group_delay_valid_mask, dtype=bool)
         group_delay_trace = XYTrace(
             label=f"{label} — групповая задержка",
             x_values=tuple(result.frequencies_hz),
@@ -1483,7 +1483,7 @@ class AwaveSQMainWindow(QMainWindow):
             if result.phase_valid_mask is not None
             else np.isfinite(result.phase_rad)
         )
-        group_delay_valid = np.isfinite(result.group_delay_ms)
+        group_delay_valid = np.asarray(result.group_delay_valid_mask, dtype=bool)
         values = np.column_stack((
             result.frequencies_hz,
             np.nan_to_num(result.magnitude_db, nan=0.0, posinf=0.0, neginf=0.0),
