@@ -1,5 +1,6 @@
 $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
+[System.Net.ServicePointManager]::SecurityProtocol = [System.Net.SecurityProtocolType]::Tls12
 $Model = "qwen3:8b"
 $StartupTimeoutSeconds = 180
 $LogDirectory = Join-Path $env:LOCALAPPDATA "AwaveSQ\logs"
