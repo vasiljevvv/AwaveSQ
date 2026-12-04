@@ -15,6 +15,7 @@ import numpy as np
 from awavesq.application.use_cases.audio_devices import MeasurementAudioSession
 from awavesq.application.use_cases.noise_preflight import (
     CaptureAmbientNoise,
+    NoiseCaptureMetadata,
     NoiseCaptureResult,
     NoisePreflightResult,
     RunNoisePreflight,
@@ -119,7 +120,7 @@ class RunAcousticPreflight:
             raise RuntimeError(
                 "Active acoustic preflight is clipped; reduce microphone input gain and repeat."
             )
-        active_metadata = background.metadata.__class__(
+        active_metadata = NoiseCaptureMetadata(
             microphone_device_id=active.microphone_device_id,
             input_channel=active.microphone_channel,
             sample_rate_hz=active.sample_rate_hz,
