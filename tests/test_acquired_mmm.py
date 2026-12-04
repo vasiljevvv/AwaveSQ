@@ -328,7 +328,7 @@ def test_run_mmm_measurement_applies_noise_gate_and_preserves_raw_capture(
         speaker_class="wideband",
         active_output_channel=1,
         block_size_frames=1024,
-        working_band_hz=(1_000.0, 8_000.0),
+        working_band_hz=(500.0, 8_000.0),
     )
 
     assert events == ["stimulus", "background", "active"]
