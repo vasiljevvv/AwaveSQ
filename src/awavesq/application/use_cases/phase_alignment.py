@@ -154,7 +154,7 @@ class AnalyzeCrossoverPair:
         for channel_id in (reference_channel_id, measured_channel_id):
             value = current_delays_ms.get(channel_id, 0.0)
             if isinstance(value, bool) or not isinstance(value, Real) or not math.isfinite(float(value)):
-                raise TypeError("Current DSP delays must be finite real numbers.")
+                raise TypeError("Current delay values must be finite real numbers.")
             if not 0.0 <= float(value) <= maximum_relative_delay_ms:
                 raise ValueError(
                     f"Current delay for {channel_id} must be in the A10D range "
