@@ -1,0 +1,201 @@
+from __future__ import annotations
+
+import platform
+from typing import Any
+
+import numpy as np
+import pytest
+
+from awavesq.infrastructure.windows_audio import (
+    AudioBackendError,
+    WindowsAudioBackend,
+    _CaptureStream,
+    _PlaybackStream,
+    _PnpEndpoint,
+)
+
+
+class FakeStream:
+    def __init__(self, *, raw: bytes = b"", overflow: bool = False, underflow: bool = False) -> None:
+        self.raw = raw
+        self.overflow = overflow
+        self.underflow = underflow
+        self.started = False
+        self.closed = False
+        self.written: bytes | None = None
+
+    def start(self) -> None:
+        self.started = True
+
+    def read(self, frames: int) -> tuple[bytes, bool]:
+        return self.raw, self.overflow
+
+    def write(self, frames: bytes) -> bool:
+        self.written = frames
+        return self.underflow
+
+    def stop(self) -> None:
+        pass
+
+    def close(self) -> None:
+        self.closed = True
+
+
+class FakeAudioApi:
+    def __init__(self) -> None:
+        self.devices = [
+            {
+                "name": "USB Measurement Mic",
+                "max_input_channels": 2,
+                "max_output_channels": 0,
+                "default_samplerate": 48_000,
+            },
+            {
+                "name": "Laptop Speakers",
+                "max_input_channels": 0,
+                "max_output_channels": 2,
+                "default_samplerate": 48_000,
+            },
+            {
+                "name": "Built-in Microphone",
+                "max_input_channels": 1,
+                "max_output_channels": 0,
+                "default_samplerate": 48_000,
+            },
+        ]
+        self.streams: list[FakeStream] = []
+        self.reject_rates: set[int] = set()
+
+    def query_devices(self) -> list[dict[str, Any]]:
+        return self.devices
+
+    def query_hostapis(self) -> list[dict[str, Any]]:
+        return [{"name": "Windows WASAPI"}]
+
+    def check_input_settings(self, **kwargs: Any) -> None:
+        if kwargs["samplerate"] in self.reject_rates:
+            raise ValueError("unsupported rate")
+
+    def check_output_settings(self, **kwargs: Any) -> None:
+        if kwargs["samplerate"] in self.reject_rates:
+            raise ValueError("unsupported rate")
+
+    def RawInputStream(self, **kwargs: Any) -> FakeStream:
+        stream = FakeStream(
+            raw=np.array([[0.1, 0.2], [0.3, 0.4]], dtype=np.float32).tobytes(),
+            overflow=True,
+        )
+        self.streams.append(stream)
+        return stream
+
+    def RawOutputStream(self, **kwargs: Any) -> FakeStream:
+        stream = FakeStream(underflow=True)
+        self.streams.append(stream)
+        return stream
+
+
+class FakePnp:
+    def enumerate(self) -> tuple[_PnpEndpoint, ...]:
+        return (
+            _PnpEndpoint(
+                "USB Measurement Mic",
+                "SWD\\MMDEVAPI\\{USB-MIC-ENDPOINT}",
+                "USB\\VID_1234&PID_5678\\SERIAL",
+            ),
+            _PnpEndpoint(
+                "Built-in Microphone",
+                "SWD\\MMDEVAPI\\{BUILTIN-ENDPOINT}",
+                None,
+            ),
+        )
+
+
+def test_windows_backend_requires_windows_platform(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(platform, "system", lambda: "Linux")
+    with pytest.raises(AudioBackendError, match="only run on Windows"):
+        WindowsAudioBackend(audio_api=FakeAudioApi(), pnp_enumerator=FakePnp())
+
+
+def test_backend_lists_only_uniquely_verified_usb_microphones(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(platform, "system", lambda: "Windows")
+    audio = FakeAudioApi()
+    backend = WindowsAudioBackend(audio_api=audio, pnp_enumerator=FakePnp())
+    microphones = backend.list_microphones()
+    assert len(microphones) == 1
+    assert microphones[0].vendor_id == 0x1234
+    assert microphones[0].product_id == 0x5678
+    assert microphones[0].sample_rates_hz == (44_100, 48_000, 88_200, 96_000, 176_400, 192_000)
+    assert microphones[0].default_sample_rate_hz == 48_000
+
+
+def test_backend_omits_ambiguous_pnp_name_matches(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(platform, "system", lambda: "Windows")
+
+    class AmbiguousPnp(FakePnp):
+        def enumerate(self) -> tuple[_PnpEndpoint, ...]:
+            first = super().enumerate()[0]
+            return (first, first)
+
+    backend = WindowsAudioBackend(audio_api=FakeAudioApi(), pnp_enumerator=AmbiguousPnp())
+    assert backend.list_microphones() == ()
+
+
+def test_backend_lists_playback_separately(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(platform, "system", lambda: "Windows")
+    backend = WindowsAudioBackend(audio_api=FakeAudioApi(), pnp_enumerator=FakePnp())
+    outputs = backend.list_outputs()
+    assert len(outputs) == 1
+    assert outputs[0].name == "Laptop Speakers"
+    assert outputs[0].output_channels == 2
+
+
+def test_capture_stream_selects_requested_channel_and_reports_overflow() -> None:
+    raw = np.array([[0.1, 0.2], [0.3, 0.4]], dtype=np.float32).tobytes()
+    stream = _CaptureStream(FakeStream(raw=raw, overflow=True), 2, 1)
+    frames, status = stream.read(2)
+    np.testing.assert_allclose(frames, [0.2, 0.4])
+    assert status == 1
+
+
+def test_playback_stream_writes_interleaved_float32_and_reports_underflow() -> None:
+    raw = FakeStream(underflow=True)
+    stream = _PlaybackStream(raw, 2)
+    status = stream.write(np.array([[0.1, -0.1], [0.2, -0.2]], dtype=np.float32))
+    assert status == 1
+    assert raw.written is not None
+    np.testing.assert_allclose(np.frombuffer(raw.written, dtype=np.float32), [0.1, -0.1, 0.2, -0.2])
+
+
+def test_playback_stream_rejects_wrong_channel_shape() -> None:
+    stream = _PlaybackStream(FakeStream(), 2)
+    with pytest.raises(ValueError, match="configured_channels"):
+        stream.write(np.ones((10, 1), dtype=np.float32))
+
+
+def test_playback_stream_rejects_non_finite_samples() -> None:
+    stream = _PlaybackStream(FakeStream(), 1)
+    with pytest.raises(ValueError, match="finite"):
+        stream.write(np.array([[np.nan]], dtype=np.float32))
+
+
+def test_backend_opens_streams_and_closes_on_start_failure(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(platform, "system", lambda: "Windows")
+    audio = FakeAudioApi()
+    backend = WindowsAudioBackend(audio_api=audio, pnp_enumerator=FakePnp())
+    mic = backend.list_microphones()[0]
+    capture = backend.open_capture(
+        mic.device_id, sample_rate_hz=48_000, channel=1, block_size_frames=256
+    )
+    frames, status = capture.read(2)
+    np.testing.assert_allclose(frames, [0.2, 0.4])
+    assert status == 1
+    capture.close()
+    assert audio.streams[0].closed
+
+    output = backend.list_outputs()[0]
+    playback = backend.open_playback(
+        output.device_id, sample_rate_hz=48_000, channels=2, block_size_frames=256
+    )
+    assert playback.write(np.zeros((256, 2), dtype=np.float32)) == 1
+    playback.close()
+    assert audio.streams[1].closed
