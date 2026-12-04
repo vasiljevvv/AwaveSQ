@@ -73,6 +73,7 @@ class AutoEqResult:
     optimizer_evaluations: int
     valid_mask: np.ndarray | None = None
     confidence_weights: np.ndarray | None = None
+    cancellation_mask: np.ndarray | None = None
 
     def __post_init__(self) -> None:
         for name in (
@@ -88,6 +89,14 @@ class AutoEqResult:
                 raise ValueError("AutoEQ result validity mask must match the frequency axis.")
             mask.setflags(write=False)
             object.__setattr__(self, "valid_mask", mask)
+        if self.cancellation_mask is not None:
+            cancellations = np.array(self.cancellation_mask, dtype=bool, copy=True)
+            if cancellations.shape != self.frequencies_hz.shape:
+                raise ValueError("AutoEQ cancellation mask must match the frequency axis.")
+            if self.valid_mask is not None and np.any(cancellations & ~self.valid_mask):
+                raise ValueError("AutoEQ cancellation mask must be a subset of valid measurements.")
+            cancellations.setflags(write=False)
+            object.__setattr__(self, "cancellation_mask", cancellations)
         if self.confidence_weights is not None:
             weights = np.array(self.confidence_weights, dtype=np.float64, copy=True)
             if (
@@ -110,6 +119,39 @@ def _weighted_rms(values: np.ndarray, weights: np.ndarray) -> float:
     if total_weight <= 0.0:
         raise ValueError("AutoEQ has no positively weighted valid measurement points.")
     return float(np.sqrt(np.sum(np.square(values) * weights) / total_weight))
+
+
+def _detect_narrow_cancellations(
+    frequencies_hz: np.ndarray,
+    measured_db: np.ndarray,
+    valid_mask: np.ndarray,
+    *,
+    depth_threshold_db: float = 6.0,
+    maximum_width_octaves: float = 1.0 / 3.0,
+) -> np.ndarray:
+    """Identify deep, narrow dips that should not drive positive EQ boosts."""
+    cancellation = np.zeros(frequencies_hz.shape, dtype=bool)
+    if frequencies_hz.size < 3:
+        return cancellation
+    octave_step = float(np.log2(frequencies_hz[1] / frequencies_hz[0]))
+    sigma = (1.0 / 6.0) / (2.354820045 * octave_step)
+    edges = np.diff(np.concatenate(([False], valid_mask, [False])).astype(np.int8))
+    starts = np.flatnonzero(edges == 1)
+    ends = np.flatnonzero(edges == -1)
+    for start, end in zip(starts, ends, strict=True):
+        if end - start < 3:
+            continue
+        segment = measured_db[start:end]
+        envelope = gaussian_filter1d(segment, sigma=max(1.0, sigma), mode="nearest")
+        dips = (envelope - segment) >= depth_threshold_db
+        dip_edges = np.diff(np.concatenate(([False], dips, [False])).astype(np.int8))
+        dip_starts = np.flatnonzero(dip_edges == 1)
+        dip_ends = np.flatnonzero(dip_edges == -1)
+        for dip_start, dip_end in zip(dip_starts, dip_ends, strict=True):
+            width_octaves = (dip_end - dip_start) * octave_step
+            if width_octaves <= maximum_width_octaves:
+                cancellation[start + dip_start:start + dip_end] = True
+    return cancellation
 
 
 def design_auto_eq(
@@ -244,8 +286,16 @@ def design_auto_eq(
                     measured_grid[start:end], sigma=sigma, mode="nearest"
                 )
 
+    cancellation_mask = _detect_narrow_cancellations(grid, measured_grid, grid_valid)
+    fit_mask = grid_valid & ~cancellation_mask
+    if np.count_nonzero(fit_mask) < 16:
+        raise ValueError(
+            "AutoEQ отклонён: после исключения узких акустических провалов "
+            "осталось менее 16 пригодных частотных точек."
+        )
+
     initial_error = target_grid - measured_grid
-    initial_rms = _weighted_rms(initial_error[grid_valid], grid_weights[grid_valid])
+    initial_rms = _weighted_rms(initial_error[fit_mask], grid_weights[fit_mask])
     accepted: list[AutoEqFilter] = []
     total_evaluations = 0
     current_params = np.empty(0, dtype=np.float64)
@@ -268,7 +318,7 @@ def design_auto_eq(
         return sections, db
 
     while len(accepted) < settings.max_filters and not converged:
-        candidate_mask = grid_valid.copy()
+        candidate_mask = fit_mask.copy()
         for existing in accepted:
             candidate_mask &= (
                 np.abs(np.log2(grid / existing.frequency_hz))
@@ -321,8 +371,8 @@ def design_auto_eq(
                     )
             q_penalty = np.maximum(0.0, log_q - math.log(4.0)) * 0.05
             return np.concatenate((
-                (measured_grid + eq_db - target_grid)[grid_valid]
-                * np.sqrt(grid_weights[grid_valid]),
+                (measured_grid + eq_db - target_grid)[fit_mask]
+                * np.sqrt(grid_weights[fit_mask]),
                 gains * 0.025,
                 q_penalty,
                 np.asarray(separation_penalties, dtype=np.float64),
@@ -342,8 +392,8 @@ def design_auto_eq(
         sections, eq_db = decode(optimized.x)
         trial_corrected = measured_grid + eq_db
         trial_error = target_grid - trial_corrected
-        previous_rms = _weighted_rms(current_error[grid_valid], grid_weights[grid_valid])
-        trial_rms = _weighted_rms(trial_error[grid_valid], grid_weights[grid_valid])
+        previous_rms = _weighted_rms(current_error[fit_mask], grid_weights[fit_mask])
+        trial_rms = _weighted_rms(trial_error[fit_mask], grid_weights[fit_mask])
         if previous_rms - trial_rms < settings.min_improvement_db:
             break
 
@@ -362,7 +412,7 @@ def design_auto_eq(
         converged = trial_rms <= settings.stop_error_db
 
     final_rms = _weighted_rms(
-        (target_grid - current_corrected)[grid_valid], grid_weights[grid_valid]
+        (target_grid - current_corrected)[fit_mask], grid_weights[fit_mask]
     )
     # Headroom must cover the actual cascade response, not only optimizer-grid
     # samples. Include every section center explicitly and oversample densely
@@ -402,4 +452,5 @@ def design_auto_eq(
         optimizer_evaluations=total_evaluations,
         valid_mask=grid_valid,
         confidence_weights=grid_weights,
+        cancellation_mask=cancellation_mask,
     )
