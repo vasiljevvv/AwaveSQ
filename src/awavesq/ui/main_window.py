@@ -961,7 +961,7 @@ class AwaveSQMainWindow(QMainWindow):
         for device in outputs:
             rates = ", ".join(f"{rate // 1000:g} kHz" for rate in device.sample_rates_hz)
             self.audio_output_combo.addItem(
-                f"{device.name} · {device.output_channels} ch · {rates}",
+                f"{device.name} · {device.host_api} · {device.output_channels} ch · {rates}",
                 device.device_id,
             )
 
