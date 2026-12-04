@@ -16,6 +16,7 @@ from awavesq.application.project_session import ActiveProjectSession
 from awavesq.domain.project import Project, ProjectMeasurement
 from awavesq.application.ports.audio import AudioOutputDescriptor, UsbMicrophoneDescriptor
 from awavesq.infrastructure.project_storage import ProjectArchiveStorage
+from awavesq.infrastructure.microphone_calibration_store import MicrophoneCalibrationStore
 from awavesq.ui.main_window import AwaveSQMainWindow
 
 
@@ -274,4 +275,62 @@ def test_analysis_plot_preserves_mmm_invalid_frequency_gaps(application) -> None
     trace = window.analysis_plot.traces[0]
     assert any(not value for value in trace.valid_mask)
     assert any(value for value in trace.valid_mask)
+    window.close()
+
+
+
+def test_measurement_ui_resolves_calibration_for_selected_orientation(application, tmp_path) -> None:
+    store = MicrophoneCalibrationStore(tmp_path / "calibrations.json")
+    zero = tmp_path / "em01_0deg.txt"
+    ninety = tmp_path / "em01_90deg.txt"
+    zero.write_text("20 0\n100 0\n1000 0\n10000 0\n20000 0\n", encoding="utf-8")
+    ninety.write_text("20 1\n100 1\n1000 1\n10000 1\n20000 1\n", encoding="utf-8")
+    microphone = FakeUsbMicrophonePort().list_microphones()[0]
+    store.register(microphone, "0deg", zero)
+    store.register(microphone, "90deg", ninety)
+
+    window = AwaveSQMainWindow(
+        storage=ProjectArchiveStorage(),
+        usb_microphone_port=FakeUsbMicrophonePort(),
+        audio_output_port=FakeAudioOutputPort(),
+        calibration_store=store,
+    )
+    assert window.calibration_status_label.text() == "Калибровка: назначена"
+    assert "em01_0deg.txt" in window.microphone_calibration_detail_label.text()
+    assert "SHA-256 проверен" in window.microphone_calibration_detail_label.text()
+
+    window.calibration_orientation_combo.setCurrentIndex(1)
+    assert window.calibration_status_label.text() == "Калибровка: назначена"
+    assert "em01_90deg.txt" in window.microphone_calibration_detail_label.text()
+    assert window._selected_calibration.assignment.orientation == "90deg"
+    window.close()
+
+
+def test_measurement_ui_does_not_enable_auto_calibration_without_serial(application, tmp_path) -> None:
+    class NoSerialMicrophonePort:
+        def list_microphones(self):
+            device = FakeUsbMicrophonePort().list_microphones()[0]
+            return (
+                UsbMicrophoneDescriptor(
+                    device_id=device.device_id,
+                    name=device.name,
+                    sample_rates_hz=device.sample_rates_hz,
+                    input_channels=device.input_channels,
+                    usb_transport_id=device.usb_transport_id,
+                    manufacturer=device.manufacturer,
+                    product=device.product,
+                    vendor_id=device.vendor_id,
+                    product_id=device.product_id,
+                    serial_number=None,
+                ),
+            )
+
+    window = AwaveSQMainWindow(
+        storage=ProjectArchiveStorage(),
+        usb_microphone_port=NoSerialMicrophonePort(),
+        audio_output_port=FakeAudioOutputPort(),
+        calibration_store=MicrophoneCalibrationStore(tmp_path / "calibrations.json"),
+    )
+    assert not window.select_calibration_button.isEnabled()
+    assert "не назначен" in window.microphone_calibration_detail_label.text()
     window.close()
