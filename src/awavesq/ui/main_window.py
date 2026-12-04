@@ -47,6 +47,7 @@ from awavesq.application.use_cases.sweep import CreateSweepStimulus
 from awavesq.application.use_cases.sweep_acquisition import RunSweepAcquisition, AnalyzeAcquiredSweep
 from awavesq.core.sweep import SweepAnalysis, derive_group_delay_valid_mask
 from awavesq.application.use_cases.acoustic_preflight import RunAcousticPreflight
+from awavesq.application.use_cases.noise_preflight import NoisePreflightResult
 from awavesq.application.use_cases.auto_level_setup import AutoLevelSetup, AutoLevelSetupResult
 from awavesq.application.use_cases.audio_devices import OpenMeasurementAudioSession
 from awavesq.application.ports.assistant_conversation import AssistantConversationPort
@@ -1295,8 +1296,19 @@ class AwaveSQMainWindow(QMainWindow):
             )
             metrics = acquisition.capture_level_metrics
             analysis = result.get("analysis")
+            noise_preflight_result = result.get("noise_preflight_result")
             if analysis is not None:
-                self._persist_mmm_analysis(source_id, acquisition.sample_rate_hz, analysis)
+                if not isinstance(noise_preflight_result, NoisePreflightResult):
+                    self._on_measurement_run_failed(
+                        "MMM analysis was returned without its required noise-preflight evidence."
+                    )
+                    return
+                self._persist_mmm_analysis(
+                    source_id,
+                    acquisition.sample_rate_hz,
+                    analysis,
+                    noise_preflight_result=noise_preflight_result,
+                )
                 self.display_mmm_result(analysis)
                 self.navigation.setCurrentRow(2)
             summary = (
@@ -1305,7 +1317,12 @@ class AwaveSQMainWindow(QMainWindow):
                 f"RMS {metrics.rms_dbfs:.1f} dBFS, запас {metrics.headroom_db:.1f} dB. "
             )
             if analysis is not None:
-                summary += f"АЧХ рассчитана: {analysis.frequencies_hz.size} частотных точек."
+                summary += (
+                    f"АЧХ рассчитана: {analysis.frequencies_hz.size} частотных точек. "
+                    f"SNR gate пройден: {noise_preflight_result.valid_band_count}/"
+                    f"{noise_preflight_result.total_band_count} полос, порог "
+                    f"{noise_preflight_result.required_margin_db:g} dB."
+                )
             else:
                 summary += "Исходная запись добавлена в проект, но анализ отклонён: " + result.get("analysis_error", "неизвестная причина")
         else:
@@ -1450,7 +1467,14 @@ class AwaveSQMainWindow(QMainWindow):
         self._refresh()
         return measurement_id
 
-    def _persist_mmm_analysis(self, source_id: str, sample_rate_hz: int, result: MmmAnalysisResult) -> str:
+    def _persist_mmm_analysis(
+        self,
+        source_id: str,
+        sample_rate_hz: int,
+        result: MmmAnalysisResult,
+        *,
+        noise_preflight_result: NoisePreflightResult | None = None,
+    ) -> str:
         """Persist calibrated MMM response, masks and quality diagnostics."""
         valid = np.asarray(result.valid_mask, dtype=bool)
         coherence_valid = np.asarray(result.coherence_valid_mask, dtype=bool)
@@ -1478,6 +1502,26 @@ class AwaveSQMainWindow(QMainWindow):
                 "temporal_coherence", "coherence_valid", "resolution_confidence",
             ],
         }
+        if noise_preflight_result is not None:
+            noise = noise_preflight_result.analysis
+            diagnostics["noise_preflight"] = {
+                "passed": bool(noise_preflight_result.passed),
+                "required_margin_db": float(noise_preflight_result.required_margin_db),
+                "working_band_hz": [float(x) for x in noise_preflight_result.working_band_hz],
+                "valid_band_count": int(noise_preflight_result.valid_band_count),
+                "total_band_count": int(noise_preflight_result.total_band_count),
+                "failed_center_frequencies_hz": [
+                    float(x) for x in noise_preflight_result.failed_center_frequencies_hz
+                ],
+                "center_frequencies_hz": [
+                    float(x) for x in noise.center_frequencies_hz
+                ],
+                "margin_db": [
+                    float(x) if np.isfinite(x) else None for x in noise.margin_db
+                ],
+                "valid_mask": [bool(x) for x in noise.valid_mask],
+                "passed_mask": [bool(x) for x in noise.passed_mask],
+            }
         return self._register_acquired_measurement(
             name="MMM — рассчитанная АЧХ и качество",
             kind="response",
