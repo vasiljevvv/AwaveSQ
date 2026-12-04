@@ -5,7 +5,8 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from awavesq.core.crossover import design_electrical_crossover\nfrom awavesq.core.channel_response import (
+from awavesq.core.crossover import design_electrical_crossover
+from awavesq.core.channel_response import (
     apply_channel_controls,
     cascade_group_delay_ms,
 )
