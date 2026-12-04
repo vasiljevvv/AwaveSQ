@@ -228,6 +228,11 @@ class RunPeriodicAcquisition:
             # this use case does not unexpectedly tear down caller-owned streams.
             pass
 
+        if expected_playback_frame < target_frames:
+            raise RuntimeError(
+                "DAC callback timing does not cover the complete stimulus; acquisition rejected."
+            )
+
         capture_diagnostics = getattr(session.capture_stream, "diagnostics", None)
         playback_diagnostics = getattr(session.playback_stream, "diagnostics", None)
         if capture_diagnostics is not None and (
