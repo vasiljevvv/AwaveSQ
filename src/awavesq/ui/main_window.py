@@ -744,6 +744,10 @@ class AwaveSQMainWindow(QMainWindow):
         self.usb_microphone_combo.setEnabled(False)
         self.audio_output_combo.setEnabled(False)
         self.measurement_preflight_button.setEnabled(False)
+        self.measurement_mode_combo.setEnabled(False)
+        self.calibration_orientation_combo.setEnabled(False)
+        self.select_calibration_button.setEnabled(False)
+        self.refresh_audio_devices_button.setEnabled(False)
         self._acoustic_preflight_task = MeasurementTask(operation, parent=self)
         self._acoustic_preflight_task.completed.connect(self._on_acoustic_preflight_completed)
         self._acoustic_preflight_task.failed.connect(self._on_acoustic_preflight_failed)
@@ -790,6 +794,14 @@ class AwaveSQMainWindow(QMainWindow):
         self.usb_microphone_combo.setEnabled(True)
         self.audio_output_combo.setEnabled(True)
         self.measurement_preflight_button.setEnabled(True)
+        self.measurement_mode_combo.setEnabled(True)
+        self.calibration_orientation_combo.setEnabled(True)
+        self.select_calibration_button.setEnabled(
+            self._calibration_store is not None
+            and self._selected_microphone is not None
+            and bool(self._selected_microphone.serial_number)
+        )
+        self.refresh_audio_devices_button.setEnabled(True)
 
     def _check_measurement_compatibility(self) -> None:
         microphone = self._selected_microphone_descriptor()
