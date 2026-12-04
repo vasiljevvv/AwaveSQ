@@ -15,7 +15,7 @@ from uuid import uuid4
 
 import numpy as np
 
-from PySide6.QtCore import Qt, QRectF
+from PySide6.QtCore import Qt, QRectF, QTimer
 from PySide6.QtGui import QColor, QPainter, QPen, QBrush
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -281,7 +281,10 @@ class AwaveSQMainWindow(QMainWindow):
         apply_dark_theme(self)
         self._refresh()
         if self._usb_microphone_port is not None and self._audio_output_port is not None:
-            self._refresh_audio_devices()
+            # PortAudio capability probes and Windows PnP/PowerShell enumeration
+            # can take several seconds. Never run them inside the constructor:
+            # let Qt display the main window before starting device discovery.
+            QTimer.singleShot(0, self._refresh_audio_devices)
 
     def closeEvent(self, event) -> None:
         """Do not destroy a live audio worker or its device streams."""
