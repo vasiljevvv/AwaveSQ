@@ -51,6 +51,52 @@ function Assert-OllamaSignature {
         throw "Ollama executable signer does not match the expected publisher."
     }
 }
+function Test-HttpsEndpoint {
+    param(
+        [Parameter(Mandatory = $true)][string]$Uri,
+        [Parameter(Mandatory = $true)][string]$Purpose
+    )
+    $parsedUri = [Uri]$Uri
+    $hostName = $parsedUri.DnsSafeHost
+    try {
+        $addresses = [System.Net.Dns]::GetHostAddresses($hostName)
+        if (-not $addresses -or $addresses.Count -eq 0) {
+            throw "DNS returned no addresses."
+        }
+        Write-Log ("DNS OK for {0}: {1}" -f $hostName, (($addresses | ForEach-Object { $_.IPAddressToString }) -join ", "))
+    } catch {
+        throw ("DNS lookup failed for {0} ({1}): {2}" -f $hostName, $Purpose, $_.Exception.Message)
+    }
+
+    try {
+        $request = [System.Net.HttpWebRequest]::Create($Uri)
+        $request.Method = "HEAD"
+        $request.Timeout = 15000
+        $request.ReadWriteTimeout = 15000
+        $request.AllowAutoRedirect = $true
+        $response = $request.GetResponse()
+        try {
+            Write-Log ("HTTPS OK for {0} ({1}): HTTP {2}" -f $hostName, $Purpose, [int]$response.StatusCode)
+        } finally {
+            $response.Close()
+        }
+    } catch [System.Net.WebException] {
+        $response = $_.Exception.Response
+        if ($null -ne $response) {
+            try {
+                Write-Log ("HTTPS reachable for {0} ({1}): HTTP {2}" -f $hostName, $Purpose, [int]$response.StatusCode)
+            } finally {
+                $response.Close()
+            }
+        } else {
+            $detail = $_.Exception.Message
+            if ($_.Exception.InnerException) {
+                $detail += " Inner: " + $_.Exception.InnerException.Message
+            }
+            throw ("HTTPS/TLS request failed for {0} ({1}): {2}" -f $hostName, $Purpose, $detail)
+        }
+    }
+}
 function Install-Ollama {
     $downloadPath = Join-Path $env:TEMP ("OllamaSetup-" + [guid]::NewGuid().ToString("N") + ".exe")
     try {
@@ -109,6 +155,8 @@ try {
         Write-Log "Model $Model is already present; no download is needed."
     } else {
         Write-AgentStatus -State "downloading_model" -Stage "model" -Message "Загрузка модели $Model…" -Progress 0
+        Write-Log "Checking DNS and HTTPS access to the Ollama model registry."
+        Test-HttpsEndpoint -Uri "https://registry.ollama.ai/" -Purpose "Ollama model registry"
         Write-Log "Downloading $Model. This may take several minutes and requires an internet connection."
         $attempt = 0
         $downloaded = $false
@@ -146,6 +194,10 @@ try {
 } catch {
     $failureMessage = $_.Exception.Message
     Write-AgentStatus -State "error" -Stage "error" -Message $failureMessage
+    Write-Log ("Failure type: " + $_.Exception.GetType().FullName)
+    if ($_.Exception.InnerException) {
+        Write-Log ("Inner failure: " + $_.Exception.InnerException.Message)
+    }
     Write-Log ("Automatic agent setup did not complete: " + $failureMessage)
     Write-Log "AwaveSQ remains installed. Use the Retry button in AwaveSQ or re-run install_local_agent.ps1; see the log for details."
     exit 0
