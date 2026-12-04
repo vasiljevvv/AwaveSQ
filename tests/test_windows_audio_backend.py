@@ -49,6 +49,7 @@ class FakeAudioApi:
                 "max_input_channels": 2,
                 "max_output_channels": 0,
                 "default_samplerate": 48_000,
+                "hostapi": 0,
             },
             {
                 "name": "Laptop Speakers",
@@ -70,7 +71,7 @@ class FakeAudioApi:
         return self.devices
 
     def query_hostapis(self) -> list[dict[str, Any]]:
-        return [{"name": "Windows WASAPI"}]
+        return [{"name": "Windows WASAPI"}, {"name": "MME"}]
 
     def check_input_settings(self, **kwargs: Any) -> None:
         if kwargs["samplerate"] in self.reject_rates:
@@ -199,3 +200,19 @@ def test_backend_opens_streams_and_closes_on_start_failure(monkeypatch: pytest.M
     assert playback.write(np.zeros((256, 2), dtype=np.float32)) == 1
     playback.close()
     assert audio.streams[1].closed
+
+
+
+def test_backend_ignores_non_wasapi_duplicate_devices(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(platform, "system", lambda: "Windows")
+    audio = FakeAudioApi()
+    audio.devices.append({
+        "name": "USB Measurement Mic",
+        "max_input_channels": 2,
+        "max_output_channels": 0,
+        "default_samplerate": 48_000,
+        "hostapi": 1,
+    })
+    backend = WindowsAudioBackend(audio_api=audio, pnp_enumerator=FakePnp())
+    microphones = backend.list_microphones()
+    assert len(microphones) == 1
