@@ -916,6 +916,8 @@ def test_sweep_analysis_dataset_is_saved_and_restored(application, tmp_path) -> 
         samples=np.column_stack((result.impulse_time_seconds, result.impulse_response)),
         source_measurement_id=source_id,
         data_role="sweep_impulse",
+        timing_reference_id=result.timing_reference_id,
+        timing_session_id=result.timing_session_id,
         analysis_metadata={"format": "awavesq.sweep-impulse.v1", "arrival_delay_ms": 2.5},
     )
     stored = window._measurement_arrays[analysis_id]
