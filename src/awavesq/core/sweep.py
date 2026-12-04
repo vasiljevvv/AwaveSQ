@@ -134,23 +134,20 @@ class SweepAnalysis:
             if group_delay_mask.shape != self.frequencies_hz.shape:
                 raise ValueError("Sweep group-delay validity mask must match the frequency axis.")
         else:
-            group_delay_mask = (
-                np.isfinite(self.group_delay_ms)
-                & np.isfinite(self.frequencies_hz)
-                & (self.frequencies_hz > 0.0)
-            )
-            if self.phase_valid_mask is not None:
-                phase_mask = self.phase_valid_mask
-                derivative_support = phase_mask.copy()
-                if phase_mask.size < 2:
-                    derivative_support[:] = False
-                else:
-                    derivative_support[0] &= phase_mask[1]
-                    derivative_support[-1] &= phase_mask[-2]
-                    if phase_mask.size > 2:
-                        derivative_support[1:-1] &= phase_mask[:-2] & phase_mask[2:]
-                group_delay_mask &= derivative_support
-        group_delay_mask &= np.isfinite(self.group_delay_ms) & (self.frequencies_hz > 0.0)
+            group_delay_mask = np.ones(self.frequencies_hz.shape, dtype=bool)
+        if self.phase_valid_mask is not None:
+            phase_mask = self.phase_valid_mask
+            derivative_support = phase_mask.copy()
+            if phase_mask.size < 2:
+                derivative_support[:] = False
+            else:
+                derivative_support[0] &= phase_mask[1]
+                derivative_support[-1] &= phase_mask[-2]
+                if phase_mask.size > 2:
+                    derivative_support[1:-1] &= phase_mask[:-2] & phase_mask[2:]
+            group_delay_mask &= derivative_support
+        group_delay_mask &= np.isfinite(self.group_delay_ms) & np.isfinite(self.frequencies_hz)
+        group_delay_mask &= self.frequencies_hz > 0.0
         group_delay_mask.setflags(write=False)
         object.__setattr__(self, "group_delay_valid_mask", group_delay_mask)
         if self.calibration_source is not None and (
