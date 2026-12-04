@@ -6,7 +6,7 @@ from dataclasses import dataclass
 import math
 
 from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen
+from PySide6.QtGui import QColor, QPaintEvent, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QSizePolicy, QWidget
 
 
@@ -124,7 +124,7 @@ class XYPlot(QWidget):
     def _y_position(self, value: float, rect: QRectF) -> float:
         return rect.bottom() - (value - self._y_min) / (self._y_max - self._y_min) * rect.height()
 
-    def paintEvent(self, event) -> None:
+    def paintEvent(self, event: QPaintEvent) -> None:
         del event
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
