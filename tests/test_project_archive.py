@@ -11,6 +11,7 @@ import pytest
 from awavesq.domain.dsp import (
     DspAllPassBand,
     DspChannelConfig,
+    DspCrossoverFilter,
     DspEqBand,
     DspProfile,
     DspShelfBand,
@@ -51,6 +52,8 @@ def _project() -> tuple[Project, dict[str, np.ndarray]]:
                         shelf_bands=(DspShelfBand("high_shelf", 8_000.0, 1.5, 0.8),),
                         all_pass_bands=(DspAllPassBand(700.0, 0.9),),
                         phase_rotation_deg=126.0,
+                        high_pass=DspCrossoverFilter("high_pass", 400.0, "linkwitz_riley", 24),
+                        low_pass=DspCrossoverFilter("low_pass", 18_000.0, "butterworth", 12),
                     ),
                 ),
             ),
