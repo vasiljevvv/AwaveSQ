@@ -561,10 +561,11 @@ def test_analysis_workspace_prioritizes_graph_area_and_compact_controls(applicat
     assert window.audio_status_label.isHidden()
     assert window.calibration_status_label.isHidden()
     assert window.dsp_status_label.isHidden()
-    assert window.analysis_tabs.count() == 3
+    assert window.analysis_tabs.count() == 4
     assert window.analysis_tabs.tabText(0) == "АЧХ"
     assert window.analysis_tabs.tabText(1) == "Фаза"
-    assert window.analysis_tabs.tabText(2) == "Импульсная"
+    assert window.analysis_tabs.tabText(2) == "Групповая задержка"
+    assert window.analysis_tabs.tabText(3) == "Импульсная"
     assert window.analysis_autoscale_button.text() == "Автомасштаб dB"
     assert window.analysis_autoscale_button.isEnabled()
     assert window.analysis_reset_button.text() == "Сброс масштаба"
@@ -608,6 +609,9 @@ def test_sweep_analysis_is_rendered_in_analysis_workspace(application) -> None:
     assert window.analysis_plot.traces[0].label == "Sweep"
     assert len(window.phase_plot.traces) == 1
     assert window.phase_plot.traces[0].label == "Sweep — фаза"
+    assert len(window.group_delay_plot.traces) == 1
+    assert window.group_delay_plot.traces[0].label == "Sweep — групповая задержка"
+    assert window.group_delay_plot.traces[0].valid_mask == (True, True, True)
     assert window.phase_plot.traces[0].valid_mask == (True, True, False)
     np.testing.assert_allclose(
         window.phase_plot.traces[0].y_values[:2], np.degrees(np.array([0.1, 0.2]))
@@ -723,6 +727,8 @@ def test_sweep_analysis_dataset_is_saved_and_restored(application, tmp_path) -> 
     assert len(reopened.analysis_plot.traces) == 1
     assert len(reopened.phase_plot.traces) == 1
     assert reopened.phase_plot.traces[0].valid_mask == (True, True, False)
+    assert len(reopened.group_delay_plot.traces) == 1
+    assert reopened.group_delay_plot.traces[0].valid_mask == (True, True, True)
     assert len(reopened.impulse_plot.traces) == 1
     np.testing.assert_array_equal(reopened.impulse_plot.traces[0].x_values, result.impulse_time_seconds * 1000.0)
     np.testing.assert_array_equal(reopened.impulse_plot.traces[0].y_values, result.impulse_response)
