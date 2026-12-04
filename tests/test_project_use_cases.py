@@ -85,7 +85,7 @@ def test_store_autoeq_result_persists_provenance_filters_and_response_trace(tmp_
         filters=(),
         initial_rms_error_db=1.0,
         final_rms_error_db=0.5,
-        peak_boost_db=0.5,
+        peak_boost_db=30.0,
         recommended_preamp_db=-30.0,
         converged=True,
         optimizer_evaluations=12,
