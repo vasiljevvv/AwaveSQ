@@ -177,10 +177,21 @@ def test_awave_a10d_delay_accepts_exact_15_ms_limit() -> None:
     assert channel.delay_ms == 15.0
 
 
-@pytest.mark.parametrize("delay_ms", [-0.001, 15.000001, 100.0])
-def test_awave_a10d_delay_rejects_values_outside_0_to_15_ms(delay_ms: float) -> None:
-    with pytest.raises(ValueError, match="0..15 ms"):
-        DspChannelConfig("left", delay_ms=delay_ms)
+def test_vendor_neutral_dsp_channel_allows_delay_above_a10d_limit() -> None:
+    channel = DspChannelConfig("future-dsp", delay_ms=100.0)
+    assert channel.delay_ms == 100.0
+
+
+def test_vendor_neutral_dsp_channel_rejects_negative_delay() -> None:
+    with pytest.raises(ValueError, match="finite and non-negative"):
+        DspChannelConfig("invalid", delay_ms=-0.001)
+
+
+@pytest.mark.parametrize("delay_ms", [15.000001, 100.0])
+def test_awave_a10d_capabilities_reject_delay_above_hardware_limit(delay_ms: float) -> None:
+    channel = DspChannelConfig("left", delay_ms=delay_ms)
+    with pytest.raises(ValueError, match="must not exceed 15 ms"):
+        AWAVE_A10D_CAPABILITIES.validate_channel(channel)
 
 
 
