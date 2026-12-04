@@ -510,16 +510,21 @@ def test_analysis_workspace_prioritizes_graph_area_and_compact_controls(applicat
 
     assert window.pages.currentIndex() == 2
     assert window.inspector_dock.isHidden()
+    assert window.audio_status_label.isHidden()
+    assert window.calibration_status_label.isHidden()
+    assert window.dsp_status_label.isHidden()
     assert window.analysis_tabs.count() == 3
     assert window.analysis_tabs.tabText(0) == "АЧХ"
     assert window.analysis_tabs.tabText(1) == "Фаза"
     assert window.analysis_tabs.tabText(2) == "Импульсная"
-    assert window.analysis_autoscale_button.isVisible() is False or window.analysis_autoscale_button.text() == "Автомасштаб dB"
+    assert window.analysis_autoscale_button.text() == "Автомасштаб dB"
+    assert window.analysis_autoscale_button.isEnabled()
     assert window.analysis_reset_button.text() == "Сброс масштаба"
     assert window.minimumWidth() <= 900
 
     window.navigation.setCurrentRow(0)
     assert not window.inspector_dock.isHidden()
+    assert not window.audio_status_label.isHidden()
     window.close()
 
 def test_sweep_analysis_is_rendered_in_analysis_workspace(application) -> None:
