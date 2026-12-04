@@ -35,6 +35,7 @@ class FakeStream:
         self.channels = channels
         self.callback_repeats = 1
         self.callback_output: bytes | None = None
+        self.callback_outputs: list[bytes] = []
 
     def start(self) -> None:
         self.started = True
@@ -56,6 +57,7 @@ class FakeStream:
                     ),
                 )
                 self.callback_output = bytes(callback_buffer)
+                self.callback_outputs.append(self.callback_output)
 
     def read(self, frames: int) -> tuple[bytes, bool]:
         return self.raw, self.overflow
@@ -136,10 +138,11 @@ class FakeAudioApi:
         raw = np.zeros((2, channels), dtype=np.float32).tobytes()
         stream = FakeStream(
             raw=raw,
-            underflow=True,
+            underflow=False,
             callback=kwargs.get("callback"),
             channels=channels,
         )
+        stream.callback_repeats = 2
         self.streams.append(stream)
         return stream
 
@@ -266,13 +269,21 @@ def test_backend_opens_streams_and_closes_on_start_failure(monkeypatch: pytest.M
     assert timing.dac_time_ns == 1_020_000_000
     assert timing.stream_current_time_ns == 1_010_000_000
     assert timing.callback_monotonic_ns > 0
-    assert timing.underflowed
-    assert audio.streams[1].callback_output is not None
+    assert not timing.underflowed
+    second_timing = playback.read_timing_block(timeout_seconds=0.1)
+    assert second_timing.first_frame_index == 2
+    assert second_timing.underflowed
+    assert len(audio.streams[1].callback_outputs) == 2
     np.testing.assert_allclose(
-        np.frombuffer(audio.streams[1].callback_output, dtype=np.float32),
+        np.frombuffer(audio.streams[1].callback_outputs[0], dtype=np.float32),
         [0.1, -0.1, 0.2, -0.2],
     )
+    np.testing.assert_allclose(
+        np.frombuffer(audio.streams[1].callback_outputs[1], dtype=np.float32),
+        [0.0, 0.0, 0.0, 0.0],
+    )
     assert playback.diagnostics.underrun_blocks == 1
+    assert playback.diagnostics.underrun_frames == 2
     playback.close()
     assert audio.streams[1].closed
 
