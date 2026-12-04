@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from PySide6.QtGui import QFont, QFontDatabase, QRawFont
 
 DARK_STYLESHEET = """
@@ -53,12 +55,28 @@ _PREFERRED_FONTS = (
     "Microsoft Sans Serif",
     "Noto Sans",
     "DejaVu Sans",
+    "Noto Sans",
 )
 _REQUIRED_GLYPHS = tuple(map(ord, "АяЁё№"))
 
 
+def _register_bundled_font() -> None:
+    """Register the bundled Noto Sans font when packaged with the application."""
+    font_path = (
+        Path(__file__).resolve().parents[1]
+        / "assets"
+        / "fonts"
+        / "NotoSans[wdth,wght].ttf"
+    )
+    if font_path.is_file():
+        font_id = QFontDatabase.addApplicationFont(str(font_path))
+        if font_id < 0:
+            raise RuntimeError(f"Could not load bundled UI font: {font_path}")
+
+
 def resolve_ui_font_family() -> str:
-    """Return an installed font with verified Latin and Russian glyph coverage."""
+    """Return a font with verified Latin and Russian glyph coverage."""
+    _register_bundled_font()
     available = set(QFontDatabase().families())
     for family in _PREFERRED_FONTS:
         if family not in available:
