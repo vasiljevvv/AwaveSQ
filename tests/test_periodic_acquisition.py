@@ -1,0 +1,113 @@
+from __future__ import annotations
+
+import numpy as np
+import pytest
+
+from awavesq.application.ports.audio import (
+    AudioCaptureBlock,
+    AudioOutputDescriptor,
+    AudioPlaybackTimingBlock,
+    UsbMicrophoneDescriptor,
+)
+from awavesq.application.use_cases.audio_devices import MeasurementAudioSession
+from awavesq.application.use_cases.periodic_acquisition import RunPeriodicAcquisition
+
+
+class FakeCapture:
+    def __init__(self, blocks):
+        self.blocks = iter(blocks)
+        self.diagnostics = type("Diagnostics", (), {
+            "dropped_blocks": 0, "dropped_frames": 0, "malformed_blocks": 0
+        })()
+
+    def read_block(self, timeout_seconds=5.0):
+        return next(self.blocks)
+
+    def close(self):
+        pass
+
+
+class FakePlayback:
+    def __init__(self):
+        self.started = False
+        self.blocks = []
+        self.timing_index = 0
+        self.diagnostics = type("Diagnostics", (), {
+            "dropped_input_blocks": 0, "dropped_input_frames": 0,
+            "underrun_blocks": 0, "underrun_frames": 0, "dropped_timing_blocks": 0
+        })()
+
+    def write(self, frames):
+        self.blocks.append(np.array(frames, copy=True))
+        return 0
+
+    def start(self):
+        self.started = True
+
+    def read_timing_block(self, timeout_seconds=5.0):
+        raise TimeoutError("no queued callback timing")
+
+    def close(self):
+        pass
+
+
+def make_block(index: int, size: int = 8, *, overflow: bool = False):
+    return AudioCaptureBlock(
+        samples=np.full(size, index / 10, dtype=np.float32),
+        first_frame_index=index * size,
+        adc_time_ns=(index * size) * 1_000_000_000 // 48_000 + 1,
+        stream_current_time_ns=(index * size) * 1_000_000_000 // 48_000 + 1,
+        callback_monotonic_ns=index + 1,
+        overflowed=overflow,
+    )
+
+
+def make_session(capture, playback):
+    mic = UsbMicrophoneDescriptor(
+        device_id="usb-mic", name="USB measurement mic",
+        sample_rates_hz=(48_000,), input_channels=1,
+        usb_transport_id=r"USB\\VID_1234&PID_5678\\SERIAL",
+    )
+    output = AudioOutputDescriptor(
+        device_id="output", name="DSP output",
+        sample_rates_hz=(48_000,), output_channels=2,
+    )
+    return MeasurementAudioSession(
+        microphone=mic, output=output, sample_rate_hz=48_000,
+        microphone_channel=0, output_channels=2,
+        capture_stream=capture, playback_stream=playback,
+    )
+
+
+def test_periodic_acquisition_prerolls_then_captures_requested_frames():
+    capture = FakeCapture([make_block(i) for i in range(5)])
+    playback = FakePlayback()
+    result = RunPeriodicAcquisition().execute(
+        make_session(capture, playback),
+        np.array([0.1, -0.1, 0.0, 0.05], dtype=np.float32),
+        duration_seconds=16 / 48_000,
+        block_size_frames=8,
+        active_output_channel=1,
+        preload_blocks=1,
+    )
+    assert playback.started
+    assert result.pre_roll_samples.size == 8
+    assert result.measured_samples.size == 16
+    assert result.capture_block_count == 2
+    assert result.actual_capture_duration_seconds == pytest.approx(16 / 48_000)
+    assert np.all(playback.blocks[0][:, 0] == 0.0)
+    np.testing.assert_allclose(playback.blocks[0][:, 1], [0.1, -0.1, 0.0, 0.05] * 2)
+
+
+def test_periodic_acquisition_rejects_capture_overflow_before_playback():
+    capture = FakeCapture([make_block(0, overflow=True)])
+    playback = FakePlayback()
+    with pytest.raises(RuntimeError, match="overflow"):
+        RunPeriodicAcquisition().execute(
+            make_session(capture, playback),
+            np.ones(16, dtype=np.float32),
+            duration_seconds=8 / 48_000,
+            block_size_frames=8,
+            active_output_channel=0,
+        )
+    assert not playback.started
