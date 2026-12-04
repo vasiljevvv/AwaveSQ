@@ -404,6 +404,7 @@ class AnalyzeAcquiredMmm:
             noise_preflight_result=noise_result,
         )
 
+
 @dataclass(frozen=True, slots=True)
 class MmmMeasurementRunResult:
     """Raw MMM acquisition plus an analysis accepted by the noise-quality gate."""
@@ -430,6 +431,7 @@ class MmmMeasurementRunResult:
                 raise ValueError("Accepted MMM analysis requires a passing noise-preflight result.")
             if self.analysis_error is not None:
                 raise ValueError("Accepted MMM analysis cannot include an analysis error.")
+
 
 
 class RunMmmMeasurement:
