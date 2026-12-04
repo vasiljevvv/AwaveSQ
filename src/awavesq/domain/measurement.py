@@ -92,6 +92,17 @@ class MmmSettings:
             raise TypeError("hop_length_samples must be an integer.")
         if not 1 <= self.hop_length_samples <= self.segment_length_samples:
             raise ValueError("hop_length_samples must be in 1..segment_length_samples.")
+        minimum_duration = mmm_capture_duration_seconds(
+            self.acquisition.sample_rate_hz,
+            self.segment_length_samples,
+            self.hop_length_samples,
+            2,
+        )
+        if self.duration_seconds < minimum_duration:
+            raise ValueError(
+                f"duration_seconds must be at least {minimum_duration:.6f} seconds "
+                "to contain two complete overlapping MMM frames."
+            )
         if self.window_type not in ("rectangular", "hann"):
             raise ValueError("MMM window_type must be 'rectangular' or 'hann'.")
         if not all(math.isfinite(value) for value in (self.reference_band_low_hz, self.reference_band_high_hz)):
