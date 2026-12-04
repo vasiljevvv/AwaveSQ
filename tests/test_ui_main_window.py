@@ -14,6 +14,7 @@ from PySide6.QtWidgets import QApplication, QLabel
 
 from awavesq.application.project_session import ActiveProjectSession
 from awavesq.domain.project import Project, ProjectMeasurement
+from awavesq.application.ports.audio import AudioOutputDescriptor, UsbMicrophoneDescriptor
 from awavesq.infrastructure.project_storage import ProjectArchiveStorage
 from awavesq.ui.main_window import AwaveSQMainWindow
 
@@ -24,6 +25,69 @@ def application():
     if app is None:
         app = QApplication([])
     return app
+
+
+
+
+class FakeUsbMicrophonePort:
+    def list_microphones(self):
+        return (
+            UsbMicrophoneDescriptor(
+                device_id="SWD\\\\MMDEVAPI\\\\USB-MIC",
+                name="USB Measurement Microphone",
+                sample_rates_hz=(48_000, 96_000),
+                input_channels=1,
+                usb_transport_id="USB\\\\VID_1234&PID_5678\\\\SERIAL",
+                vendor_id=0x1234,
+                product_id=0x5678,
+            ),
+        )
+
+
+class FakeAudioOutputPort:
+    def list_outputs(self):
+        return (
+            AudioOutputDescriptor(
+                device_id="portaudio:2",
+                name="Laptop Speakers",
+                sample_rates_hz=(48_000,),
+                output_channels=2,
+            ),
+        )
+
+
+def test_measurement_workspace_lists_usb_mic_and_independent_playback(application) -> None:
+    window = AwaveSQMainWindow(
+        storage=ProjectArchiveStorage(),
+        usb_microphone_port=FakeUsbMicrophonePort(),
+        audio_output_port=FakeAudioOutputPort(),
+    )
+
+    assert window.usb_microphone_combo.count() == 1
+    assert window.audio_output_combo.count() == 1
+    assert window.selected_audio_device_ids() == (
+        "SWD\\\\MMDEVAPI\\\\USB-MIC",
+        "portaudio:2",
+    )
+    assert "USB-микрофонов: 1" in window.audio_devices_detail_label.text()
+    assert "потоки не открыты" in window.audio_status_label.toolTip()
+
+    window.close()
+
+
+def test_measurement_workspace_refresh_handles_device_enumeration_error(application) -> None:
+    class FailingUsbPort:
+        def list_microphones(self):
+            raise RuntimeError("PnP enumeration failed")
+
+    window = AwaveSQMainWindow(
+        storage=ProjectArchiveStorage(),
+        usb_microphone_port=FailingUsbPort(),
+        audio_output_port=FakeAudioOutputPort(),
+    )
+    assert "PnP enumeration failed" in window.audio_devices_detail_label.text()
+    assert window.audio_status_label.text() == "Audio I/O: ошибка обнаружения"
+    window.close()
 
 
 def test_main_window_starts_without_fabricated_project(application) -> None:
