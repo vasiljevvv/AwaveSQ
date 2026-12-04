@@ -1266,6 +1266,52 @@ class AwaveSQMainWindow(QMainWindow):
             speaker_id, speaker_class, speaker_name = None, "wideband", "Широкополосный"
             speaker_hpf_hz, speaker_lpf_hz, speaker_side = None, None, None
         active_output_channel = 1 if speaker_side == "right" else 0
+        reference_speaker_id: str | None = None
+        reference_speaker_name = "Правый выход"
+        reference_side = "right"
+        marker_channel = 1
+        sweep_channel = 0
+        timing_reference_id: str | None = None
+        timing_session_id: str | None = None
+        if mode == "sweep":
+            reference_key = self.sweep_reference_speaker_combo.currentData()
+            reference_selection = self._sweep_reference_speaker_options.get(reference_key)
+            if reference_selection is not None:
+                reference_speaker_id, reference_speaker_name, reference_side = reference_selection
+            if speaker_id is not None and speaker_id == reference_speaker_id:
+                QMessageBox.warning(
+                    self,
+                    "Sweep: неверная маршрутизация",
+                    "Измеряемый и опорный динамики должны быть разными. "
+                    "Выберите другой измеряемый динамик или другой опорный динамик.",
+                )
+                return
+            marker_channel = 1 if reference_side == "right" else 0
+            sweep_channel = 1 - marker_channel
+            reference_identity = (
+                reference_speaker_id if reference_speaker_id is not None
+                else f"unassigned-{reference_side}"
+            )
+            timing_reference_id = (
+                f"{output_device_id}:marker-channel:{marker_channel}:speaker:{reference_identity}"
+            )
+            session_context = (
+                output_device_id,
+                microphone_id,
+                0,
+                calibration_hash,
+                orientation,
+                preferred_rate,
+                reference_identity,
+                marker_channel,
+                sweep_channel,
+            )
+            timing_session_id = self._sweep_session_for_context(session_context)
+            self.sweep_session_hint.setText(
+                f"Текущая сессия {timing_session_id[:8]}… · опорный динамик: "
+                f"{reference_speaker_name} · маркерный канал: {marker_channel + 1}. "
+                "Не перемещайте микрофон до завершения серии."
+            )
 
         def operation(cancel_event):
             if cancel_event.is_set():
@@ -1321,6 +1367,7 @@ class AwaveSQMainWindow(QMainWindow):
                     }
                 settings = SweepSettings(
                     sample_rate_hz=preferred_rate,
+                    sweep_channel=sweep_channel,
                     end_frequency_hz=min(20_000.0, preferred_rate * 0.45),
                     marker_end_hz=min(12_000.0, preferred_rate * 0.40),
                 )
@@ -1330,30 +1377,49 @@ class AwaveSQMainWindow(QMainWindow):
                     block_size_frames=1_024,
                     active_output_channels=(0, 1),
                 )
-                session_id = str(uuid4())
                 try:
                     analysis = AnalyzeAcquiredSweep().execute(
                         acquisition, stimulus,
-                        timing_reference_id=f"{output_device_id}:stereo-marker",
-                        timing_session_id=session_id,
-                        calibration=(
-                            calibration_curve
-                        ),
+                        timing_reference_id=timing_reference_id,
+                        timing_session_id=timing_session_id,
+                        calibration=calibration_curve,
                     )
                     return {
-                        "mode": "sweep", "acquisition": acquisition, "analysis": analysis,
-                        "timing_reference_id": f"{output_device_id}:stereo-marker",
-                        "timing_session_id": session_id,
+                        "mode": "sweep",
+                        "acquisition": acquisition,
+                        "analysis": analysis,
+                        "timing_reference_id": timing_reference_id,
+                        "timing_session_id": timing_session_id,
                         "calibration_file_sha256": calibration_hash,
                         "orientation_degrees": orientation,
+                        "speaker_id": speaker_id,
+                        "speaker_name": speaker_name,
+                        "speaker_class": speaker_class,
+                        "speaker_side": speaker_side,
+                        "reference_speaker_id": reference_speaker_id,
+                        "reference_speaker_name": reference_speaker_name,
+                        "reference_side": reference_side,
+                        "marker_channel": marker_channel,
+                        "sweep_channel": sweep_channel,
                     }
                 except (ValueError, RuntimeError) as exc:
                     return {
-                        "mode": "sweep", "acquisition": acquisition, "analysis_error": str(exc),
-                        "timing_reference_id": f"{output_device_id}:stereo-marker",
-                        "timing_session_id": session_id,
+                        "mode": "sweep",
+                        "acquisition": acquisition,
+                        "analysis_error": str(exc),
+                        "timing_reference_id": timing_reference_id,
+                        "timing_session_id": timing_session_id,
                         "calibration_file_sha256": calibration_hash,
                         "orientation_degrees": orientation,
+                        "speaker_id": speaker_id,
+                        "speaker_name": speaker_name,
+                        "speaker_class": speaker_class,
+                        "speaker_side": speaker_side,
+                        "reference_speaker_id": reference_speaker_id,
+                        "reference_speaker_name": reference_speaker_name,
+                        "reference_side": reference_side,
+                        "marker_channel": marker_channel,
+                        "sweep_channel": sweep_channel,
                     }
             finally:
                 session.close()
