@@ -460,8 +460,6 @@ class AwaveSQMainWindow(QMainWindow):
             color=color,
         )
         self.analysis_plot.set_traces((*self.analysis_plot.traces, trace))
-        self.phase_plot.set_traces(())
-        self.impulse_plot.set_traces(())
         valid_count = int(np.count_nonzero(result.valid_mask))
         total_count = int(result.valid_mask.size)
         coherence_count = int(np.count_nonzero(result.coherence_valid_mask))
