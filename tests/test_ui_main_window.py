@@ -574,6 +574,15 @@ def test_sweep_analysis_dataset_is_saved_and_restored(application, tmp_path) -> 
         magnitude_valid_mask=np.array([True, True, True]),
     )
     analysis_id = window._persist_sweep_analysis(source_id, 48_000, result)
+    impulse_id = window._register_acquired_measurement(
+        name="Sweep IR time series",
+        kind="impulse",
+        sample_rate_hz=48_000,
+        samples=np.column_stack((result.impulse_time_seconds, result.impulse_response)),
+        source_measurement_id=source_id,
+        data_role="sweep_impulse",
+        analysis_metadata={"format": "awavesq.sweep-impulse.v1", "arrival_delay_ms": 2.5},
+    )
     stored = window._measurement_arrays[analysis_id]
     assert stored.shape == (3, 6)
     np.testing.assert_array_equal(stored[:, 2], result.phase_rad)
@@ -591,6 +600,11 @@ def test_sweep_analysis_dataset_is_saved_and_restored(application, tmp_path) -> 
     restored_record = next(item for item in reopened.active_project.measurements if item.measurement_id == analysis_id)
     assert restored_record.source_measurement_id == source_id
     assert restored_record.data_role == "sweep_analysis"
+    restored_ir = next(item for item in reopened.active_project.measurements if item.measurement_id == impulse_id)
+    assert restored_ir.data_role == "sweep_impulse"
+    np.testing.assert_array_equal(reopened._measurement_arrays[impulse_id][:, 0], result.impulse_time_seconds)
+    np.testing.assert_array_equal(reopened._measurement_arrays[impulse_id][:, 1], result.impulse_response)
     assert "дрейф 3.0 ppm" in reopened.analysis_quality_label.text()
+    assert "IR из проекта" in reopened.analysis_quality_label.text()
     window.close()
     reopened.close()
