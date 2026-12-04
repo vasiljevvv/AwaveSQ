@@ -3,22 +3,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 import hashlib
+import math
+from numbers import Real
 
 import numpy as np
-
-from awavesq.core.calibration import CalibrationCurve
-
-
-def _validate_required_mmm_noise_margin(value: object) -> float:
-    if isinstance(value, (bool, np.bool_)) or not isinstance(
-        value, (Real, np.integer, np.floating)
-    ):
-        raise TypeError("Required MMM noise margin must be a real numeric value.")
-    margin = float(value)
-    if not math.isfinite(margin) or not 30.0 <= margin <= 60.0:
-        raise ValueError("Required MMM noise margin must be in the range 30..60 dB.")
-    return margin
-
 
 from awavesq.application.use_cases.audio_devices import MeasurementAudioSession
 from awavesq.application.use_cases.periodic_acquisition import (
@@ -49,6 +37,17 @@ from awavesq.domain.measurement import (
     mmm_averaging_preset,
     mmm_capture_duration_seconds,
 )
+
+
+def _validate_required_mmm_noise_margin(value: object) -> float:
+    if isinstance(value, (bool, np.bool_)) or not isinstance(
+        value, (Real, np.integer, np.floating)
+    ):
+        raise TypeError("Required MMM noise margin must be a real numeric value.")
+    margin = float(value)
+    if not math.isfinite(margin) or not 30.0 <= margin <= 60.0:
+        raise ValueError("Required MMM noise margin must be in the range 30..60 dB.")
+    return margin
 
 
 @dataclass(frozen=True, slots=True)
