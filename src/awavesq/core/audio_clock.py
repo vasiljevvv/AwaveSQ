@@ -170,9 +170,10 @@ class AudioSampleTimelineEstimator:
         self._observations: list[tuple[int, int]] = []
 
     def add_observation(self, frame_index: int, sample_monotonic_ns: int) -> None:
-        for name, value in (("frame_index", frame_index), ("sample_monotonic_ns", sample_monotonic_ns)):
-            if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
-                raise ValueError(f"{name} must be a positive integer.")
+        if isinstance(frame_index, bool) or not isinstance(frame_index, int) or frame_index < 0:
+            raise ValueError("frame_index must be a non-negative integer.")
+        if isinstance(sample_monotonic_ns, bool) or not isinstance(sample_monotonic_ns, int) or sample_monotonic_ns <= 0:
+            raise ValueError("sample_monotonic_ns must be a positive integer.")
         if self._observations:
             previous_frame, previous_time = self._observations[-1]
             if frame_index <= previous_frame or sample_monotonic_ns <= previous_time:
