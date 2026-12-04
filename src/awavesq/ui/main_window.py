@@ -740,6 +740,9 @@ class AwaveSQMainWindow(QMainWindow):
         )
         self.new_sweep_session_button = QPushButton("Новая Sweep-сессия")
         self.new_sweep_session_button.clicked.connect(self._start_new_sweep_session)
+        self.sweep_reference_speaker_combo.currentIndexChanged.connect(
+            self._ensure_sweep_target_differs_from_reference
+        )
         reference_controls.addWidget(self.sweep_reference_speaker_label)
         reference_controls.addWidget(self.sweep_reference_speaker_combo, 1)
         reference_controls.addWidget(self.new_sweep_session_button)
@@ -952,6 +955,8 @@ class AwaveSQMainWindow(QMainWindow):
         self.sweep_reference_speaker_combo.setEnabled(is_sweep and not task_running)
         self.new_sweep_session_button.setEnabled(is_sweep and not task_running)
         self.sweep_session_hint.setVisible(is_sweep)
+        if is_sweep:
+            self._ensure_sweep_target_differs_from_reference()
         self.measurement_speaker_hint.setText(
             "Сторона выбранного динамика выбирает L/R-канал стереовыхода (центр — L). "
             "DSP-выходы программа не переключает; проверьте маршрутизацию выбранного входа."
@@ -1848,6 +1853,23 @@ class AwaveSQMainWindow(QMainWindow):
             self._sweep_session_id = str(uuid4())
             self._sweep_session_context = context
         return self._sweep_session_id
+
+    def _ensure_sweep_target_differs_from_reference(self, *_args: object) -> None:
+        reference_key = self.sweep_reference_speaker_combo.currentData()
+        reference = self._sweep_reference_speaker_options.get(reference_key)
+        reference_id = reference[0] if reference is not None else None
+        if reference_id is None:
+            return
+        selected_key = self.measurement_speaker_combo.currentData()
+        selected = self._measurement_speaker_options.get(selected_key)
+        if selected is None or selected[0] != reference_id:
+            return
+        for index in range(self.measurement_speaker_combo.count()):
+            candidate_key = self.measurement_speaker_combo.itemData(index)
+            candidate = self._measurement_speaker_options.get(candidate_key)
+            if candidate is not None and candidate[0] is not None and candidate[0] != reference_id:
+                self.measurement_speaker_combo.setCurrentIndex(index)
+                return
 
     def _select_microphone_calibration(self) -> None:
         microphone = self._selected_microphone_descriptor()
