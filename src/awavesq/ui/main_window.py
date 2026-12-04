@@ -660,10 +660,9 @@ class AwaveSQMainWindow(QMainWindow):
         )
         self.audio_devices_detail_label.setObjectName("muted")
         self.audio_devices_detail_label.setWordWrap(True)
-        # Discovery failures must be visible without relying on a mouse-hover tooltip.
-        # Raw PortAudio/PnP inventory is the only actionable evidence when USB identity
-        # matching rejects a device on the user's machine.
-        self.audio_devices_detail_label.setMaximumHeight(180)
+        # Expand only when raw discovery diagnostics need to be shown; keep the normal
+        # measurement workspace compact.
+        self.audio_devices_detail_label.setMaximumHeight(34)
         layout.addWidget(self.audio_devices_detail_label)
         calibration_panel = QWidget()
         calibration_layout = QHBoxLayout(calibration_panel)
@@ -947,8 +946,10 @@ class AwaveSQMainWindow(QMainWindow):
         if microphone_diagnostic:
             details.append("Диагностика необнаруженного входа:")
             self.audio_devices_detail_label.setToolTip(microphone_diagnostic)
+            self.audio_devices_detail_label.setMaximumHeight(180)
         else:
             self.audio_devices_detail_label.setToolTip("")
+            self.audio_devices_detail_label.setMaximumHeight(34)
         if output_error:
             details.append(f"Ошибка обнаружения выхода: {output_error}")
         if not microphone_error:
