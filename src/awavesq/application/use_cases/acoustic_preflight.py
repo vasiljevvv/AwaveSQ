@@ -68,7 +68,7 @@ class RunAcousticPreflight:
         session: MeasurementAudioSession,
         *,
         active_output_channel: int,
-        analog_gain_db: float = 0.0,
+        analog_gain_db: float | None = None,
         calibration_file_sha256: str | None = None,
         orientation_degrees: int | None = None,
         background_duration_seconds: float = 5.0,
