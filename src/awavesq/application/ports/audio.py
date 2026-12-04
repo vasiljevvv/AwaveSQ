@@ -98,6 +98,30 @@ class AudioOutputDescriptor:
             raise ValueError("Audio output must expose at least one output channel.")
 
 
+@dataclass(frozen=True, slots=True)
+class AudioCaptureBlock:
+    """Immutable mono USB ADC block with PortAudio and host timing metadata."""
+
+    samples: np.ndarray
+    first_frame_index: int
+    adc_time_ns: int
+    stream_current_time_ns: int
+    callback_monotonic_ns: int
+    overflowed: bool
+
+    def __post_init__(self) -> None:
+        samples = np.array(self.samples, dtype=np.float32, copy=True)
+        if samples.ndim != 1 or samples.size < 1 or not np.isfinite(samples).all():
+            raise ValueError("Audio capture block must contain finite mono samples.")
+        samples.setflags(write=False)
+        object.__setattr__(self, "samples", samples)
+        for name in ("first_frame_index", "adc_time_ns", "stream_current_time_ns", "callback_monotonic_ns"):
+            value = getattr(self, name)
+            if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+                raise ValueError(f"{name} must be a non-negative integer.")
+        if not isinstance(self.overflowed, bool):
+            raise TypeError("overflowed must be a boolean.")
+
 @runtime_checkable
 class UsbMicrophoneCaptureStream(Protocol):
     """Capture stream from one verified USB measurement microphone."""
@@ -105,6 +129,11 @@ class UsbMicrophoneCaptureStream(Protocol):
     def read(self, frame_count: int) -> tuple[np.ndarray, int]:
         """Return captured frames and backend status flags (including overruns)."""
         ...
+
+    def read_block(self, timeout_seconds: float = 5.0) -> AudioCaptureBlock:
+        """Return one callback block with ADC and host timing metadata."""
+        ...
+
 
     def close(self) -> None:
         """Stop and release the capture stream."""
