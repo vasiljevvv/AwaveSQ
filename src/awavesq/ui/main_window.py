@@ -1051,17 +1051,25 @@ class AwaveSQMainWindow(QMainWindow):
                         acquisition, stimulus,
                         timing_reference_id=f"{output_device_id}:stereo-marker",
                         timing_session_id=session_id,
+                        calibration=(
+                            self._selected_calibration.curve
+                            if self._selected_calibration is not None else None
+                        ),
                     )
                     return {
                         "mode": "sweep", "acquisition": acquisition, "analysis": analysis,
                         "timing_reference_id": f"{output_device_id}:stereo-marker",
                         "timing_session_id": session_id,
+                        "calibration_file_sha256": calibration_hash,
+                        "orientation_degrees": orientation,
                     }
                 except (ValueError, RuntimeError) as exc:
                     return {
                         "mode": "sweep", "acquisition": acquisition, "analysis_error": str(exc),
                         "timing_reference_id": f"{output_device_id}:stereo-marker",
                         "timing_session_id": session_id,
+                        "calibration_file_sha256": calibration_hash,
+                        "orientation_degrees": orientation,
                     }
             finally:
                 session.close()
@@ -1130,6 +1138,8 @@ class AwaveSQMainWindow(QMainWindow):
                 output_device_id=acquisition.output_device_id,
                 microphone_channel=acquisition.microphone_channel,
                 output_channel=None,
+                calibration_file_sha256=result.get("calibration_file_sha256"),
+                orientation_degrees=result.get("orientation_degrees"),
                 capture_metrics=acquisition.capture_level_metrics,
                 capture_block_count=acquisition.capture_block_count,
                 first_adc_frame_index=acquisition.measured_first_frame_index,
@@ -1148,6 +1158,8 @@ class AwaveSQMainWindow(QMainWindow):
                     microphone_device_id=acquisition.microphone_device_id,
                     output_device_id=acquisition.output_device_id,
                     microphone_channel=acquisition.microphone_channel,
+                    calibration_file_sha256=result.get("calibration_file_sha256"),
+                    orientation_degrees=result.get("orientation_degrees"),
                     capture_metrics=acquisition.capture_level_metrics,
                     capture_block_count=acquisition.capture_block_count,
                     first_adc_frame_index=acquisition.measured_first_frame_index,
