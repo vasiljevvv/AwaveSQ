@@ -176,3 +176,5 @@ rebuilt from the latest head before distribution.
 - Periodic-reference interpolation was upgraded from linear interpolation to a 64-tap Kaiser-windowed sinc kernel, chunked to bound memory use. For DAC-to-ADC downsampling, the reconstruction cutoff is reduced to the ADC Nyquist limit. A near-Nyquist synthetic tone regression checks fractional-delay fidelity.
 
 - Periodic acquisition now requires DAC callback frame coverage to reach the complete requested stimulus length. A capture is rejected if the timing stream does not account for every scheduled stimulus frame. This proves callback timeline coverage, not that the final acoustic energy has decayed; a later explicit post-roll/tail acquisition is still required for Sweep.
+
+- The pre-roll block is now included in the ADC clock fit while remaining excluded from the analyzed acoustic response. This anchors the ADC timeline closer to the capture stream's frame-zero origin and improves the extrapolated ADC/DAC offset estimate.
