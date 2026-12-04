@@ -536,8 +536,9 @@ class AwaveSQMainWindow(QMainWindow):
             color="#a78bfa",
         )
         all_phase_traces = (*self.phase_plot.traces, phase_trace)
+        self.phase_plot.set_traces(all_phase_traces)
         phase_samples = [
-            value for item in all_phase_traces
+            value for item in self.phase_plot.visible_traces
             for value, valid in zip(item.y_values, item.valid_mask, strict=True) if valid
         ]
         if phase_samples:
@@ -548,7 +549,6 @@ class AwaveSQMainWindow(QMainWindow):
                 (phase_min - phase_padding, phase_max + phase_padding),
                 remember=True,
             )
-        self.phase_plot.set_traces(all_phase_traces)
         group_delay_values = np.asarray(result.group_delay_ms, dtype=np.float64)
         group_delay_valid = np.asarray(result.group_delay_valid_mask, dtype=bool)
         group_delay_trace = XYTrace(
@@ -559,8 +559,9 @@ class AwaveSQMainWindow(QMainWindow):
             color="#f59e0b",
         )
         all_group_delay_traces = (*self.group_delay_plot.traces, group_delay_trace)
+        self.group_delay_plot.set_traces(all_group_delay_traces)
         group_delay_samples = [
-            value for item in all_group_delay_traces
+            value for item in self.group_delay_plot.visible_traces
             for value, valid in zip(item.y_values, item.valid_mask, strict=True) if valid
         ]
         if group_delay_samples:
@@ -571,7 +572,6 @@ class AwaveSQMainWindow(QMainWindow):
                 (delay_min - delay_padding, delay_max + delay_padding),
                 remember=True,
             )
-        self.group_delay_plot.set_traces(all_group_delay_traces)
         impulse_time_ms = np.asarray(result.impulse_time_seconds, dtype=np.float64) * 1000.0
         impulse_values = np.asarray(result.impulse_response, dtype=np.float64)
         impulse_valid = np.isfinite(impulse_time_ms) & np.isfinite(impulse_values)
@@ -584,12 +584,14 @@ class AwaveSQMainWindow(QMainWindow):
                 color="#4ade80",
             )
             all_impulse_traces = (*self.impulse_plot.traces, impulse_trace)
+            self.impulse_plot.set_traces(all_impulse_traces)
+            visible_impulse_traces = self.impulse_plot.visible_traces
             all_times = [
-                value for item in all_impulse_traces
+                value for item in visible_impulse_traces
                 for value, valid in zip(item.x_values, item.valid_mask, strict=True) if valid
             ]
             all_amplitudes = [
-                value for item in all_impulse_traces
+                value for item in visible_impulse_traces
                 for value, valid in zip(item.y_values, item.valid_mask, strict=True) if valid
             ]
             x_min, x_max = min(all_times), max(all_times)
@@ -601,7 +603,6 @@ class AwaveSQMainWindow(QMainWindow):
                 x_ticks=tuple((float(value), f"{value:.2f}") for value in np.linspace(x_min, x_max, 6)),
                 y_ticks=tuple((float(value), f"{value:.3g}") for value in np.linspace(y_low, y_high, 5)),
             )
-            self.impulse_plot.set_traces(all_impulse_traces)
         else:
             self.impulse_plot.set_traces(())
         valid_count = int(np.count_nonzero(valid_mask))
@@ -1845,8 +1846,9 @@ class AwaveSQMainWindow(QMainWindow):
         if traces:
             self.analysis_plot.set_traces(tuple(traces))
         if phase_traces:
+            self.phase_plot.set_traces(tuple(phase_traces))
             phase_samples = [
-                value for trace in phase_traces
+                value for trace in self.phase_plot.visible_traces
                 for value, valid in zip(trace.y_values, trace.valid_mask, strict=True) if valid
             ]
             if phase_samples:
@@ -1856,10 +1858,10 @@ class AwaveSQMainWindow(QMainWindow):
                     (20.0, 20_000.0),
                     (phase_min - phase_padding, phase_max + phase_padding),
                 )
-            self.phase_plot.set_traces(tuple(phase_traces))
         if group_delay_traces:
+            self.group_delay_plot.set_traces(tuple(group_delay_traces))
             group_delay_values = [
-                value for trace in group_delay_traces
+                value for trace in self.group_delay_plot.visible_traces
                 for value, valid in zip(trace.y_values, trace.valid_mask, strict=True) if valid
             ]
             if group_delay_values:
@@ -1869,12 +1871,19 @@ class AwaveSQMainWindow(QMainWindow):
                     (20.0, 20_000.0),
                     (delay_min - delay_padding, delay_max + delay_padding),
                 )
-            self.group_delay_plot.set_traces(tuple(group_delay_traces))
         if impulse_traces:
-            x_min = min(trace.x_values[0] for trace in impulse_traces)
-            x_max = max(trace.x_values[-1] for trace in impulse_traces)
+            self.impulse_plot.set_traces(tuple(impulse_traces))
+            visible_impulse_traces = self.impulse_plot.visible_traces
+            x_min = min(
+                value for trace in visible_impulse_traces
+                for value, valid in zip(trace.x_values, trace.valid_mask, strict=True) if valid
+            )
+            x_max = max(
+                value for trace in visible_impulse_traces
+                for value, valid in zip(trace.x_values, trace.valid_mask, strict=True) if valid
+            )
             y_values = [
-                value for trace in impulse_traces
+                value for trace in visible_impulse_traces
                 for value, valid in zip(trace.y_values, trace.valid_mask, strict=True)
                 if valid
             ]
@@ -1886,7 +1895,6 @@ class AwaveSQMainWindow(QMainWindow):
                 x_ticks=tuple((float(value), f"{value:.2f}") for value in np.linspace(x_min, x_max, 6)),
                 y_ticks=tuple((float(value), f"{value:.3g}") for value in np.linspace(y_low, y_high, 5)),
             )
-            self.impulse_plot.set_traces(tuple(impulse_traces))
         if summaries:
             self.analysis_quality_label.setText("\n".join(summaries))
 
