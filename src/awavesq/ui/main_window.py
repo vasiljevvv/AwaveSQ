@@ -718,6 +718,7 @@ class AwaveSQMainWindow(QMainWindow):
         if accepted is not QMessageBox.StandardButton.Yes:
             return
 
+        self.measurement_preparation_panel.invalidate_acoustic_preflight()
         microphone_port = self._usb_microphone_port
         output_port = self._audio_output_port
 
