@@ -134,6 +134,8 @@ def test_mmm_speaker_selector_uses_project_system_configuration(application) -> 
     assert window._measurement_speaker_options[midbass_key][:3] == (
         speakers[1].speaker_id, "midbass", "Left midbass"
     )
+    assert window._measurement_speaker_options[midbass_key][-1] == "left"
+    assert window._measurement_speaker_options["speaker:" + speakers[0].speaker_id][-1] == "right"
 
     window.measurement_mode_combo.setCurrentIndex(1)
     assert not combo.isEnabled()
