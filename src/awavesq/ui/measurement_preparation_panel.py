@@ -26,26 +26,21 @@ class MeasurementPreparationPanel(QFrame):
         self.setProperty("panel", True)
         self._preparation = MeasurementPreparation.start(MeasurementMode.MMM)
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(14, 12, 14, 12)
-        layout.setSpacing(7)
+        layout.setContentsMargins(8, 6, 8, 6)
+        layout.setSpacing(4)
 
         self.pages = QStackedWidget()
         self.pages.setObjectName("measurementPreparationPages")
         self._mmm_page, self._mmm_heading, self._mmm_instruction, self._mmm_confirmation = self._build_page(
             "Подготовка MMM · пространственное измерение",
-            "Установите себя в обычное место прослушивания. Во время записи медленно "
-            "перемещайте микрофон рукой по области вокруг головы и обоих ушей, выполняя "
-            "плавные проходы. Перемещение микрофона здесь обязательно: оно формирует "
-            "пространственную выборку. Не держите микрофон неподвижно в одной точке.",
+            "Во время непрерывной записи медленно перемещайте микрофон рукой вокруг "
+            "головы и обоих ушей. Неподвижная точка не подходит для MMM.",
             "Я готов перемещать микрофон в зоне головы слушателя на протяжении MMM",
         )
         self._sweep_page, self._sweep_heading, self._sweep_instruction, self._sweep_confirmation = self._build_page(
             "Подготовка Sweep · измерение в фиксированной точке",
-            "Закрепите микрофон на устойчивом штативе в выбранной точке прослушивания "
-            "на высоте и в ориентации, соответствующих измерению. После начала Sweep "
-            "не касайтесь штатива и не перемещайте микрофон. Любое смещение делает "
-            "результат этой серии недействительным: остановите её и повторите после "
-            "повторной фиксации.",
+            "Закрепите микрофон на штативе в точке прослушивания. Во время всей "
+            "Sweep-серии не касайтесь штатива и не перемещайте микрофон.",
             "Микрофон жёстко закреплён в точке прослушивания; во время всей серии он не будет двигаться",
         )
         self.pages.addWidget(self._mmm_page)
@@ -63,6 +58,7 @@ class MeasurementPreparationPanel(QFrame):
         self._acoustic_preflight_summary = "Акустический тест ещё не выполнен."
         self.readiness = QLabel()
         self.readiness.setWordWrap(True)
+        self.readiness.setMaximumHeight(36)
         self.readiness.setObjectName("muted")
         layout.addWidget(self.readiness)
         self._mmm_confirmation.toggled.connect(
@@ -80,11 +76,12 @@ class MeasurementPreparationPanel(QFrame):
         page = QWidget()
         layout = QVBoxLayout(page)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(7)
+        layout.setSpacing(3)
         heading = QLabel(title)
-        heading.setStyleSheet("font-size: 11pt; font-weight: 650;")
+        heading.setStyleSheet("font-size: 10pt; font-weight: 650;")
         description = QLabel(instruction)
         description.setWordWrap(True)
+        description.setMaximumHeight(34)
         description.setObjectName("muted")
         checkbox = QCheckBox(confirmation)
         checkbox.setObjectName("measurementPhysicalConfirmation")
@@ -237,8 +234,16 @@ class MeasurementPreparationPanel(QFrame):
             if common_missing
             else "Общие проверки подтверждены."
         )
-        self.readiness.setText(
+        full_status = (
             physical_state + " " + common_state
             + " " + self._acoustic_preflight_summary
             + " Измерение не запускается: подключение полного конвейера ещё выполняется."
+        )
+        self.readiness.setToolTip(full_status)
+        acoustic_state = "пройден" if self._acoustic_preflight_passed else "не пройден"
+        physical_short = "подтверждена" if physical_ok else "не подтверждена"
+        self.readiness.setText(
+            f"Физическая подготовка: {physical_short} · "
+            f"общих замечаний: {len(common_missing)} · "
+            f"акустический тест: {acoustic_state} · запуск полного конвейера пока не подключён"
         )
