@@ -41,11 +41,18 @@ class MmmAveragingPreset:
             raise ValueError("MMM averaging preset segment limits are inconsistent.")
 
 
+_WIDEBAND_MMM_PRESET = MmmAveragingPreset(90, 100, 100)
+_MIDRANGE_MMM_PRESET = MmmAveragingPreset(70, 80, 80)
+_SUBWOOFER_MMM_PRESET = MmmAveragingPreset(40, 50, 50)
+
 _MMM_AVERAGING_PRESETS = {
-    "wideband": MmmAveragingPreset(90, 100, 100),
-    "midrange": MmmAveragingPreset(70, 80, 80),
-    "midbass": MmmAveragingPreset(70, 80, 80),
-    "subwoofer": MmmAveragingPreset(40, 50, 50),
+    "wideband": _WIDEBAND_MMM_PRESET,
+    "fullrange": _WIDEBAND_MMM_PRESET,
+    "coaxial": _WIDEBAND_MMM_PRESET,
+    "tweeter": _WIDEBAND_MMM_PRESET,
+    "midrange": _MIDRANGE_MMM_PRESET,
+    "midbass": _MIDRANGE_MMM_PRESET,
+    "subwoofer": _SUBWOOFER_MMM_PRESET,
 }
 
 
@@ -54,7 +61,9 @@ def mmm_averaging_preset(speaker_class: str) -> MmmAveragingPreset:
     try:
         return _MMM_AVERAGING_PRESETS[speaker_class.strip().lower()]
     except (AttributeError, KeyError) as exc:
-        raise ValueError("speaker_class must be wideband, midrange, midbass or subwoofer.") from exc
+        raise ValueError(
+            "speaker_class must be fullrange, tweeter, midbass, coaxial or subwoofer."
+        ) from exc
 
 
 def mmm_capture_duration_seconds(sample_rate_hz: int, segment_length_samples: int, hop_length_samples: int, segment_count: int) -> float:
