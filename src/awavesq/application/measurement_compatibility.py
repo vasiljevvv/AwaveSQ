@@ -72,6 +72,7 @@ def validate_sweep_compatibility(
     settings: SweepSettings,
     *,
     calibration_loaded: bool,
+    calibration_range_hz: tuple[float, float] | None = None,
 ) -> MeasurementCompatibilityReport:
     errors: list[str] = []
     warnings: list[str] = []
@@ -108,6 +109,13 @@ def validate_sweep_compatibility(
         warnings.append(
             f"{profile.display_name} calibration is not loaded; do not use this result for AutoEQ."
         )
+    if profile is not None and calibration_loaded and calibration_range_hz is not None:
+        low, high = calibration_range_hz
+        if low > profile.frequency_low_hz or high < profile.frequency_high_hz:
+            warnings.append(
+                f"Calibration file covers {low:g}–{high:g} Hz only; "
+                f"{profile.frequency_low_hz:g}–{profile.frequency_high_hz:g} Hz is the full profile band."
+            )
     if settings.marker_end_hz > (profile.frequency_high_hz if profile else rate / 2.0):
         errors.append("Sweep timing-marker band exceeds the microphone's supported response range.")
     return MeasurementCompatibilityReport(not errors, tuple(errors), tuple(warnings))
