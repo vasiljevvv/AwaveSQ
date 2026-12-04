@@ -69,6 +69,8 @@ class FrequencyResponsePlot(QWidget):
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._traces: tuple[FrequencyTrace, ...] = ()
+        self._hidden_trace_labels: set[str] = set()
+        self._legend_hit_boxes: list[tuple[QRectF, str]] = []
         self._frequency_min_hz = 20.0
         self._frequency_max_hz = 20_000.0
         self._level_min_db = -30.0
@@ -81,11 +83,25 @@ class FrequencyResponsePlot(QWidget):
         self.setMouseTracking(True)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setAccessibleName("График амплитудно-частотной характеристики")
-        self.setToolTip("Колесо — масштаб X; Shift + колесо — масштаб dB; средняя кнопка мыши — перемещение; двойной щелчок — сброс.")
+        self.setToolTip("Щелчок по легенде — показать/скрыть кривую; колесо — масштаб X; Shift + колесо — масштаб dB; средняя кнопка — перемещение; двойной щелчок — сброс.")
 
     @property
     def traces(self) -> tuple[FrequencyTrace, ...]:
         return self._traces
+
+    @property
+    def visible_traces(self) -> tuple[FrequencyTrace, ...]:
+        return tuple(trace for trace in self._traces if trace.label not in self._hidden_trace_labels)
+
+    def set_trace_visible(self, label: str, visible: bool) -> bool:
+        if not any(trace.label == label for trace in self._traces):
+            return False
+        if visible:
+            self._hidden_trace_labels.discard(label)
+        else:
+            self._hidden_trace_labels.add(label)
+        self.update()
+        return True
 
     @property
     def frequency_range_hz(self) -> tuple[float, float]:
@@ -97,6 +113,8 @@ class FrequencyResponsePlot(QWidget):
 
     def set_traces(self, traces: Iterable[FrequencyTrace]) -> None:
         self._traces = tuple(traces)
+        labels = {trace.label for trace in self._traces}
+        self._hidden_trace_labels.intersection_update(labels)
         self.update()
 
     def set_frequency_range(self, minimum_hz: float, maximum_hz: float) -> None:
@@ -128,7 +146,7 @@ class FrequencyResponsePlot(QWidget):
             raise ValueError("Padding must be finite and non-negative.")
         values = [
             level
-            for trace in self._traces
+            for trace in self.visible_traces
             for frequency, level, valid in zip(
                 trace.frequency_hz, trace.level_db, trace.valid_mask, strict=True
             )
@@ -250,10 +268,15 @@ class FrequencyResponsePlot(QWidget):
                 Qt.AlignmentFlag.AlignCenter,
                 "Нет измерений для отображения",
             )
+            self._legend_hit_boxes = []
+        elif not self.visible_traces:
+            painter.setPen(QColor("#9aaabd"))
+            painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, "Все кривые скрыты — включите их в легенде")
+            self._draw_legend(painter)
         else:
             painter.save()
             painter.setClipRect(rect)
-            for trace in self._traces:
+            for trace in self.visible_traces:
                 path = QPainterPath()
                 segment_started = False
                 for frequency, level, valid in zip(
@@ -303,18 +326,32 @@ class FrequencyResponsePlot(QWidget):
         painter.end()
 
     def _draw_legend(self, painter: QPainter) -> None:
+        self._legend_hit_boxes = []
         x = 70.0
         y = 4.0
         for trace in self._traces:
-            painter.setPen(QPen(QColor(trace.color), 2))
+            visible = trace.label not in self._hidden_trace_labels
+            color = QColor(trace.color)
+            if not visible:
+                color.setAlpha(85)
+            text_width = painter.fontMetrics().horizontalAdvance(trace.label)
+            painter.setPen(QPen(color, 2))
             painter.drawLine(QPointF(x, y + 7), QPointF(x + 18, y + 7))
-            painter.setPen(QColor("#cbd6e4"))
+            painter.setPen(QColor("#cbd6e4" if visible else "#65758a"))
             painter.drawText(QPointF(x + 24, y + 11), trace.label)
-            x += max(100.0, painter.fontMetrics().horizontalAdvance(trace.label) + 52.0)
+            item_width = max(100.0, text_width + 52.0)
+            self._legend_hit_boxes.append((QRectF(x, y, item_width, 16.0), trace.label))
+            x += item_width
             if x > self.width() - 100:
                 break
 
     def mousePressEvent(self, event: QMouseEvent) -> None:
+        if event.button() == Qt.MouseButton.LeftButton:
+            for bounds, label in self._legend_hit_boxes:
+                if bounds.contains(event.position()):
+                    self.set_trace_visible(label, label in self._hidden_trace_labels)
+                    event.accept()
+                    return
         if event.button() == Qt.MouseButton.MiddleButton:
             self._pan_anchor = event.position()
             self._pan_ranges = (
