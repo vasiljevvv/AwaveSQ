@@ -438,3 +438,21 @@ def test_em01_requires_exclusive_wasapi_mode_for_native_capture(monkeypatch: pyt
             channel=0,
             block_size_frames=512,
         )
+
+
+def test_backend_capture_callback_preserves_adc_timestamps_and_frame_index(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(platform, "system", lambda: "Windows")
+    backend = WindowsAudioBackend(audio_api=FakeAudioApi(), pnp_enumerator=FakePnp())
+    microphone = backend.list_microphones()[0]
+    capture = backend.open_capture(
+        microphone.device_id, sample_rate_hz=48_000, channel=1, block_size_frames=256
+    )
+    block = capture.read_block(timeout_seconds=0.1)
+    np.testing.assert_allclose(block.samples, [0.2, 0.4])
+    assert block.first_frame_index == 0
+    assert block.adc_time_ns == 1_000_000_000
+    assert block.stream_current_time_ns == 1_010_000_000
+    assert block.callback_monotonic_ns > 0
+    assert block.overflowed
+    assert not block.samples.flags.writeable
+    capture.close()
