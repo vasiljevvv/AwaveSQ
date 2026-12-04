@@ -237,7 +237,8 @@ def test_acquired_mmm_refuses_measurement_below_required_noise_margin():
         (np.arange(2048, dtype=np.int64) + 512) % 1024
     ]
     acquisition = _acquisition(expected_reference.copy(), stimulus)
-    background = np.full(4096, 0.1, dtype=np.float32)
+    rng = np.random.default_rng(20261205)
+    background = rng.normal(0.0, 0.1, 4096).astype(np.float32)
     baseline = NoiseCaptureResult(
         samples=background,
         metadata=NoiseCaptureMetadata(
