@@ -1293,35 +1293,34 @@ class AwaveSQMainWindow(QMainWindow):
                 return
             marker_channel = 1 if reference_side == "right" else 0
             sweep_channel = 1 - marker_channel
-            reference_identity = (
-                reference_speaker_id if reference_speaker_id is not None
-                else f"unassigned-{reference_side}"
-            )
-            timing_reference_id = (
-                f"{output_device_id}:marker-channel:{marker_channel}:speaker:{reference_speaker_id}"
-                if reference_speaker_id is not None else None
-            )
-            session_context = (
-                output_device_id,
-                microphone_id,
-                0,
-                calibration_hash,
-                orientation,
-                preferred_rate,
-                reference_identity,
-                marker_channel,
-                sweep_channel,
-            )
-            timing_session_id = self._sweep_session_for_context(session_context)
-            self.sweep_session_hint.setText(
-                f"Текущая сессия {timing_session_id[:8]}… · опорный динамик: "
-                f"{reference_speaker_name} · маркерный канал: {marker_channel + 1}. "
-                + (
-                    "Опорный динамик не привязан к конфигурации: фазовое согласование будет недоступно. "
-                    if reference_speaker_id is None else ""
+            if reference_speaker_id is not None:
+                timing_reference_id = (
+                    f"{output_device_id}:marker-channel:{marker_channel}:speaker:{reference_speaker_id}"
                 )
-                + "Не перемещайте микрофон до завершения серии."
-            )
+                session_context = (
+                    output_device_id,
+                    microphone_id,
+                    0,
+                    calibration_hash,
+                    orientation,
+                    preferred_rate,
+                    reference_speaker_id,
+                    marker_channel,
+                    sweep_channel,
+                )
+                timing_session_id = self._sweep_session_for_context(session_context)
+                self.sweep_session_hint.setText(
+                    f"Текущая сессия {timing_session_id[:8]}… · опорный динамик: "
+                    f"{reference_speaker_name} · маркерный канал: {marker_channel + 1}. "
+                    "Не перемещайте микрофон до завершения серии."
+                )
+            else:
+                timing_reference_id = None
+                timing_session_id = None
+                self.sweep_session_hint.setText(
+                    "Опорный динамик не привязан к конфигурации проекта. Sweep сохранится, "
+                    "но фазовое согласование с другими замерами будет недоступно."
+                )
 
         def operation(cancel_event):
             if cancel_event.is_set():
@@ -1619,6 +1618,10 @@ class AwaveSQMainWindow(QMainWindow):
                     calibration_file_sha256=result.get("calibration_file_sha256"),
                     orientation_degrees=result.get("orientation_degrees"),
                 )
+            session_label = (
+                str(timing_session_id)[:8] if timing_session_id is not None
+                else "без подтверждённой фазовой сессии"
+            )
             summary = (
                 f"Sweep: USB-захват завершён. {acquisition.sample_rate_hz} Hz, "
                 f"{acquisition.recording_samples.size} отсчётов, пик {metrics.peak_dbfs:.1f} dBFS, "
@@ -1627,14 +1630,14 @@ class AwaveSQMainWindow(QMainWindow):
             if analysis is not None:
                 summary += (
                     f"Динамик: {speaker_name}; опора: {reference_speaker_name}; "
-                    f"сессия {str(timing_session_id)[:8]}. "
+                    f"сессия {session_label}. "
                     f"IR рассчитана: {analysis.impulse_response.size} отсчётов; "
                     f"clock drift {analysis.clock_drift_ppm:.1f} ppm."
                 )
             else:
                 summary += (
                     f"Динамик: {speaker_name}; опора: {reference_speaker_name}; "
-                    f"сессия {str(timing_session_id)[:8]}. Исходная запись добавлена, "
+                    f"сессия {session_label}. Исходная запись добавлена, "
                     "анализ отклонён: " + result.get("analysis_error", "неизвестная причина")
                 )
         self.measurement_preflight_label.setText(summary)
