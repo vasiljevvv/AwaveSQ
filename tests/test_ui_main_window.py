@@ -527,6 +527,7 @@ def test_analysis_workspace_prioritizes_graph_area_and_compact_controls(applicat
     assert not window.audio_status_label.isHidden()
     window.close()
 
+
 def test_sweep_analysis_is_rendered_in_analysis_workspace(application) -> None:
     window = AwaveSQMainWindow(storage=ProjectArchiveStorage())
     markers = TimingMarkers(
