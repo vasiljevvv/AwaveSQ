@@ -36,6 +36,7 @@ from awavesq.application.ports.cloud_provider_settings import CloudProviderSetti
 from awavesq.application.ports.project_storage import ProjectStoragePort
 from awavesq.domain.project import Project
 from awavesq.ui.agent_status import AgentStatusWidget
+from awavesq.ui.components.frequency_response_plot import FrequencyResponsePlot
 from awavesq.ui.theme import apply_dark_theme
 from awavesq.ui.workspace_pages import build_workspace_page
 
@@ -131,20 +132,7 @@ class AwaveSQMainWindow(QMainWindow):
         self.pages = QStackedWidget()
         self.pages.addWidget(self._build_overview_page())
         self.pages.addWidget(self._build_measurements_page())
-        self.pages.addWidget(
-            build_workspace_page(
-                "Анализ",
-                "Сравнение измерений, фазы, импульсной характеристики и достоверности данных.",
-                (
-                    ("АЧХ и фаза", "Наложение нескольких измерений и синхронный курсор.", "Графический движок ещё не подключён"),
-                    ("Импульс и групповая задержка", "Просмотр временной и фазовой структуры измерения.", "Нет подключённого анализатора"),
-                    ("Качество измерения", "SNR, когерентность, клиппинг и маски достоверности.", "Будет связано с результатами измерения"),
-                    ("Происхождение данных", "Устройства, калибровка, временная опора и параметры обработки.", "Метаданные доступны частично"),
-                ),
-                empty_title="Нет выбранного измерения",
-                empty_description="После получения или открытия измерения здесь появятся графики и диагностические показатели. Демонстрационные трассы не подставляются.",
-            )
-        )
+        self.pages.addWidget(self._build_analysis_page())
         self.pages.addWidget(
             build_workspace_page(
                 "Эквализация",
@@ -295,6 +283,26 @@ class AwaveSQMainWindow(QMainWindow):
             "background:#111c2e;border:1px solid #253247;border-radius:9px;padding:16px;"
         )
         layout.addWidget(self.project_details, 1)
+        return page
+
+    def _build_analysis_page(self) -> QWidget:
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(20, 18, 20, 20)
+        layout.setSpacing(10)
+
+        heading = QLabel("Анализ")
+        heading.setObjectName("pageTitle")
+        description = QLabel(
+            "Сравнение измерений, фазы, импульсной характеристики и достоверности данных."
+        )
+        description.setObjectName("muted")
+        description.setWordWrap(True)
+        layout.addWidget(heading)
+        layout.addWidget(description)
+
+        self.analysis_plot = FrequencyResponsePlot()
+        layout.addWidget(self.analysis_plot, 1)
         return page
 
     def _build_measurements_page(self) -> QWidget:
