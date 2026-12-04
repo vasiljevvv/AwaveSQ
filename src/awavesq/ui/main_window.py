@@ -62,6 +62,7 @@ from awavesq.application.measurement_compatibility import (
 from awavesq.domain.measurement import MeasurementSettings, MmmSettings, SweepSettings
 from awavesq.infrastructure.microphone_calibration_store import MicrophoneCalibrationStore
 from awavesq.domain.project import Project, ProjectMeasurement, ProjectTargetCurve
+from awavesq.application.target_curve_file import parse_target_curve_txt
 from awavesq.domain.system_configuration import (
     AcousticCrossover, CrossoverAlignment, CrossoverKind, SpeakerPosition,
     SpeakerSide, SpeakerType, SystemConfiguration, VehicleSpeaker,
@@ -1995,19 +1996,27 @@ class SystemConfigurationDialog(QDialog):
         table.resizeColumnsToContents()
         root.addWidget(table, 1)
         curve_form = QFormLayout()
-        self.curve_name = QLineEdit("Моя целевая кривая")
-        self.curve_points = QLineEdit()
-        self.curve_points.setPlaceholderText("20:17, 40:12, 70:8, 100:5, 200:3, 500:1, 1000:0, 5000:0, 10000:1, 20000:2")
-        self.curve_points.setToolTip("Частота в Гц : уровень в дБ, пары через запятую. Введите свои значения.")
-        curve_form.addRow("Название целевой кривой:", self.curve_name)
-        curve_form.addRow("Точки (Гц:дБ):", self.curve_points)
+        self.target_curve_path = QLineEdit()
+        self.target_curve_path.setReadOnly(True)
+        self.target_curve_path.setPlaceholderText("TXT-файл целевой кривой не выбран")
+        self.target_curve_status = QLabel("Загрузите готовую целевую кривую в формате TXT.")
+        self.target_curve_status.setWordWrap(True)
+        browse_curve = QPushButton("Загрузить TXT…")
+        browse_curve.clicked.connect(self._browse_target_curve)
+        curve_file_row = QHBoxLayout()
+        curve_file_row.addWidget(self.target_curve_path, 1)
+        curve_file_row.addWidget(browse_curve)
+        curve_form.addRow("Файл целевой кривой:", curve_file_row)
+        curve_form.addRow("Проверка файла:", self.target_curve_status)
         root.addLayout(curve_form)
         note = QLabel(
-            "Целевая кривая создаётся явно из введённых точек. Она не подменяется "
-            "непроверенным заводским пресетом."
+            "Формат: два столбца — частота в Гц и уровень в дБ. "
+            "Поддерживаются пробелы, табуляция, запятая, точка с запятой или двоеточие; "
+            "строки комментариев начинаются с # или //. Частоты должны идти строго по возрастанию."
         )
         note.setWordWrap(True)
         root.addWidget(note)
+        self._loaded_target_curve = None
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel |
                                    QDialogButtonBox.StandardButton.Ok)
         buttons.accepted.connect(self._accept)
@@ -2029,21 +2038,40 @@ class SystemConfigurationDialog(QDialog):
                 self._table.setFocus()
                 return
 
-    def _accept(self):
+    def _browse_target_curve(self):
+        filename, _ = QFileDialog.getOpenFileName(
+            self, "Загрузить целевую кривую", "", "Текстовые файлы (*.txt);;Все файлы (*)"
+        )
+        if not filename:
+            return
         try:
-            if not self.curve_name.text().strip():
-                raise ValueError("Укажите название целевой кривой.")
-            points = []
-            for token in self.curve_points.text().split(","):
-                frequency, level = token.strip().split(":")
-                points.append((float(frequency), float(level)))
-            points.sort(key=lambda point: point[0])
+            content = Path(filename).read_text(encoding="utf-8-sig")
+            frequencies, levels = parse_target_curve_txt(content)
             curve = ProjectTargetCurve(
                 target_curve_id=str(uuid4()),
-                name=self.curve_name.text().strip(),
-                frequencies_hz=tuple(point[0] for point in points),
-                levels_db=tuple(point[1] for point in points),
+                name=Path(filename).stem,
+                frequencies_hz=frequencies,
+                levels_db=levels,
             )
+        except (OSError, UnicodeError, ValueError, TypeError) as error:
+            self._loaded_target_curve = None
+            self.target_curve_path.clear()
+            self.target_curve_status.setText(f"Файл отклонён: {error}")
+            QMessageBox.warning(self, "Ошибка целевой кривой", str(error))
+            return
+        self._loaded_target_curve = curve
+        self.target_curve_path.setText(filename)
+        self.target_curve_status.setText(
+            f"Проверка пройдена: {len(frequencies)} точек, "
+            f"{frequencies[0]:g}–{frequencies[-1]:g} Гц, "
+            f"{min(levels):g}…{max(levels):g} дБ."
+        )
+
+    def _accept(self):
+        try:
+            if self._loaded_target_curve is None:
+                raise ValueError("Сначала загрузите готовую целевую кривую в формате TXT.")
+            curve = self._loaded_target_curve
             speakers = tuple(item for row in self.rows if (item := row.build()) is not None)
             config = SystemConfiguration(
                 dsp_channel_count=self.channel_count.value(),
