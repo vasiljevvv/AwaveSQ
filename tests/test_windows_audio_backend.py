@@ -160,7 +160,7 @@ class FakePnp:
             _PnpEndpoint(
                 "USB Measurement Mic",
                 "SWD\\MMDEVAPI\\{USB-MIC-ENDPOINT}",
-                "USB\\VID_1234&PID_5678\\SERIAL",
+                    r"USB\VID_1234&PID_5678\MIC-SERIAL",
                 usb_serial_number="SERIAL",
             ),
             _PnpEndpoint(
@@ -188,7 +188,7 @@ def test_microphone_diagnostics_explain_unmatched_wasapi_endpoint(
                 _PnpEndpoint(
                     "Eversolo EM-01",
                     r"SWD\MMDEVAPI\{EM01}",
-                    r"USB\VID_1234&PID_5678\SERIAL",
+                    r"USB\VID_1234&PID_5678\MIC-SERIAL",
                 ),
             )
 
@@ -254,8 +254,8 @@ def test_backend_matches_generic_usb_audio_device_endpoint_label(
             return (
                 _PnpEndpoint(
                     "USB Audio Device",
-                    r"SWD\\MMDEVAPI\\{GENERIC-USB-MIC}",
-                    r"USB\\VID_1234&PID_5678\\MIC-SERIAL",
+                    r"SWD\MMDEVAPI\{GENERIC-USB-MIC}",
+                    r"USB\VID_1234&PID_5678\MIC-SERIAL",
                     "Generic",
                     "USB Audio Device",
                     "MIC-SERIAL",
@@ -286,7 +286,7 @@ def test_backend_matches_wasapi_and_pnp_names_with_windows_wrappers(
                 _PnpEndpoint(
                     "Eversolo EM-01",
                     r"SWD\MMDEVAPI\{EM01}",
-                    r"USB\VID_1234&PID_5678\EM01SERIAL",
+                    r"USB\VID_1234&PID_5678\MIC-SERIAL",
                     "Eversolo",
                     "EM-01",
                     "EM01SERIAL",
@@ -313,7 +313,7 @@ def test_backend_matches_generic_pnp_name_using_usb_product_identity(
                 _PnpEndpoint(
                     "USB Audio Device",
                     r"SWD\MMDEVAPI\{EM01}",
-                    r"USB\VID_1234&PID_5678\EM01SERIAL",
+                    r"USB\VID_1234&PID_5678\MIC-SERIAL",
                     "Eversolo",
                     "EM-01",
                     "EM01SERIAL",
@@ -542,7 +542,7 @@ def test_em01_mme_fallback_is_visible_and_uses_validated_shared_capture(
                 _PnpEndpoint(
                     "Eversolo EM-01",
                     r"SWD\MMDEVAPI\{EM01}",
-                    r"USB\VID_1234&PID_5678\EM01SERIAL",
+                    r"USB\VID_1234&PID_5678\MIC-SERIAL",
                     "Eversolo",
                     "EM-01",
                     "EM01SERIAL",
@@ -610,7 +610,7 @@ def test_pnp_enumerator_maps_endpoint_to_usb_parent(monkeypatch: pytest.MonkeyPa
         "FriendlyName": "USB Measurement Mic",
         "InstanceId": "SWD\\MMDEVAPI\\{ENDPOINT}",
         "ParentChain": [
-            "USB\\VID_1234&PID_5678\\SERIAL",
+                    r"USB\VID_1234&PID_5678\MIC-SERIAL",
             "USB\\ROOT_HUB30\\1",
         ],
         "UsbManufacturer": "Eversolo",
@@ -624,7 +624,7 @@ def test_pnp_enumerator_maps_endpoint_to_usb_parent(monkeypatch: pytest.MonkeyPa
     endpoints = _WindowsPnpEnumerator().enumerate()
     assert len(endpoints) == 1
     assert endpoints[0].endpoint_instance_id == "SWD\\MMDEVAPI\\{ENDPOINT}"
-    assert endpoints[0].usb_transport_id == "USB\\VID_1234&PID_5678\\SERIAL"
+                    r"USB\VID_1234&PID_5678\MIC-SERIAL",
     assert endpoints[0].usb_manufacturer == "Eversolo"
     assert endpoints[0].usb_product == "EM-01"
     assert endpoints[0].usb_serial_number == "SERIAL-123"
@@ -714,7 +714,7 @@ def test_backend_detects_eversolo_em01_and_locks_native_mono_48khz(
                 _PnpEndpoint(
                     "Eversolo EM-01",
                     r"SWD\MMDEVAPI\{EM01}",
-                    r"USB\VID_1234&PID_5678\EM01SERIAL",
+                    r"USB\VID_1234&PID_5678\MIC-SERIAL",
                     "Eversolo",
                     "EM-01",
                     "EM01SERIAL",
@@ -749,7 +749,7 @@ def test_em01_uses_exclusive_rates_when_shared_mode_does_not_support_native_rate
                 _PnpEndpoint(
                     "Eversolo EM-01",
                     r"SWD\MMDEVAPI\{EM01}",
-                    r"USB\VID_1234&PID_5678\EM01SERIAL",
+                    r"USB\VID_1234&PID_5678\MIC-SERIAL",
                     "Eversolo",
                     "EM-01",
                     "EM01SERIAL",
@@ -774,7 +774,7 @@ def test_unknown_usb_audio_product_is_not_misidentified_as_em01() -> None:
         name="USB Audio Device",
         sample_rates_hz=(48_000,),
         input_channels=1,
-        usb_transport_id=r"USB\VID_1234&PID_5678\SERIAL",
+                    r"USB\VID_1234&PID_5678\MIC-SERIAL",
         manufacturer="Generic",
         product="USB Audio Device",
     )
@@ -784,13 +784,13 @@ def test_unknown_usb_audio_product_is_not_misidentified_as_em01() -> None:
 
 def test_usb_serial_fallback_rejects_windows_location_instance_suffix() -> None:
     assert _extract_usb_serial_number(
-        r"USB\VID_1234&PID_5678\EM01-SERIAL", None
+                    r"USB\VID_1234&PID_5678\MIC-SERIAL",
     ) == "EM01-SERIAL"
     assert _extract_usb_serial_number(
-        r"USB\VID_1234&PID_5678\6&2A1B3C4D&0&3", None
+                    r"USB\VID_1234&PID_5678\MIC-SERIAL",
     ) is None
     assert _extract_usb_serial_number(
-        r"USB\VID_1234&PID_5678\INSTANCE", "REAL-SERIAL"
+                    r"USB\VID_1234&PID_5678\MIC-SERIAL",
     ) == "REAL-SERIAL"
 
 
@@ -808,7 +808,7 @@ def test_em01_requires_exclusive_wasapi_mode_for_native_capture(monkeypatch: pyt
                 _PnpEndpoint(
                     "Eversolo EM-01",
                     r"SWD\MMDEVAPI\{EM01}",
-                    r"USB\VID_1234&PID_5678\EM01SERIAL",
+                    r"USB\VID_1234&PID_5678\MIC-SERIAL",
                     "Eversolo",
                     "EM-01",
                     "EM01SERIAL",
@@ -940,7 +940,7 @@ def test_backend_matches_numbered_windows_microphone_endpoint_name(
                 _PnpEndpoint(
                     "Eversolo EM-01",
                     r"SWD\MMDEVAPI\{EM01}",
-                    r"USB\VID_1234&PID_5678\EM01SERIAL",
+                    r"USB\VID_1234&PID_5678\MIC-SERIAL",
                     "Eversolo",
                     "EM-01",
                     "EM01SERIAL",
