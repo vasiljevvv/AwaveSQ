@@ -46,6 +46,8 @@ def test_audio_clock_monitor_estimates_adc_and_dac_independently() -> None:
     assert result.playback.valid
     assert result.comparison is not None
     assert result.comparison.relative_drift_ppm == pytest.approx(150.0, abs=1.5)
+    assert result.alignment.valid
+    assert result.alignment.playback_frame_at_capture_frame_zero == pytest.approx(0.0, abs=0.1)
 
 
 def test_audio_clock_monitor_excludes_overflow_and_underflow_blocks() -> None:
@@ -67,3 +69,21 @@ def test_audio_clock_monitor_does_not_compare_until_both_fits_are_valid() -> Non
     assert result.capture.valid
     assert not result.playback.valid
     assert result.comparison is None
+
+
+
+def test_audio_clock_monitor_estimates_relative_adc_dac_sample_origin():
+    monitor = AudioClockMonitor(48_000)
+    for index in range(21):
+        seconds = index * 0.25
+        timestamp = round((1.0 + seconds) * 1e9)
+        frame = index * 12_000
+        monitor.add_capture_block(_capture(frame, timestamp))
+        # Playback frame zero occurred 5 ms before capture frame zero.
+        monitor.add_playback_block(_playback(frame, timestamp - 5_000_000))
+    alignment = monitor.diagnostics().alignment
+    assert alignment.capture.valid
+    assert alignment.playback.valid
+    assert alignment.valid
+    assert alignment.playback_frame_at_capture_frame_zero == pytest.approx(240.0, abs=0.2)
+    assert alignment.origin_uncertainty_samples < 2.0
