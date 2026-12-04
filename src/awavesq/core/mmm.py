@@ -97,11 +97,13 @@ def estimate_effective_averages(
     segment_count: int,
     segment_length: int,
     hop_length: int,
+    window_type: str = "hann",
 ) -> float:
     """Estimate independent Welch averages after accounting for window overlap.
 
-    For a Hann window and stationary Gaussian input, adjacent periodogram
+    For the selected window and stationary Gaussian input, adjacent periodogram
     correlation is approximated by the squared normalized overlap of windows.
+    This approximation is not a confidence metric for moving-microphone periodic MMM.
     The estimate is bounded to [1, segment_count] and is diagnostic, not a
     confidence interval or a guarantee for non-stationary moving-mic MMM.
     """
@@ -112,9 +114,15 @@ def estimate_effective_averages(
             raise ValueError(f"{name} must be positive.")
     if hop_length > segment_length:
         raise ValueError("hop_length cannot exceed segment_length.")
+    if window_type not in ("hann", "rectangular"):
+        raise ValueError("window_type must be 'hann' or 'rectangular'.")
     if segment_count == 1:
         return 1.0
-    window = np.hanning(segment_length).astype(np.float64, copy=False)
+    window = (
+        np.hanning(segment_length).astype(np.float64, copy=False)
+        if window_type == "hann"
+        else np.ones(segment_length, dtype=np.float64)
+    )
     energy = float(np.dot(window, window))
     if energy <= 0.0:
         raise ValueError("Window energy must be positive.")
@@ -136,6 +144,7 @@ def analyze_mmm_recording(
     segment_length: int = 65536,
     hop_length: int = 4096,
     reference_band_hz: tuple[float, float] = (500.0, 1000.0),
+    window_type: str = "rectangular",
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, int]:
     """Estimate spatially averaged magnitude response from paired input/output blocks.
 
@@ -161,12 +170,16 @@ def analyze_mmm_recording(
     if segment_length < 1024 or hop_length < 1 or hop_length > segment_length:
         raise ValueError("Некорректные параметры спектрального усреднения.")
 
-    # A rectangular window leaks energy from strong neighbouring bins into
-    # narrow 1/48-octave bands. Use a Hann periodogram and normalize by its
-    # window energy; the common scale cancels in the input/reference ratio,
-    # while the taper materially reduces spectral leakage for non-bin-centred
-    # periodic-noise captures and frequency-dependent acoustic paths.
-    window = np.hanning(segment_length).astype(np.float64, copy=False)
+    if window_type not in ("rectangular", "hann"):
+        raise ValueError("window_type must be 'rectangular' or 'hann'.")
+    # Rectangular is the reference MMM method for a periodic pink-noise
+    # stimulus whose period equals segment_length. Hann remains available
+    # for asynchronous/non-periodic captures where leakage control is needed.
+    window = (
+        np.ones(segment_length, dtype=np.float64)
+        if window_type == "rectangular"
+        else np.hanning(segment_length).astype(np.float64, copy=False)
+    )
     scale = float(np.sum(window ** 2))
     input_power = None
     output_power = None
