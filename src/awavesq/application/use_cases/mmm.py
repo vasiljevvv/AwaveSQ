@@ -309,6 +309,11 @@ class AnalyzeAcquiredMmm:
             raise ValueError("MMM settings sample rate does not match the USB acquisition.")
         if stimulus.sample_rate_hz != acquisition.sample_rate_hz:
             raise ValueError("MMM stimulus sample rate does not match the USB acquisition.")
+        expected_frames = int(
+            np.ceil(stimulus.measurement_duration_seconds * acquisition.sample_rate_hz)
+        )
+        if acquisition.measured_samples.size != expected_frames:
+            raise ValueError("USB acquisition length does not match the MMM stimulus duration.")
         alignment = acquisition.clock_diagnostics.alignment
         if not alignment.valid:
             raise ValueError(
