@@ -136,7 +136,11 @@ class AutoLevelSetup:
                     raise RuntimeError("Auto-level probe returned invalid microphone samples.")
                 peak = float(np.max(np.abs(samples)))
                 if peak >= 1.0:
-                    raise RuntimeError("ADC clipping detected; automatic level setup aborted.")
+                    next_level = level - self.step_db
+                    if next_level < self.minimum_level_dbfs:
+                        break
+                    level = next_level
+                    continue
                 peak_dbfs = 20.0 * log10(max(peak, 1e-12))
                 rms = float(np.sqrt(np.mean(np.square(samples))))
                 rms_dbfs = 20.0 * log10(max(rms, 1e-12))
