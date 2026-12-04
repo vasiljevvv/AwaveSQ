@@ -751,6 +751,7 @@ class AwaveSQMainWindow(QMainWindow):
         self.sweep_session_hint.setObjectName("muted")
         self.sweep_session_hint.setWordWrap(True)
         self.sweep_session_hint.setMaximumHeight(34)
+        self.sweep_session_hint.setVisible(False)
         preflight_layout.addWidget(self.sweep_session_hint)
         self.measurement_preflight_label = QLabel("MMM и Sweep можно запускать напрямую для проверки оборудования; предварительные проверки носят диагностический характер.")
         self.measurement_preflight_label.setObjectName("muted")
@@ -1361,8 +1362,10 @@ class AwaveSQMainWindow(QMainWindow):
             self.run_mmm_button, self.run_sweep_button, self.run_acoustic_preflight_button,
             self.usb_microphone_combo, self.audio_output_combo, self.refresh_audio_devices_button,
             self.measurement_mode_combo, self.measurement_speaker_label,
-            self.measurement_speaker_combo, self.calibration_orientation_combo,
-            self.select_calibration_button, self.measurement_preflight_button,
+            self.measurement_speaker_combo, self.sweep_reference_speaker_label,
+            self.sweep_reference_speaker_combo, self.new_sweep_session_button,
+            self.calibration_orientation_combo, self.select_calibration_button,
+            self.measurement_preflight_button,
         ):
             control.setEnabled(False)
         self.measurement_preflight_label.setText(f"Выполняется реальный USB-захват {mode.upper()}…")
