@@ -262,3 +262,11 @@ Remaining measurement limitations include the absence of a verified absolute ADC
 - Invalid low-SNR bins no longer participate in selecting the 2π branch for later valid frequencies. This prevents arbitrary phase in a noise-dominated gap from shifting otherwise valid high-frequency phase.
 - Group-delay validity continues to require a complete valid derivative stencil, so bins adjacent to a masked gap remain excluded.
 - Regression tests cover branch reset after a masked region, strict boolean masks and immutable output. Hardware/physical validation remains pending.
+
+
+### Sweep response validity production
+
+- End-to-end Sweep analysis now populates an explicit magnitude-validity mask from the measured pre-arrival noise spectrum, using a conservative 6× noise-amplitude threshold with a numerical floor.
+- Phase validity uses the same response-SNR threshold, then phase is unwrapped independently within each contiguous valid region. The magnitude mask is no longer absent by default for newly acquired Sweep data.
+- The masks are persisted by the existing analysis dataset path and consumed by coherent summation; invalid response regions are not silently treated as valid merely because their stored dB values are finite.
+- Synthetic end-to-end coverage now asserts that acquisition emits correctly shaped boolean magnitude and phase masks with valid bins. This remains a software regression check, not a physical SNR calibration.
