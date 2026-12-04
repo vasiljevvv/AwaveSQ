@@ -846,6 +846,16 @@ def test_phase_interpolation_refuses_frequency_bins_below_noise_mask() -> None:
         sweep.phase_at_frequency(analysis, 1_000.0)
 
 
+def test_phase_interpolation_refuses_invalid_magnitude_bins() -> None:
+    analysis = _analysis(0.0)
+    mask = np.ones(analysis.frequencies_hz.size, dtype=bool)
+    mask[(analysis.frequencies_hz >= 900.0) & (analysis.frequencies_hz <= 1_100.0)] = False
+    analysis = replace(analysis, magnitude_valid_mask=mask)
+
+    with pytest.raises(ValueError, match="АЧХ на 1000.0 Hz недостоверна"):
+        sweep.phase_at_frequency(analysis, 1_000.0)
+
+
 def test_coherent_sum_refuses_invalid_phase_in_overlap_band() -> None:
     first = _analysis(0.0)
     second = _analysis(0.0)
