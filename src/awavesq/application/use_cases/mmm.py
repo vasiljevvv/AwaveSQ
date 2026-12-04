@@ -86,7 +86,10 @@ class MmmAnalysisResult:
         for name in ("raw_response_db", "normalized_response_db"):
             if getattr(self, name).shape != self.frequencies_hz.shape:
                 raise ValueError(f"MMM {name} must match the frequency axis.")
-        mask = np.array(self.valid_mask, dtype=bool, copy=True)
+        raw_mask = np.asarray(self.valid_mask)
+        if raw_mask.dtype.kind != "b":
+            raise TypeError("MMM validity mask must contain booleans.")
+        mask = np.array(raw_mask, dtype=bool, copy=True)
         if (
             mask.shape != self.frequencies_hz.shape
             or np.any(mask & ~np.isfinite(self.raw_response_db))
@@ -96,7 +99,10 @@ class MmmAnalysisResult:
         mask.setflags(write=False)
         object.__setattr__(self, "valid_mask", mask)
         coherence_values = self.temporal_coherence
-        coherence_mask = np.array(self.coherence_valid_mask, dtype=bool, copy=True)
+        raw_coherence_mask = np.asarray(self.coherence_valid_mask)
+        if raw_coherence_mask.dtype.kind != "b":
+            raise TypeError("MMM coherence validity mask must contain booleans.")
+        coherence_mask = np.array(raw_coherence_mask, dtype=bool, copy=True)
         if (
             coherence_mask.shape != self.frequencies_hz.shape
             or np.any(np.isinf(coherence_values))
