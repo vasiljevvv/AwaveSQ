@@ -130,15 +130,29 @@ class AnalyzeMmm:
         # the quality FFT can actually resolve. In particular, a 4096-sample
         # window at 48 kHz cannot substantiate a 20 Hz coherence estimate.
         coherence = np.full(frequencies.shape, np.nan, dtype=np.float64)
-        coherence_valid = (
-            (frequencies >= quality.frequencies_hz[0])
-            & (frequencies <= quality.frequencies_hz[-1])
+        source_valid = (
+            quality.coherence_valid_mask
+            & np.isfinite(quality.temporal_coherence)
         )
-        coherence[coherence_valid] = np.interp(
-            np.log(frequencies[coherence_valid]),
-            np.log(quality.frequencies_hz),
-            quality.temporal_coherence,
-        )
+        source_indices = np.flatnonzero(source_valid)
+        # Interpolate only inside contiguous runs of valid excitation. Never
+        # bridge an unexcited or under-noise frequency band.
+        if source_indices.size >= 2:
+            breaks = np.flatnonzero(np.diff(source_indices) > 1) + 1
+            for run in np.split(source_indices, breaks):
+                if run.size < 2:
+                    continue
+                source_f = quality.frequencies_hz[run]
+                destination = (
+                    (frequencies >= source_f[0])
+                    & (frequencies <= source_f[-1])
+                )
+                coherence[destination] = np.interp(
+                    np.log(frequencies[destination]),
+                    np.log(source_f),
+                    quality.temporal_coherence[run],
+                )
+        coherence_valid = np.isfinite(coherence)
         return MmmAnalysisResult(
             frequencies_hz=frequencies,
             valid_mask=np.isfinite(normalized),
