@@ -22,6 +22,8 @@ name or the fact that an endpoint has an input channel is not sufficient proof t
 If transport cannot be verified, the endpoint must be reported as unsupported/unknown rather
 than presented as a USB measurement microphone.
 
+The first hardware adapter targets Windows WASAPI through PortAudio/sounddevice. It enumerates Windows AudioEndpoint PnP records, walks parent-device links, and accepts an input endpoint only when its friendly name maps uniquely to an endpoint whose parent chain contains a USB VID/PID identifier. Duplicate or ambiguous endpoint-name mappings are omitted. Only WASAPI endpoints are used; MME and DirectSound duplicates are ignored. Supported rates are actively probed through PortAudio rather than inferred from a device default rate. Playback is enumerated independently and is not constrained to USB.
+
 The application layer defines separate USB-microphone capture and playback ports. Hardware
 libraries remain in infrastructure adapters; the numerical core and domain models do not
 depend on USB, PortAudio, WASAPI, CoreAudio, or ALSA. Device capability negotiation must
