@@ -1895,6 +1895,7 @@ class SpeakerRow:
         self.channel1.setEnabled(active)
         self.channel2_enabled.setVisible(sub)
         self.channel2_enabled.setEnabled(active and sub)
+        self.channel2.setVisible(sub)
         self.channel2.setEnabled(active and sub and self.channel2_enabled.isChecked())
         for widget in (self.hpf_enabled, self.lpf_enabled):
             widget.setEnabled(active)
