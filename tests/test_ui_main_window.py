@@ -525,9 +525,9 @@ def test_measurement_ui_mmm_preflight_warns_when_calibration_is_missing(applicat
         usb_microphone_port=FakeUsbMicrophonePort(),
         audio_output_port=FakeAudioOutputPort(),
     )
+    window._refresh_audio_devices()
     window.measurement_mode_combo.setCurrentIndex(0)
     window.measurement_preflight_button.click()
-    window._refresh_audio_devices()
     assert "Формат совместим, но есть предупреждения" in window.measurement_preflight_label.text()
     assert "calibration is not loaded" in window.measurement_preflight_label.text()
     assert "Потоки ещё не открыты" in window.measurement_preflight_label.text()
@@ -552,9 +552,9 @@ def test_measurement_ui_sweep_preflight_rejects_mono_playback(application) -> No
         usb_microphone_port=FakeUsbMicrophonePort(),
         audio_output_port=MonoOutputPort(),
     )
+    window._refresh_audio_devices()
     window.measurement_mode_combo.setCurrentIndex(1)
     window.measurement_preflight_button.click()
-    window._refresh_audio_devices()
     assert "Формат несовместим" in window.measurement_preflight_label.text()
     assert "requires stereo playback" in window.measurement_preflight_label.text()
     assert not window.measurement_preparation_panel.preparation.checks.format_compatibility_verified
