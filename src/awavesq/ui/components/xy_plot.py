@@ -5,8 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 import math
 
-from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QPaintEvent, QPainter, QPainterPath, QPen
+from PySide6.QtCore import QEvent, QPointF, QRectF, Qt
+from PySide6.QtGui import QColor, QMouseEvent, QPaintEvent, QPainter, QPainterPath, QPen, QWheelEvent
 from PySide6.QtWidgets import QSizePolicy, QWidget
 
 
@@ -65,6 +65,8 @@ class XYPlot(QWidget):
         self.y_ticks = y_ticks
         self._x_min, self._x_max = x_range
         self._y_min, self._y_max = y_range
+        self._home_ranges = (x_range, y_range)
+        self._cursor_position: QPointF | None = None
         if self._x_max <= self._x_min or self._y_max <= self._y_min:
             raise ValueError("Plot ranges must be increasing.")
         if x_scale == "log" and self._x_min <= 0:
@@ -72,6 +74,9 @@ class XYPlot(QWidget):
         self._traces: tuple[XYTrace, ...] = ()
         self.setMinimumHeight(230)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+        self.setMouseTracking(True)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.setToolTip("Колесо мыши — масштаб X; Shift + колесо — масштаб Y; двойной щелчок — сброс масштаба.")
 
     @property
     def traces(self) -> tuple[XYTrace, ...]:
@@ -92,6 +97,7 @@ class XYPlot(QWidget):
         *,
         x_ticks: tuple[tuple[float, str], ...] | None = None,
         y_ticks: tuple[tuple[float, str], ...] | None = None,
+        remember: bool = True,
     ) -> None:
         x_min, x_max = x_range
         y_min, y_max = y_range
@@ -105,7 +111,25 @@ class XYPlot(QWidget):
             self.x_ticks = x_ticks
         if y_ticks is not None:
             self.y_ticks = y_ticks
+        if remember:
+            self._home_ranges = (x_range, y_range)
         self.update()
+
+    def reset_view(self) -> None:
+        x_range, y_range = self._home_ranges
+        self.set_ranges(x_range, y_range, remember=False)
+        self._cursor_position = None
+
+    def _value_at(self, position: QPointF, rect: QRectF) -> tuple[float, float]:
+        fraction_x = min(1.0, max(0.0, (position.x() - rect.left()) / rect.width()))
+        fraction_y = min(1.0, max(0.0, (position.y() - rect.top()) / rect.height()))
+        if self.x_scale == "log":
+            x_low, x_high = math.log10(self._x_min), math.log10(self._x_max)
+            x_value = 10 ** (x_low + fraction_x * (x_high - x_low))
+        else:
+            x_value = self._x_min + fraction_x * (self._x_max - self._x_min)
+        y_value = self._y_max - fraction_y * (self._y_max - self._y_min)
+        return x_value, y_value
 
     def set_traces(self, traces: tuple[XYTrace, ...] | list[XYTrace]) -> None:
         self._traces = tuple(traces)
@@ -181,4 +205,60 @@ class XYPlot(QWidget):
                 x += max(110.0, painter.fontMetrics().horizontalAdvance(trace.label) + 52.0)
                 if x > self.width() - 100:
                     break
+        if self._cursor_position is not None and rect.contains(self._cursor_position):
+            x, y = self._cursor_position.x(), self._cursor_position.y()
+            painter.setPen(QPen(QColor("#d6e2f0"), 1, Qt.PenStyle.DotLine))
+            painter.drawLine(QPointF(x, rect.top()), QPointF(x, rect.bottom()))
+            painter.drawLine(QPointF(rect.left(), y), QPointF(rect.right(), y))
+            x_value, y_value = self._value_at(self._cursor_position, rect)
+            x_text = f"{x_value:.1f} Hz" if self.x_scale == "log" else f"{x_value:.3f}"
+            painter.setPen(QColor("#e6edf6"))
+            painter.drawText(
+                QRectF(rect.left() + 8, rect.top() + 6, rect.width() - 16, 18),
+                Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop,
+                f"{x_text}   {y_value:.2f}",
+            )
         painter.end()
+
+    def mouseMoveEvent(self, event: QMouseEvent) -> None:
+        self._cursor_position = event.position()
+        self.update()
+        super().mouseMoveEvent(event)
+
+    def leaveEvent(self, event: QEvent) -> None:
+        self._cursor_position = None
+        self.update()
+        super().leaveEvent(event)
+
+    def wheelEvent(self, event: QWheelEvent) -> None:
+        rect = self._plot_rect()
+        if not rect.contains(event.position()):
+            event.ignore()
+            return
+        factor = 0.8 if event.angleDelta().y() > 0 else 1.25
+        fraction_x = (event.position().x() - rect.left()) / rect.width()
+        fraction_y = (event.position().y() - rect.top()) / rect.height()
+        if event.modifiers() & Qt.KeyboardModifier.ShiftModifier:
+            anchor_y = self._y_max - fraction_y * (self._y_max - self._y_min)
+            span = (self._y_max - self._y_min) * factor
+            self.set_ranges(
+                (self._x_min, self._x_max),
+                (anchor_y - (1.0 - fraction_y) * span, anchor_y + fraction_y * span),
+                remember=False,
+            )
+        else:
+            if self.x_scale == "log":
+                low, high = math.log10(self._x_min), math.log10(self._x_max)
+                anchor = low + fraction_x * (high - low)
+                span = (high - low) * factor
+                x_range = (10 ** (anchor - fraction_x * span), 10 ** (anchor + (1.0 - fraction_x) * span))
+            else:
+                anchor = self._x_min + fraction_x * (self._x_max - self._x_min)
+                span = (self._x_max - self._x_min) * factor
+                x_range = (anchor - fraction_x * span, anchor + (1.0 - fraction_x) * span)
+            self.set_ranges(x_range, (self._y_min, self._y_max), remember=False)
+        event.accept()
+
+    def mouseDoubleClickEvent(self, event: QMouseEvent) -> None:
+        self.reset_view()
+        event.accept()
