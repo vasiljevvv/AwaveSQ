@@ -141,6 +141,8 @@ def test_sweep_acquisition_plays_stereo_signal_and_records_post_roll():
     assert playback.started and playback.finished
     assert result.pre_roll_samples.size == block_size
     assert result.recording_samples.size == capture_target
+    assert result.capture_level_metrics.sample_count == capture_target
+    assert result.capture_level_metrics.passed
     assert result.stimulus_frames == stimulus.audio.shape[0]
     assert result.post_roll_frames == post_roll_frames
     assert result.microphone_device_id == "usb-em01"
@@ -228,4 +230,25 @@ def test_acquired_sweep_rejects_substituted_stimulus_before_analysis():
             substituted,
             timing_reference_id="right-cdt-es02a",
             timing_session_id="session-001",
+        )
+
+
+
+def test_sweep_acquisition_rejects_adc_clipping_during_active_capture():
+    stimulus = make_stimulus()
+    block_size = 256
+    clipped = replace(
+        make_block(1, block_size),
+        samples=np.ones(block_size, dtype=np.float32),
+    )
+    capture = FakeCapture([make_block(0, block_size), clipped])
+    playback = FakePlayback()
+
+    with pytest.raises(RuntimeError, match="ADC clipping detected"):
+        RunSweepAcquisition().execute(
+            make_session(capture, playback),
+            stimulus,
+            block_size_frames=block_size,
+            post_roll_seconds=0.1,
+            preload_blocks=3,
         )
