@@ -75,6 +75,7 @@ class FakeAudioApi:
         ]
         self.streams: list[FakeStream] = []
         self.reject_rates: set[int] = set()
+        self.reject_exclusive = False
 
     def query_devices(self) -> list[dict[str, Any]]:
         return self.devices
@@ -82,9 +83,14 @@ class FakeAudioApi:
     def query_hostapis(self) -> list[dict[str, Any]]:
         return [{"name": "Windows WASAPI"}, {"name": "MME"}]
 
+    def WasapiSettings(self, *, exclusive: bool = False) -> tuple[str, bool]:
+        return ("wasapi", exclusive)
+
     def check_input_settings(self, **kwargs: Any) -> None:
         if kwargs["samplerate"] in self.reject_rates:
             raise ValueError("unsupported rate")
+        if kwargs.get("extra_settings") == ("wasapi", True) and self.reject_exclusive:
+            raise ValueError("exclusive mode unavailable")
 
     def check_output_settings(self, **kwargs: Any) -> None:
         if kwargs["samplerate"] in self.reject_rates:
@@ -357,6 +363,7 @@ def test_backend_detects_eversolo_em01_and_locks_native_mono_48khz(
     assert microphone.input_channels == 1
     assert microphone.sample_rates_hz == (48_000,)
     assert microphone.default_sample_rate_hz == 48_000
+    assert microphone.exclusive_mode_supported is True
 
 
 def test_unknown_usb_audio_product_is_not_misidentified_as_em01() -> None:
