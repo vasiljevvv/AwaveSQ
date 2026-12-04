@@ -392,3 +392,37 @@ def test_usb_serial_fallback_rejects_windows_location_instance_suffix() -> None:
     assert _extract_usb_serial_number(
         r"USB\VID_1234&PID_5678\INSTANCE", "REAL-SERIAL"
     ) == "REAL-SERIAL"
+
+
+
+def test_em01_requires_exclusive_wasapi_mode_for_native_capture(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(platform, "system", lambda: "Windows")
+    audio = FakeAudioApi()
+    audio.reject_exclusive = True
+    pnp = type(
+        "EversoloPnp",
+        (),
+        {
+            "enumerate": lambda self: (
+                _PnpEndpoint(
+                    "Eversolo EM-01",
+                    r"SWD\MMDEVAPI\{EM01}",
+                    r"USB\VID_1234&PID_5678\EM01SERIAL",
+                    "Eversolo",
+                    "EM-01",
+                    "EM01SERIAL",
+                ),
+            )
+        },
+    )()
+    backend = WindowsAudioBackend(audio_api=audio, pnp_enumerator=pnp)
+    microphone = backend.list_microphones()[0]
+    assert microphone.sample_rates_hz == (48_000,)
+    assert microphone.exclusive_mode_supported is False
+    with pytest.raises(AudioBackendError, match="WASAPI exclusive mode"):
+        backend.open_capture(
+            microphone.device_id,
+            sample_rate_hz=48_000,
+            channel=0,
+            block_size_frames=512,
+        )
