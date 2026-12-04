@@ -18,6 +18,7 @@ from awavesq.infrastructure.windows_audio import (
     _CaptureStream,
     _PlaybackStream,
     _PnpEndpoint,
+    _extract_usb_serial_number,
 )
 
 
@@ -371,3 +372,16 @@ def test_unknown_usb_audio_product_is_not_misidentified_as_em01() -> None:
         product="USB Audio Device",
     )
     assert detect_usb_microphone_profile(unknown) is None
+
+
+
+def test_usb_serial_fallback_rejects_windows_location_instance_suffix() -> None:
+    assert _extract_usb_serial_number(
+        r"USB\VID_1234&PID_5678\EM01-SERIAL", None
+    ) == "EM01-SERIAL"
+    assert _extract_usb_serial_number(
+        r"USB\VID_1234&PID_5678\6&2A1B3C4D&0&3", None
+    ) is None
+    assert _extract_usb_serial_number(
+        r"USB\VID_1234&PID_5678\INSTANCE", "REAL-SERIAL"
+    ) == "REAL-SERIAL"
