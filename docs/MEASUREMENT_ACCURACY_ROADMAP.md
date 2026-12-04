@@ -1,0 +1,150 @@
+# Measurement accuracy and equalization implementation roadmap
+
+## Acceptance principle
+
+A measurement result is not trustworthy merely because an algorithm returned an array. Every result used for equalization or phase alignment must carry enough provenance and quality information to determine where it is valid, what its resolution is, and what uncertainties remain. Invalid data must be excluded or cause a clear refusal; it must never be silently interpolated into apparently valid measurement data.
+
+This roadmap is specific to the Awave A10D capability boundary: IIR PEQ, low/high shelves, All-Pass, delay limited to 0–15 ms, polarity inversion, and constant phase rotation in 6-degree steps. FIR is out of scope.
+
+## Work packages and completion gates
+
+### A. Measurement acquisition and provenance
+- **Partially implemented:** Windows WASAPI/PortAudio device discovery, strict USB PnP VID/PID verification, independent playback enumeration, supported-rate probing, channel selection, blocking capture/playback streams, overflow/underflow status, application session orchestration and UI device selection.
+- Remaining: stable device-change handling during an active session, callback/timestamp acquisition, common host-time correlation and clock-drift estimation, loopback/reference routing, calibration binding, level checks, safe synchronized start/stop, and connection to MMM/Sweep.
+- Record device IDs, driver/backend, sample rate, channel map, input/output gains, loopback/reference route, microphone ID, calibration-file hash and orientation, timing-reference speaker ID, session ID, and acquisition settings.
+- Verify actual loopback latency, clock drift, channel skew, clipping and dropped frames before accepting a capture.
+- Gate: deterministic simulated-device tests plus physical USB microphone/interface acceptance tests on Windows. Do not mark hardware acquisition complete from unit tests alone.
+
+### B. MMM accuracy
+- Preserve the distinction between spatial power averaging and temporal coherence. Do not average complex transfer functions across moving-microphone positions.
+- Report FFT bin spacing and effective low-frequency resolution; never claim 1/48-octave resolution where the FFT cannot resolve the band.
+- Measure input/reference spectra, reference energy, local coherence where stationarity assumptions hold, clipping fraction, overload, noise-floor confidence, spatial spread and number of accepted positions/windows.
+- Keep invalid bins invalid. No interpolation across low-SNR or clipped regions for EQ input.
+- Gate: deterministic synthetic transfer tests with pink noise, known filters, noise, low reference level, clipping, channel mismatch, and multiple spatial positions. Verify magnitude error and validity masks.
+
+### C. Sweep, impulse response and phase
+- Validate sweep inverse/deconvolution and time-origin handling with end-to-end synthetic recordings.
+- Estimate direct-arrival onset separately from impulse peak and frequency-dependent group delay.
+- Add marker peak-to-sidelobe and ambiguity checks, clock-drift uncertainty, phase/SNR confidence masks, and explicit gate configuration.
+- Require matching physical timing-reference and capture-session provenance before coherent sums.
+- Gate: fractional delays, polarity, clock drift, reflections, noise, clipping, LR2/LR4/LR6, PEQ, shelves and All-Pass synthetic tests, then physical loopback and acoustic tests.
+
+### D. AutoEQ
+- Accept only valid, sufficiently confident measured bins; retain an explicit mask and confidence weights through resampling/smoothing.
+- Do not fill deep cancellation nulls with boost. Detect narrow notches and spatially unstable regions; prefer conservative cuts and broader stable corrections.
+- Optimize against the actual target and acoustic passband, with bounds for A10D PEQ count, Q, gain, frequency, shelves, existing filters and total headroom.
+- Compute cascade headroom from all active filters and channel gain, not the proposed PEQ alone.
+- Show predicted response and uncertainty; retain a reversible diff. A new measurement must validate any applied correction.
+- Gate: synthetic known-filter recovery, robustness to noise/masked bins, null refusal, optimizer repeatability, 31-filter limit, Q/gain limits, and full cascade headroom tests.
+
+### E. Crossover and system optimization
+- Model HPF/LPF, PEQ, shelves, All-Pass, delay, polarity and phase rotation in one complex transfer chain.
+- Optimize across the full overlap band, not at a single crossover frequency. Enforce 0–15 ms delay and exact 6-degree phase steps.
+- Compare candidate predictions against measured acoustic sums and quantify sensitivity to uncertainty.
+- Gate: synthetic LR2/LR4/LR6 and asymmetric driver responses, followed by physical A10D characterization. Phase-rotation and All-Pass behavior must be measured on hardware before being treated as calibrated models.
+
+### F. Product integration and verification
+- Keep the numerical core independent of UI and hardware libraries; connect hardware through application ports/adapters.
+- Expose diagnostics and measurement validity in UI; no simulated controls or implied hardware support.
+- Give AI Observer read-only measurement summaries, Advisor bounded calculation-backed diffs, and keep Executor disabled until native A10D read/write, read-back and explicit approval are implemented.
+- Gate: Linux and Windows CI, architecture-boundary tests, installer smoke test, clean-machine installation, and a documented physical-hardware acceptance protocol.
+
+## Execution order
+
+1. Repair and stabilize current CI.
+2. Build MMM quality metadata and end-to-end synthetic regression tests.
+3. Propagate validity masks into AutoEQ and add conservative refusal behavior.
+4. Correct Sweep arrival/phase confidence and synthetic acoustic regression.
+5. Complete A10D-aware filter-chain modeling and band-based crossover optimization.
+6. Implement hardware acquisition/provenance and physical acceptance tests.
+7. Integrate UI/AI, run deep audit, and produce Russian user documentation.
+
+## Definition of done
+
+The measurement and equalization subsystem is complete only when all software gates pass on Windows and Linux, all synthetic reference cases meet documented tolerances, no invalid frequency region can silently enter AutoEQ, the UI shows quality/provenance clearly, and physical USB/audio-interface/A10D acceptance tests have been executed and recorded. If hardware is unavailable, that part remains explicitly unverified rather than being marked complete.
+
+
+## Implemented progress (software; hardware validation pending)
+
+- MMM now reports temporal coherence only where its own FFT can resolve the requested 1/48-octave bands. The application maps quality data without extrapolating below or above that range and carries an explicit coherence-validity mask.
+- MMM result objects validate response masks, coherence masks, clipping fractions, segment counts and FFT-resolution metadata. Quality arrays are immutable.
+- MMM bins are also invalidated when either the reference excitation or microphone signal falls below the relative energy floor; a silent microphone bin can no longer become an artificial extreme response value.
+- AutoEQ smooths the measured response only. The user-defined target curve is preserved exactly during optimization and in the result.
+- AutoEQ detects deep, narrow dips relative to a broader local response envelope and excludes those bins from the fitting objective. The measurement remains valid and visible; positive filter centres near detected nulls receive an explicit optimization penalty; after optimization, any positive-gain filter still centred within the null exclusion halo is removed rather than applied.
+- AutoEQ returns an explicit cancellation mask separately from the measurement-validity mask. Broad response dips are not classified as narrow cancellations by this detector.
+- These changes are covered by deterministic synthetic tests. CI for the newest revision is pending; physical microphone, interface and A10D validation is still required.
+
+
+## USB-only measurement input constraint
+
+- Measurement input is restricted to positively identified USB measurement microphones.
+- Built-in laptop microphones, analog microphone inputs, XLR/phantom-powered microphones and external analog microphone preamplifiers are not supported measurement sources.
+- Playback is a separate endpoint connected to the DSP; it may be a computer audio output and is not required to be USB.
+- The application port contract now separates USB microphone capture from playback enumeration and streaming. Device descriptors carry stable identity and real advertised capabilities; unsupported sample rates/channels must be rejected rather than silently converted.
+- Infrastructure must prove USB transport from operating-system/device metadata before exposing an endpoint as a supported USB microphone. A generic PortAudio name or input-channel count is insufficient.
+- Software port-contract tests do not establish physical USB device support. Windows USB plug/unplug, clock drift, stream-overrun, playback-underrun and acoustic acceptance remain pending.
+
+
+### Windows USB audio adapter progress (hardware validation pending)
+
+- Implemented `infrastructure.windows_audio.WindowsAudioBackend` using the optional `sounddevice`/PortAudio desktop dependency.
+- The backend uses Windows AudioEndpoint PnP enumeration and walks parent links. A microphone is listed only when a unique WASAPI input endpoint name maps to a PnP endpoint with a USB VID/PID ancestor. Unknown, non-USB and ambiguous matches are omitted.
+- MME/DirectSound duplicate endpoints are excluded; only Windows WASAPI endpoints are used.
+- Input and playback devices are enumerated independently. Standard rates are actively checked with PortAudio; the backend does not silently resample.
+- Capture selects the requested USB microphone channel and reports PortAudio input overflow. Playback validates interleaved float32 frames and reports output underflow.
+- The measurement page now has separate USB microphone and DSP playback selectors plus explicit refresh and discovery status. Selecting devices does not start streams.
+- Windows installer collection includes the sounddevice package and its PortAudio runtime.
+- Current software tests use fake PortAudio/PnP providers. They validate filtering, rate probing, channel extraction, short reads, overflow/underflow and error handling. These tests do not prove that the Windows PnP mapping matches every USB microphone model. Physical testing with UMIK-1/EM-01 or equivalent USB measurement microphones remains required.
+
+
+### USB microphone / EM-01 compatibility progress
+
+- Added a conservative Eversolo EM-01 profile based on Windows USB-parent manufacturer/product strings and endpoint name. The official published specification does not publish VID/PID, so the software does not invent or hard-code a USB identifier. Generic USB descriptors remain unidentified rather than being misclassified.
+- The detected EM-01 profile is fixed to mono and native 48 kHz. The Windows adapter filters PortAudio-probed modes to 48 kHz for this profile, avoiding false native-rate claims caused by WASAPI shared-mode resampling.
+- Added pre-flight MMM and Sweep compatibility reports: sample-rate/channel checks, stereo playback requirement for Sweep markers, EM-01 response-band checks, and explicit warnings when the individual calibration file is not loaded.
+- Added `docs/USB_MMM_SWEEP_COMPATIBILITY.md` describing the current periodic pink-noise implementation, seamless-loop requirements, sample-peak dBFS semantics, MMM FFT resolution and overlap caveats, acoustic timing-marker routing, EM-01 frequency band and phase-calibration limitations.
+- Added fake-backend tests for Eversolo model detection, unknown-device fallback, mono 48 kHz restrictions, MMM/Sweep rate compatibility, stereo Sweep routing and calibration warnings.
+- Remaining: wire the validators and device profile into the actual measurement session UI; bind the user's individual 0°/90° calibration files to the USB serial/model identity; implement synchronized playback/capture, level checks, and independent-clock handling; then perform physical tests with the user's EM-01. CI is pending for the latest commit.
+
+
+### Per-device calibration and pre-flight implementation
+
+- Windows PnP now prefers the explicit USB serial-number property. A conservative fallback accepts only serial-shaped instance suffixes and rejects Windows location-generated suffixes containing ampersands.
+- Calibration registry persists separate 0°/90° assignments keyed by model or USB VID/PID, verified serial, and orientation. It hashes the file and rejects changed/missing files. No cross-unit calibration reuse by model name.
+- The measurement UI exposes calibration assignment, orientation selection, frequency-range coverage and a format-only MMM/Sweep pre-flight check.
+- Unknown USB models can be assigned a calibration by explicit VID/PID + serial; the app warns that the model specification is unverified.
+- Sweep analysis now applies the microphone's magnitude correction only, masks frequencies outside the calibration file and preserves phase unchanged. MMM already accepts a calibration curve at its application boundary.
+- The measurement-session opening use case now enforces the EM-01 native mono 48 kHz profile even if the host driver advertises resampled modes.
+- Still pending: automatically pass the resolved calibration into the actual MMM/Sweep acquisition/analysis workflow; acquire with independent input/output clocks; implement safe level checks and overrun/underrun handling; validate the real EM-01 PnP metadata and physical calibration files. Format pre-flight does not mean acquisition-ready.
+
+
+## Periodic acquisition integration — 2026-12-04
+
+The first end-to-end application orchestration slice is implemented in
+`application/use_cases/periodic_acquisition.py`. It operates on a validated
+`MeasurementAudioSession` (USB microphone ADC and independent playback DAC),
+preserves one pre-roll capture block, primes periodic output before starting
+playback, and replenishes the DAC queue while consuming timestamped ADC blocks.
+
+Acceptance rules:
+- exact requested capture sample count; pre-roll is stored separately;
+- exact periodic sample repetition and explicit output-channel routing;
+- reject ADC overflow, DAC underflow, queue loss, malformed callback blocks,
+  and lost timing observations;
+- retain separate ADC and DAC clock estimates and report their comparison only
+  when both independent fits meet validity gates.
+
+Known limits remain: no common ADC/DAC time origin, absolute latency calibration,
+sample-rate conversion, or drift correction. The orchestration tests use fake
+streams; physical USB microphone and DSP validation is still required. The
+Windows installer CI artifact predates this integration commit and must be
+rebuilt from the latest head before distribution.
+
+
+## DAC end-of-stimulus and timeline integrity — 2026-12-04
+
+- Added an explicit playback `finish()` signal. The output callback distinguishes intentional zero-fill after the finite stimulus has drained from a genuine queue starvation underrun. Hardware-reported PortAudio output-underflow flags remain failures even after finish.
+- The periodic acquisition marks the finite stimulus complete only after every requested sample has been queued. A partial final block is therefore allowed to end cleanly without being mislabeled as a DAC underrun.
+- Acquisition now verifies contiguous ADC and DAC frame indices. A missing capture callback or DAC timing observation is rejected instead of allowing a discontinuous timeline into MMM/Sweep.
+- Added tests for clean intentional DAC silence after end-of-stimulus and ADC frame-index discontinuity rejection.
+- The change still does not wait for or prove acoustic energy to have decayed in the cabin; a measured post-roll/tail phase is required before Sweep analysis can be considered end-to-end.
