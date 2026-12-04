@@ -9,7 +9,9 @@ from typing import Any
 import numpy as np
 import pytest
 
-from awavesq.application.ports.audio import UsbMicrophoneDescriptor\n\nfrom awavesq.infrastructure.windows_audio import (
+from awavesq.application.ports.audio import UsbMicrophoneDescriptor
+
+from awavesq.infrastructure.windows_audio import (
     AudioBackendError,
     WindowsAudioBackend,
     _WindowsPnpEnumerator,
