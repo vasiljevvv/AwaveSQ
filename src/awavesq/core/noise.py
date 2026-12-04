@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from numbers import Real
 
 import numpy as np
 
@@ -87,6 +88,10 @@ def analyze_ambient_noise_margin(
         raise ValueError("segment_length_samples must be an integer of at least 1024.")
     if isinstance(hop_length_samples, bool) or not isinstance(hop_length_samples, int) or not 1 <= hop_length_samples <= segment_length_samples:
         raise ValueError("hop_length_samples must be in 1..segment_length_samples.")
+    if isinstance(recommended_margin_db, (bool, np.bool_)) or not isinstance(
+        recommended_margin_db, (Real, np.integer, np.floating)
+    ):
+        raise TypeError("recommended_margin_db must be a real numeric value.")
     if not np.isfinite(recommended_margin_db) or recommended_margin_db <= 0:
         raise ValueError("recommended_margin_db must be positive and finite.")
     centers = 1000.0 * (2.0 ** (np.arange(-17, 14, dtype=np.float64) / 3.0))
