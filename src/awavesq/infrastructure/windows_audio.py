@@ -19,6 +19,7 @@ import numpy as np
 
 from awavesq.application.ports.audio import (
     AudioCaptureBlock,
+    AudioPlaybackTimingBlock,
     AudioOutputDescriptor,
     UsbMicrophoneDescriptor,
 )
@@ -236,11 +237,43 @@ class _CaptureStream:
                 self._stream.close()
 
 
+@dataclass(frozen=True, slots=True)
+class PlaybackStreamDiagnostics:
+    """Cumulative output queue, callback underrun and timing-observation losses."""
+
+    dropped_input_blocks: int = 0
+    dropped_input_frames: int = 0
+    underrun_blocks: int = 0
+    underrun_frames: int = 0
+    dropped_timing_blocks: int = 0
+
+
 class _PlaybackStream:
-    def __init__(self, stream: Any, channels: int) -> None:
+    def __init__(
+        self,
+        stream: Any,
+        channels: int,
+        playback_queue: queue.Queue[np.ndarray],
+        timing_blocks: queue.Queue[AudioPlaybackTimingBlock],
+        counters: dict[str, int],
+    ) -> None:
         self._stream = stream
         self._channels = channels
+        self._playback_queue = playback_queue
+        self._timing_blocks = timing_blocks
+        self._counters = counters
+        self._started = False
         self._closed = False
+
+    @property
+    def diagnostics(self) -> PlaybackStreamDiagnostics:
+        return PlaybackStreamDiagnostics(
+            dropped_input_blocks=self._counters.get("dropped_input_blocks", 0),
+            dropped_input_frames=self._counters.get("dropped_input_frames", 0),
+            underrun_blocks=self._counters.get("underrun_blocks", 0),
+            underrun_frames=self._counters.get("underrun_frames", 0),
+            dropped_timing_blocks=self._counters.get("dropped_timing_blocks", 0),
+        )
 
     def write(self, frames: np.ndarray) -> int:
         if self._closed:
@@ -248,18 +281,47 @@ class _PlaybackStream:
         samples = np.asarray(frames, dtype=np.float32)
         if samples.ndim == 1 and self._channels == 1:
             samples = samples.reshape(-1, 1)
-        if samples.ndim != 2 or samples.shape[1] != self._channels:
-            raise ValueError("Playback frames must have shape (frames, configured_channels).")
+        if samples.ndim != 2 or samples.shape[1] != self._channels or samples.shape[0] < 1:
+            raise ValueError("Playback frames must have shape (non-empty frames, configured_channels).")
         if not np.isfinite(samples).all():
             raise ValueError("Playback frames must contain only finite samples.")
-        underflowed = self._stream.write(np.ascontiguousarray(samples).tobytes())
-        return 1 if underflowed else 0
+        owned = np.ascontiguousarray(samples).copy()
+        try:
+            self._playback_queue.put_nowait(owned)
+        except queue.Full:
+            self._counters["dropped_input_blocks"] += 1
+            self._counters["dropped_input_frames"] += int(owned.shape[0])
+            return 1
+        # Lazy start: the first callback cannot run until at least one complete
+        # stimulus block is queued, avoiding an unconditional startup-silence block.
+        if not self._started:
+            try:
+                self._stream.start()
+            except Exception:
+                self._closed = True
+                self._stream.close()
+                raise
+            self._started = True
+        return 0
+
+    def read_timing_block(self, timeout_seconds: float = 5.0) -> AudioPlaybackTimingBlock:
+        if self._closed:
+            raise AudioBackendError("Audio playback stream is closed.")
+        if not np.isfinite(timeout_seconds) or timeout_seconds <= 0:
+            raise ValueError("Playback timing timeout must be positive and finite.")
+        try:
+            return self._timing_blocks.get(timeout=float(timeout_seconds))
+        except queue.Empty as exc:
+            raise AudioBackendError("Timed out waiting for a DAC callback timing block.") from exc
 
     def close(self) -> None:
         if not self._closed:
             self._closed = True
-            self._stream.stop()
-            self._stream.close()
+            try:
+                if self._started:
+                    self._stream.stop()
+            finally:
+                self._stream.close()
 
 
 class WindowsAudioBackend:
@@ -536,16 +598,63 @@ class WindowsAudioBackend:
         self._audio.check_output_settings(
             device=index, channels=channels, dtype="float32", samplerate=sample_rate_hz
         )
+        playback_queue: queue.Queue[np.ndarray] = queue.Queue(maxsize=128)
+        timing_blocks: queue.Queue[AudioPlaybackTimingBlock] = queue.Queue(maxsize=128)
+        counters = {
+            "dropped_input_blocks": 0,
+            "dropped_input_frames": 0,
+            "underrun_blocks": 0,
+            "underrun_frames": 0,
+            "dropped_timing_blocks": 0,
+        }
+        frame_index = 0
+        pending_samples: np.ndarray | None = None
+        pending_offset = 0
+
+        def playback_callback(outdata: Any, frames: int, timing: Any, status: Any) -> None:
+            nonlocal frame_index, pending_samples, pending_offset
+            first_frame = frame_index
+            frame_index += int(frames)
+            output = np.frombuffer(outdata, dtype=np.float32).reshape(int(frames), channels)
+            output.fill(0.0)
+            written = 0
+            while written < int(frames):
+                if pending_samples is None or pending_offset >= pending_samples.shape[0]:
+                    try:
+                        pending_samples = playback_queue.get_nowait()
+                        pending_offset = 0
+                    except queue.Empty:
+                        break
+                available = pending_samples.shape[0] - pending_offset
+                count = min(available, int(frames) - written)
+                output[written:written + count] = pending_samples[pending_offset:pending_offset + count]
+                written += count
+                pending_offset += count
+            underrun = written < int(frames) or bool(getattr(status, "output_underflow", False))
+            if underrun:
+                counters["underrun_blocks"] += 1
+                counters["underrun_frames"] += int(frames) - written
+            dac_seconds = float(getattr(timing, "outputBufferDacTime", 0.0) or 0.0)
+            current_seconds = float(getattr(timing, "currentTime", 0.0) or 0.0)
+            timing_block = AudioPlaybackTimingBlock(
+                first_frame_index=first_frame,
+                frame_count=int(frames),
+                dac_time_ns=max(0, int(round(dac_seconds * 1e9))),
+                stream_current_time_ns=max(0, int(round(current_seconds * 1e9))),
+                callback_monotonic_ns=time.perf_counter_ns(),
+                underflowed=underrun,
+            )
+            try:
+                timing_blocks.put_nowait(timing_block)
+            except queue.Full:
+                counters["dropped_timing_blocks"] += 1
+
         stream = self._audio.RawOutputStream(
             device=index,
             samplerate=sample_rate_hz,
             channels=channels,
             dtype="float32",
             blocksize=block_size_frames,
+            callback=playback_callback,
         )
-        try:
-            stream.start()
-        except Exception:
-            stream.close()
-            raise
-        return _PlaybackStream(stream, channels)
+        return _PlaybackStream(stream, channels, playback_queue, timing_blocks, counters)
