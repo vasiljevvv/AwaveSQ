@@ -55,10 +55,10 @@ The panel does not claim that physical conditions are sensor-verified. It record
 
 The shared acoustic preflight is now wired to the Windows USB audio backend:
 - It opens the selected USB microphone and the independent playback endpoint at one common supported sample rate.
-- For each available output channel, it captures a 5-second quiet baseline, then plays an exact periodic pink-noise probe at -30 dBFS peak and captures 8 seconds of active response.
+- For each measurement output channel (L and R; mono if the endpoint exposes only one channel), it captures a 5-second quiet baseline, then plays an exact periodic pink-noise probe at -30 dBFS peak and captures 8 seconds of active response.
 - Baseline and active recordings must match microphone identity, input channel, sample rate, analog-gain metadata, calibration-file SHA-256 and orientation.
 - The active capture must exceed the background by at least 30 dB in every valid one-third-octave analysis band in the selected 20 Hz–20 kHz working range. Invalid/under-noise bands, clipping, callback loss, frame gaps, non-monotonic timestamps, DAC underruns and incomplete callback coverage fail the test.
-- The probe is run independently through every available output channel. The UI then requires the operator to confirm that the signal was heard from the intended speaker group(s); acoustic SNR alone cannot identify the physical speaker or prove the DSP's internal routing.
+- The probe is run independently through each measurement output channel (up to stereo). The UI then requires the operator to confirm that the signal was heard from the intended speaker group(s); acoustic SNR alone cannot identify the physical speaker or prove the DSP's internal routing.
 - Input gain is recorded as unknown (None) because the application does not control or read back microphone analog gain. The operator must keep gain and system volume unchanged throughout the baseline/probe sequence.
 - The test runs in a worker thread. Device/mode/calibration controls are locked while it runs, and the window cannot close while it owns live audio streams.
 
