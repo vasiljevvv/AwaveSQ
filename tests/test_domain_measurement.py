@@ -55,3 +55,13 @@ def test_sweep_settings_reject_invalid_channel_and_non_finite_values() -> None:
 def test_mmm_signal_level_domain_matches_supported_generator_range() -> None:
     with pytest.raises(ValueError, match="-30.0..-0.1 dBFS"):
         MeasurementSettings(signal_level_dbfs=-31.0)
+
+
+
+def test_mmm_settings_require_two_complete_overlapping_frames() -> None:
+    with pytest.raises(ValueError, match="two complete overlapping MMM frames"):
+        MmmSettings(duration_seconds=1.0)
+    # Exact minimum: one segment plus one hop at the configured sample rate.
+    minimum = (65_536 + 4_096) / 48_000
+    settings = MmmSettings(duration_seconds=minimum)
+    assert settings.duration_seconds == pytest.approx(minimum)
