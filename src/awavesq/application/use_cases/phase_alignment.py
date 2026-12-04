@@ -5,7 +5,6 @@ from dataclasses import dataclass
 import math
 from numbers import Real
 
-from awavesq.domain.dsp import AWAVE_A10D_CAPABILITIES
 from awavesq.core.sweep import (
     PhaseAlignment,
     SweepAnalysis,
@@ -14,6 +13,7 @@ from awavesq.core.sweep import (
     coherent_sum_crossover_pair,
     phase_at_frequency,
 )
+from awavesq.domain.dsp import AWAVE_A10D_CAPABILITIES
 
 
 @dataclass(frozen=True, slots=True)
