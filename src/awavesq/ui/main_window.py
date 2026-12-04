@@ -905,6 +905,9 @@ class AwaveSQMainWindow(QMainWindow):
 
     def _on_measurement_mode_changed(self, *_args: object) -> None:
         mode = self.measurement_mode_combo.currentData()
+        task_running = self._measurement_task is not None and self._measurement_task.is_running
+        self.measurement_speaker_label.setEnabled(mode == "mmm" and not task_running)
+        self.measurement_speaker_combo.setEnabled(mode == "mmm" and not task_running)
         self.measurement_preparation_panel.set_mode(mode)
         self._update_measurement_preparation_environment()
         self.measurement_preflight_label.setText(
@@ -1279,7 +1282,8 @@ class AwaveSQMainWindow(QMainWindow):
         for control in (
             self.run_mmm_button, self.run_sweep_button, self.run_acoustic_preflight_button,
             self.usb_microphone_combo, self.audio_output_combo, self.refresh_audio_devices_button,
-            self.measurement_mode_combo, self.calibration_orientation_combo,
+            self.measurement_mode_combo, self.measurement_speaker_label,
+            self.measurement_speaker_combo, self.calibration_orientation_combo,
             self.select_calibration_button, self.measurement_preflight_button,
         ):
             control.setEnabled(False)
@@ -1615,6 +1619,12 @@ class AwaveSQMainWindow(QMainWindow):
             self._calibration_store is not None
             and self._selected_microphone is not None
             and bool(self._selected_microphone.serial_number)
+        )
+        self.measurement_speaker_label.setEnabled(
+            self.measurement_mode_combo.currentData() == "mmm"
+        )
+        self.measurement_speaker_combo.setEnabled(
+            self.measurement_mode_combo.currentData() == "mmm"
         )
 
     def _select_microphone_calibration(self) -> None:
@@ -1982,7 +1992,60 @@ class AwaveSQMainWindow(QMainWindow):
         )
         return answer is QMessageBox.StandardButton.Discard
 
+    def _refresh_measurement_speaker_options(self) -> None:
+        combo = self.measurement_speaker_combo
+        previous = combo.currentData()
+        blocked = combo.blockSignals(True)
+        combo.clear()
+        project = self._project
+        configuration = project.system_configuration if project is not None else None
+        speakers = (
+            [speaker for speaker in configuration.speakers if speaker.enabled]
+            if configuration is not None else []
+        )
+        if speakers:
+            position_labels = {
+                "front_pillar": "стойка",
+                "front_door": "передняя дверь",
+                "rear_door": "задняя дверь",
+                "trunk": "багажник",
+            }
+            side_labels = {"left": "L", "right": "R", "center": "центр"}
+            type_labels = {
+                "fullrange": "широкополосный",
+                "tweeter": "твитер",
+                "midbass": "мидбас",
+                "coaxial": "коаксиал",
+                "subwoofer": "сабвуфер",
+            }
+            for speaker in speakers:
+                speaker_class = speaker.speaker_type.value
+                channels = "/".join(str(channel) for channel in speaker.dsp_channel_ids)
+                label = (
+                    f"{speaker.name} · {position_labels[speaker.position.value]} "
+                    f"{side_labels[speaker.side.value]} · {type_labels[speaker_class]} "
+                    f"· DSP {channels}"
+                )
+                combo.addItem(label, (speaker.speaker_id, speaker_class, speaker.name))
+        else:
+            for label, speaker_class in (
+                ("Широкополосный", "wideband"),
+                ("Твитер", "tweeter"),
+                ("Мидбас", "midbass"),
+                ("Коаксиал", "coaxial"),
+                ("Сабвуфер", "subwoofer"),
+            ):
+                combo.addItem(f"{label} · класс без конфигурации", (None, speaker_class, label))
+        selected_index = combo.findData(previous) if previous is not None else -1
+        combo.setCurrentIndex(selected_index if selected_index >= 0 else 0)
+        combo.blockSignals(blocked)
+        task_running = self._measurement_task is not None and self._measurement_task.is_running
+        enabled = self.measurement_mode_combo.currentData() == "mmm" and not task_running
+        self.measurement_speaker_label.setEnabled(enabled)
+        combo.setEnabled(enabled)
+
     def _refresh(self) -> None:
+        self._refresh_measurement_speaker_options()
         project = self._project
         has_project = project is not None
         self.save_button.setEnabled(has_project)
