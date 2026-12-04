@@ -91,6 +91,81 @@ class DspCrossoverFilter:
 
 
 @dataclass(frozen=True, slots=True)
+class DspDeviceCapabilities:
+    """Verified hardware limits for one DSP device family."""
+
+    device_id: str
+    crossover_modes: tuple[str, ...]
+    crossover_families: tuple[str, ...]
+    crossover_slopes_db_oct: tuple[int, ...]
+    crossover_frequency_min_hz: float
+    crossover_frequency_max_hz: float
+    crossover_frequency_steps: int
+    delay_max_ms: float
+
+    def __post_init__(self) -> None:
+        if not self.device_id.strip():
+            raise ValueError("DSP device_id must not be empty.")
+        if not self.crossover_modes or any(
+            mode not in ("full", "high_pass", "low_pass", "band_pass")
+            for mode in self.crossover_modes
+        ):
+            raise ValueError("Unsupported crossover mode in device capabilities.")
+        if not self.crossover_families or any(
+            family not in ("butterworth", "bessel", "linkwitz_riley")
+            for family in self.crossover_families
+        ):
+            raise ValueError("Unsupported crossover family in device capabilities.")
+        if not self.crossover_slopes_db_oct or any(
+            slope not in (6, 12, 18, 24, 30, 36, 42, 48)
+            for slope in self.crossover_slopes_db_oct
+        ):
+            raise ValueError("Unsupported crossover slope in device capabilities.")
+        if (
+            not _finite_number(self.crossover_frequency_min_hz)
+            or not _finite_number(self.crossover_frequency_max_hz)
+            or self.crossover_frequency_min_hz <= 0
+            or self.crossover_frequency_min_hz >= self.crossover_frequency_max_hz
+        ):
+            raise ValueError("Invalid crossover frequency range.")
+        if isinstance(self.crossover_frequency_steps, bool) or self.crossover_frequency_steps < 2:
+            raise ValueError("Crossover frequency steps must be at least two.")
+        if not _finite_number(self.delay_max_ms) or self.delay_max_ms <= 0:
+            raise ValueError("Device delay maximum must be finite and positive.")
+
+    def validate_filter(self, crossover: DspCrossoverFilter) -> None:
+        if crossover.filter_type not in ("high_pass", "low_pass"):
+            raise ValueError("Device supports only HPF and LPF filter stages.")
+        if crossover.alignment not in self.crossover_families:
+            raise ValueError(f"{self.device_id} does not support {crossover.alignment}.")
+        if crossover.slope_db_oct not in self.crossover_slopes_db_oct:
+            raise ValueError(
+                f"{self.device_id} does not support {crossover.slope_db_oct} dB/oct."
+            )
+        if not (
+            self.crossover_frequency_min_hz
+            <= crossover.frequency_hz
+            <= self.crossover_frequency_max_hz
+        ):
+            raise ValueError(
+                f"{self.device_id} crossover frequency must be within "
+                f"{self.crossover_frequency_min_hz:g}..{self.crossover_frequency_max_hz:g} Hz."
+            )
+
+
+AWAVE_A10D_CAPABILITIES = DspDeviceCapabilities(
+    device_id="awave_a10d",
+    crossover_modes=("full", "high_pass", "low_pass", "band_pass"),
+    crossover_families=("butterworth", "bessel", "linkwitz_riley"),
+    crossover_slopes_db_oct=(6, 12, 18, 24, 30, 36, 42, 48),
+    crossover_frequency_min_hz=20.0,
+    crossover_frequency_max_hz=20_000.0,
+    crossover_frequency_steps=68,
+    delay_max_ms=15.0,
+)
+
+
+@dataclass(frozen=True, slots=True)
 class DspChannelConfig:
     channel_id: str
     preamp_db: float = 0.0
