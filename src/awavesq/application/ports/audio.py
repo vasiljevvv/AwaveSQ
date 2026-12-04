@@ -1,20 +1,132 @@
-"""Audio I/O boundary used by application workflows."""
+"""USB-microphone capture and independent playback application ports.
+
+AwaveSQ supports USB measurement microphones only. The microphone input is not
+an arbitrary system line/mic input: infrastructure adapters must positively
+identify a USB audio endpoint before exposing it through this port. Playback
+is a separate output endpoint and may be the computer audio output connected
+to the DSP.
+"""
 from __future__ import annotations
 
-from typing import Protocol
+from dataclasses import dataclass
+from typing import Protocol, runtime_checkable
 
-import numpy as np
+
+@dataclass(frozen=True, slots=True)
+class UsbMicrophoneDescriptor:
+    """Stable identity and capabilities of a verified USB measurement microphone."""
+
+    device_id: str
+    name: str
+    sample_rates_hz: tuple[int, ...]
+    input_channels: int
+    manufacturer: str | None = None
+    product: str | None = None
+    vendor_id: int | None = None
+    product_id: int | None = None
+    serial_number: str | None = None
+    default_sample_rate_hz: int | None = None
+
+    def __post_init__(self) -> None:
+        if not self.device_id.strip() or not self.name.strip():
+            raise ValueError("USB microphone identity and name must not be empty.")
+        if not self.sample_rates_hz or any(
+            isinstance(rate, bool) or not isinstance(rate, int) or rate < 8_000
+            for rate in self.sample_rates_hz
+        ):
+            raise ValueError("USB microphone sample rates must be non-empty valid integer rates.")
+        if len(set(self.sample_rates_hz)) != len(self.sample_rates_hz):
+            raise ValueError("USB microphone sample rates must be unique.")
+        if isinstance(self.input_channels, bool) or self.input_channels < 1:
+            raise ValueError("USB microphone must expose at least one input channel.")
+        if self.default_sample_rate_hz is not None and (
+            self.default_sample_rate_hz not in self.sample_rates_hz
+        ):
+            raise ValueError("Default sample rate must be one of the advertised rates.")
+        for name, value in (("vendor_id", self.vendor_id), ("product_id", self.product_id)):
+            if value is not None and (
+                isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= 0xFFFF
+            ):
+                raise ValueError(f"{name} must be a 16-bit USB identifier.")
 
 
-class AudioCapturePort(Protocol):
-    """Minimal interface for acquiring a recorded input signal."""
+@dataclass(frozen=True, slots=True)
+class AudioOutputDescriptor:
+    """Playback endpoint used to feed the DSP; independent of microphone input."""
 
-    def record(
+    device_id: str
+    name: str
+    sample_rates_hz: tuple[int, ...]
+    output_channels: int
+
+    def __post_init__(self) -> None:
+        if not self.device_id.strip() or not self.name.strip():
+            raise ValueError("Audio output identity and name must not be empty.")
+        if not self.sample_rates_hz or any(rate < 8_000 for rate in self.sample_rates_hz):
+            raise ValueError("Audio output must advertise supported sample rates.")
+        if isinstance(self.output_channels, bool) or self.output_channels < 1:
+            raise ValueError("Audio output must expose at least one output channel.")
+
+
+@runtime_checkable
+class UsbMicrophoneCaptureStream(Protocol):
+    """Capture stream from one verified USB measurement microphone."""
+
+    def read(self, frame_count: int) -> tuple[object, int]:
+        """Return captured frames and backend status flags (including overruns)."""
+        ...
+
+    def close(self) -> None:
+        """Stop and release the capture stream."""
+        ...
+
+
+@runtime_checkable
+class AudioPlaybackStream(Protocol):
+    """Playback stream for a separately selected output endpoint."""
+
+    def write(self, frames: object) -> int:
+        """Write frames and return backend status flags (including underruns)."""
+        ...
+
+    def close(self) -> None:
+        """Stop and release the playback stream."""
+        ...
+
+
+class UsbMicrophonePort(Protocol):
+    """Enumerate and open USB measurement microphones only."""
+
+    def list_microphones(self) -> tuple[UsbMicrophoneDescriptor, ...]:
+        """Return only endpoints positively identified as USB audio microphones."""
+        ...
+
+    def open_capture(
         self,
+        device_id: str,
         *,
-        duration_seconds: float,
         sample_rate_hz: int,
-        input_channel: int,
-    ) -> np.ndarray:
-        """Return a mono floating-point recording."""
+        channel: int,
+        block_size_frames: int,
+    ) -> UsbMicrophoneCaptureStream:
+        """Open a validated capture stream; reject unsupported modes explicitly."""
+        ...
+
+
+class AudioOutputPort(Protocol):
+    """Enumerate and open the independent playback endpoint connected to the DSP."""
+
+    def list_outputs(self) -> tuple[AudioOutputDescriptor, ...]:
+        """Return playback endpoints with their actual capabilities."""
+        ...
+
+    def open_playback(
+        self,
+        device_id: str,
+        *,
+        sample_rate_hz: int,
+        channels: int,
+        block_size_frames: int,
+    ) -> AudioPlaybackStream:
+        """Open playback without silently changing sample rate or channel routing."""
         ...
