@@ -77,11 +77,10 @@ class RunPeriodicAcquisition:
             raise ValueError("capture_timeout_seconds must be positive and finite.")
         rate = session.sample_rate_hz
         target_frames = int(np.ceil(duration_seconds * rate))
-        target_blocks = int(np.ceil(target_frames / block_size_frames))
-        if preload_blocks > target_blocks:
-            preload_blocks = target_blocks
-        if preload_blocks < 1:
-            raise ValueError("At least one playback block must be preloaded.")
+        full_blocks = target_frames // block_size_frames
+        if full_blocks < 1:
+            raise ValueError("Requested duration must contain at least one full playback block.")
+        preload_blocks = min(preload_blocks, full_blocks)
 
         # The first block is an explicit pre-roll; it is not mixed into the
         # response calculation because it precedes the DAC start request.
@@ -102,7 +101,7 @@ class RunPeriodicAcquisition:
             block_size_frames=block_size_frames,
             preload_blocks=preload_blocks,
         )
-        if prime.frames_queued > target_blocks * block_size_frames:
+        if prime.frames_queued > target_frames:
             raise RuntimeError("Playback prefill exceeds the requested acquisition duration.")
 
         monitor = AudioClockMonitor(rate)
@@ -112,7 +111,7 @@ class RunPeriodicAcquisition:
         capture_overflow = False
         playback_underflow = False
         captured_frames = 0
-        queued_blocks = preload_blocks
+        queued_frames = prime.frames_queued
 
         try:
             while captured_frames < target_frames:
@@ -129,11 +128,12 @@ class RunPeriodicAcquisition:
                 captured_frames += min(remaining, block.samples.size)
 
                 # Keep the DAC queue supplied while ADC callbacks are drained.
-                if queued_blocks < target_blocks:
-                    next_frames = feeder.next_block(block_size_frames)
+                if queued_frames < target_frames:
+                    next_count = min(block_size_frames, target_frames - queued_frames)
+                    next_frames = feeder.next_block(next_count)
                     if session.playback_stream.write(next_frames):
                         raise RuntimeError("DAC playback queue overflow; acquisition rejected.")
-                    queued_blocks += 1
+                    queued_frames += next_count
 
                 # Drain all currently available DAC timing observations without
                 # blocking the capture cadence. The timeout is intentionally tiny.
