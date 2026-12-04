@@ -31,6 +31,9 @@ def test_main_window_starts_without_fabricated_project(application) -> None:
 
     assert window.active_project is None
     assert window.save_button.isEnabled() is False
+    assert window.audio_status_label.text() == "Audio I/O: не подключено"
+    assert window.calibration_status_label.text() == "Калибровка: не выбрана"
+    assert window.dsp_status_label.text() == "DSP: не подключён"
     assert window.measurements_table.rowCount() == 0
     assert window.profiles_table.rowCount() == 0
     assert window.targets_table.rowCount() == 0
@@ -126,6 +129,7 @@ def test_analysis_workspace_starts_without_demo_measurements(application) -> Non
     assert "Демонстрационные трассы не подставляются" in page_text
 
     window.close()
+
 
 def test_main_window_publishes_active_project_to_shared_session(application) -> None:
     session = ActiveProjectSession()
