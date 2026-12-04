@@ -7,8 +7,13 @@ import hashlib
 import numpy as np
 
 from awavesq.core.calibration import CalibrationCurve
-from awavesq.application.use_cases.periodic_acquisition import PeriodicAcquisitionResult
+from awavesq.application.use_cases.audio_devices import MeasurementAudioSession
+from awavesq.application.use_cases.periodic_acquisition import (
+    PeriodicAcquisitionResult,
+    RunPeriodicAcquisition,
+)
 from awavesq.application.use_cases.noise_preflight import (
+    CaptureAmbientNoise,
     NoiseCaptureMetadata,
     NoiseCaptureResult,
     NoisePreflightResult,
@@ -398,3 +403,95 @@ class AnalyzeAcquiredMmm:
             acquisition=acquisition,
             noise_preflight_result=noise_result,
         )
+
+@dataclass(frozen=True, slots=True)
+class MmmMeasurementRunResult:
+    """Raw MMM acquisition plus an analysis accepted by the noise-quality gate."""
+
+    acquisition: PeriodicAcquisitionResult
+    analysis: MmmAnalysisResult | None
+    noise_preflight_result: NoisePreflightResult | None
+    analysis_error: str | None = None
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.acquisition, PeriodicAcquisitionResult):
+            raise TypeError("MMM run acquisition must be a PeriodicAcquisitionResult.")
+        if self.analysis is None:
+            if not isinstance(self.analysis_error, str) or not self.analysis_error.strip():
+                raise ValueError("A rejected MMM analysis must include its diagnostic.")
+            if self.noise_preflight_result is not None:
+                raise ValueError("A rejected MMM analysis cannot claim a passing noise result.")
+        else:
+            if not isinstance(self.analysis, MmmAnalysisResult):
+                raise TypeError("MMM run analysis must be an MmmAnalysisResult or None.")
+            if not isinstance(self.noise_preflight_result, NoisePreflightResult):
+                raise ValueError("Accepted MMM analysis must retain its noise-preflight result.")
+            if not self.noise_preflight_result.passed:
+                raise ValueError("Accepted MMM analysis requires a passing noise-preflight result.")
+            if self.analysis_error is not None:
+                raise ValueError("Accepted MMM analysis cannot include an analysis error.")
+
+
+class RunMmmMeasurement:
+    """Capture a background baseline, acquire MMM, and enforce the SNR gate."""
+
+    def execute(
+        self,
+        session: MeasurementAudioSession,
+        settings: MmmSettings,
+        calibration: CalibrationCurve | None = None,
+        *,
+        speaker_class: str = "wideband",
+        active_output_channel: int = 0,
+        block_size_frames: int = 1_024,
+        analog_gain_db: float | None = None,
+        calibration_file_sha256: str | None = None,
+        orientation_degrees: int | None = None,
+        background_duration_seconds: float = 5.0,
+        required_noise_margin_db: float = 30.0,
+        working_band_hz: tuple[float, float] | None = None,
+    ) -> MmmMeasurementRunResult:
+        stimulus = CreateMmmStimulus().execute(settings, speaker_class=speaker_class)
+        background = CaptureAmbientNoise().execute(
+            session,
+            duration_seconds=background_duration_seconds,
+            block_size_frames=block_size_frames,
+            analog_gain_db=analog_gain_db,
+            calibration_file_sha256=calibration_file_sha256,
+            orientation_degrees=orientation_degrees,
+        )
+        acquisition = RunPeriodicAcquisition().execute(
+            session,
+            stimulus.periodic_samples,
+            duration_seconds=stimulus.measurement_duration_seconds,
+            block_size_frames=block_size_frames,
+            active_output_channel=active_output_channel,
+            analog_gain_db=analog_gain_db,
+            calibration_file_sha256=calibration_file_sha256,
+            orientation_degrees=orientation_degrees,
+        )
+        try:
+            analyzed = AnalyzeAcquiredMmm().execute(
+                acquisition,
+                stimulus,
+                settings,
+                calibration,
+                background_noise=background,
+                required_noise_margin_db=required_noise_margin_db,
+                working_band_hz=working_band_hz,
+            )
+        except (ValueError, RuntimeError) as error:
+            # Preserve the active raw capture even when clock, clipping or SNR
+            # quality prevents an analysis from being accepted.
+            return MmmMeasurementRunResult(
+                acquisition=acquisition,
+                analysis=None,
+                noise_preflight_result=None,
+                analysis_error=str(error),
+            )
+        return MmmMeasurementRunResult(
+            acquisition=acquisition,
+            analysis=analyzed.analysis,
+            noise_preflight_result=analyzed.noise_preflight_result,
+        )
+
