@@ -242,6 +242,36 @@ def test_backend_lists_only_uniquely_verified_usb_microphones(monkeypatch: pytes
     assert microphones[0].default_sample_rate_hz == 48_000
 
 
+def test_backend_matches_generic_usb_audio_device_endpoint_label(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(platform, "system", lambda: "Windows")
+    audio = FakeAudioApi()
+    audio.devices[0]["name"] = "Microphone (USB Audio Device)"
+
+    class GenericUsbPnp:
+        def enumerate(self):
+            return (
+                _PnpEndpoint(
+                    "USB Audio Device",
+                    r"SWD\\MMDEVAPI\\{GENERIC-USB-MIC}",
+                    r"USB\\VID_1234&PID_5678\\MIC-SERIAL",
+                    "Generic",
+                    "USB Audio Device",
+                    "MIC-SERIAL",
+                ),
+            )
+
+    backend = WindowsAudioBackend(audio_api=audio, pnp_enumerator=GenericUsbPnp())
+
+    microphones = backend.list_microphones()
+
+    assert len(microphones) == 1
+    assert microphones[0].vendor_id == 0x1234
+    assert microphones[0].product_id == 0x5678
+    assert microphones[0].serial_number == "MIC-SERIAL"
+
+
 def test_backend_matches_wasapi_and_pnp_names_with_windows_wrappers(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
