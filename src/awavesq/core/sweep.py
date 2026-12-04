@@ -1048,9 +1048,10 @@ def coherent_sum_responses(
     polarity_inverted = polarity_inverted or {}
     phase_rotation_deg = phase_rotation_deg or {}
     for component_id, (f, magnitude, phase, magnitude_mask, phase_mask) in cleaned.items():
-        upper_indices = np.searchsorted(f, grid, side="left")
+        upper_indices = np.clip(np.searchsorted(f, grid, side="left"), 0, f.size - 1)
         lower_indices = np.clip(upper_indices - 1, 0, f.size - 1)
-        upper_indices = np.clip(upper_indices, 0, f.size - 1)
+        exact_bins = f[upper_indices] == grid
+        lower_indices[exact_bins] = upper_indices[exact_bins]
         if magnitude_mask is not None and not np.all(
             magnitude_mask[lower_indices] & magnitude_mask[upper_indices]
         ):
