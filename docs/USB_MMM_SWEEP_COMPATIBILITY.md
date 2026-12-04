@@ -13,7 +13,7 @@ The published EM-01 specification states:
 - A-weighted noise: −84 dBFS at +30 dB IGPA.
 - Maximum SPL: 130 dB SPL at 1 kHz, 1% THD.
 
-The official published specification does not state a USB VID/PID pair or promise that the Windows USB descriptors contain the marketing model name. Therefore AwaveSQ must not identify EM-01 from an invented VID/PID. Automatic recognition uses explicit Windows USB-parent manufacturer/product metadata and the WASAPI endpoint name. If Windows exposes only a generic USB Audio Device string, the device remains an unidentified USB measurement microphone and the user must select its model profile manually; false-positive identification is worse than a conservative unknown result.
+The official published specification does not state a USB VID/PID pair or promise that the Windows USB descriptors contain the marketing model name. Therefore AwaveSQ must not identify EM-01 from an invented VID/PID. Automatic recognition uses explicit Windows USB-parent manufacturer/product metadata and the WASAPI endpoint name. If Windows exposes only a generic USB Audio Device string, the device remains an unidentified USB measurement microphone. A manual profile override is a future UI task; until then the software must not apply EM-01-specific assumptions or calibration automatically. False-positive identification is worse than a conservative unknown result.
 
 When EM-01 is positively identified, the application profile is fixed to mono, native 48,000 Hz, 24-bit ADC. The capture backend must not advertise Windows shared-mode resampling rates as native EM-01 rates. The application opens the endpoint at 48 kHz only and must fail if that exact mode cannot be opened.
 
@@ -25,7 +25,7 @@ Use periodic pink noise, not white noise and not a fresh independently generated
 
 The current core generator creates a periodic signal by inverse-transforming a random spectrum weighted by 1/sqrt(frequency), giving approximately 1/f power spectral density. The returned array is one seamless period. The acquisition layer must loop this exact buffer continuously, without inserting silence or applying a fade at every loop boundary. A short fade may be used only at the start and end of the complete measurement, outside the analysis interval.
 
-The signal level parameter is a **sample-peak dBFS** value, not RMS dBFS. Do not equate it with acoustic SPL. Start the level check at a conservative level, verify the USB capture peak/RMS and DSP/speaker output, then increase to the required measurement level. Keep sufficient headroom for program material and DSP gain.
+The signal level parameter is a **sample-peak dBFS** value, not RMS dBFS. The safe application default is −12 dBFS peak, matching the MMM acquisition setting; −3 dBFS remains available as an explicit user choice after a level check. Do not equate digital level with acoustic SPL. Verify the USB capture peak/RMS and DSP/speaker output before increasing the stimulus. Keep sufficient headroom for program material and DSP gain.
 
 ### EM-01 settings
 
