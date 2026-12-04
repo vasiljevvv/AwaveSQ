@@ -35,6 +35,8 @@ from awavesq.application.ports.cloud_provider_settings import CloudProviderSetti
 from awavesq.application.ports.project_storage import ProjectStoragePort
 from awavesq.domain.project import Project
 from awavesq.ui.agent_status import AgentStatusWidget
+from awavesq.ui.theme import apply_dark_theme
+from awavesq.ui.workspace_pages import build_workspace_page
 
 
 class AwaveSQMainWindow(QMainWindow):
@@ -99,17 +101,63 @@ class AwaveSQMainWindow(QMainWindow):
         self.navigation.setObjectName("navigation")
         self.navigation.setFixedWidth(205)
         self.navigation.addItems(
-            ["Обзор", "Измерения", "DSP-профили", "Целевые кривые", "AI-ассистент"]
+            [
+                "Обзор",
+                "Измерения",
+                "Анализ",
+                "Эквализация",
+                "Сведение полос",
+                "DSP",
+                "Данные проекта",
+                "AI-ассистент",
+            ]
         )
         self.navigation.setCurrentRow(0)
         body.addWidget(self.navigation)
 
         self.pages = QStackedWidget()
         self.pages.addWidget(self._build_overview_page())
+        self.pages.addWidget(self._build_measurements_page())
         self.pages.addWidget(
-            self._build_table_page(
-                "Измерения",
-                ("Название", "Тип", "Частота дискретизации", "Отсчёты", "Каналы"),
+            build_workspace_page(
+                "Анализ",
+                "Сравнение измерений, фазы, импульсной характеристики и достоверности данных.",
+                (
+                    ("АЧХ и фаза", "Наложение нескольких измерений и синхронный курсор.", "Графический движок ещё не подключён"),
+                    ("Импульс и групповая задержка", "Просмотр временной и фазовой структуры измерения.", "Нет подключённого анализатора"),
+                    ("Качество измерения", "SNR, когерентность, клиппинг и маски достоверности.", "Будет связано с результатами измерения"),
+                    ("Происхождение данных", "Устройства, калибровка, временная опора и параметры обработки.", "Метаданные доступны частично"),
+                ),
+                empty_title="Нет выбранного измерения",
+                empty_description="После получения или открытия измерения здесь появятся графики и диагностические показатели. Демонстрационные трассы не подставляются.",
+            )
+        )
+        self.pages.addWidget(
+            build_workspace_page(
+                "Эквализация",
+                "Ручная коррекция и AutoEQ с контролем качества измерения и запаса по уровню.",
+                (
+                    ("AutoEQ", "Расчёт до 31 PEQ с ограничениями частоты, Q и усиления.", "Сценарий ещё не подключён к UI"),
+                    ("Ручной редактор", "Редактирование фильтров с графическим просмотром их вклада.", "Редактор фильтров не реализован"),
+                    ("Целевая кривая", "Выбор и сравнение целевой и измеренной характеристики.", "Хранилище целей доступно в проекте"),
+                    ("Запас по уровню", "Учёт усиления канала, фильтров и доступного headroom.", "Полная модель цепочки ещё не подключена"),
+                ),
+                empty_title="Выберите измерение и целевую кривую",
+                empty_description="До подключения сценария AutoEQ экран остаётся обзорным. Никакие фильтры не рассчитываются и не применяются из этого раздела.",
+            )
+        )
+        self.pages.addWidget(
+            build_workspace_page(
+                "Сведение полос",
+                "Согласование соседних полос по комплексной сумме, фазе и времени.",
+                (
+                    ("Кроссоверы", "HPF/LPF и акустические склоны измеренных полос.", "Редактор кроссоверов не подключён"),
+                    ("Временное выравнивание", "Задержка 0–15 мс и проверка общей временной опоры.", "Оптимизатор ещё не подключён"),
+                    ("Фазовая коррекция", "Полярность, All-Pass и фазовая ротация 0–360° с шагом 6°.", "Кандидаты не рассчитываются в UI"),
+                    ("Сумма полос", "Комплексная сумма и оценка результата в области перекрытия.", "Нужны совместимые Sweep-измерения"),
+                ),
+                empty_title="Нет совместимой пары измерений",
+                empty_description="Для фазового сведения нужны достоверные фазовые данные и совпадающие идентификаторы временной опоры и сессии.",
             )
         )
         self.pages.addWidget(
@@ -135,24 +183,7 @@ class AwaveSQMainWindow(QMainWindow):
         self.navigation.currentRowChanged.connect(self.pages.setCurrentIndex)
         self.providers_button.clicked.connect(self._open_provider_settings)
 
-        self.setStyleSheet(
-            """
-            QMainWindow, QWidget { background: #0b1220; color: #e5e7eb; }
-            QLabel#appTitle { color: #f9fafb; font-size: 27px; font-weight: 700; }
-            QLabel#muted { color: #94a3b8; font-size: 12px; }
-            QLabel#statusBarText { color: #94a3b8; border-top: 1px solid #253247; padding-top: 8px; }
-            QListWidget { background: #111c2e; border: 1px solid #253247; border-radius: 10px; padding: 8px; }
-            QListWidget::item { padding: 12px 10px; border-radius: 7px; }
-            QListWidget::item:selected { background: #1d4ed8; color: white; }
-            QPushButton { background: #1e3a5f; color: #f8fafc; border: 1px solid #31527a;
-                          border-radius: 7px; padding: 9px 13px; font-weight: 600; }
-            QPushButton:hover { background: #244b78; }
-            QTableWidget { background: #111c2e; alternate-background-color: #152238;
-                           border: 1px solid #253247; border-radius: 9px; gridline-color: #253247; }
-            QHeaderView::section { background: #1b2b42; color: #cbd5e1; padding: 8px; border: 0; }
-            QLineEdit { background: #111c2e; border: 1px solid #334155; border-radius: 6px; padding: 8px; }
-            """
-        )
+        apply_dark_theme(self)
         self._refresh()
 
     def _build_overview_page(self) -> QWidget:
@@ -205,11 +236,41 @@ class AwaveSQMainWindow(QMainWindow):
         layout.addWidget(self.project_details, 1)
         return page
 
+    def _build_measurements_page(self) -> QWidget:
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(20, 18, 20, 20)
+        layout.setSpacing(12)
+        overview = build_workspace_page(
+            "Измерения",
+            "Подготовка оборудования и получение воспроизводимых MMM- и Sweep-измерений.",
+            (
+                ("Оборудование", "USB-микрофон, выход, маршрутизация, калибровка и синхронизация.", "Аудиозахват и обнаружение устройств не подключены"),
+                ("MMM", "Периодический розовый шум, уровни, позиции и контроль качества.", "Запуск измерения пока недоступен"),
+                ("Sweep", "Свип, акустическая временная опора, clock drift и IR gate.", "Запуск измерения пока недоступен"),
+            ),
+        )
+        layout.addWidget(overview)
+        table_title = QLabel("Измерения в текущем проекте")
+        table_title.setStyleSheet("font-size: 12pt; font-weight: 650;")
+        layout.addWidget(table_title)
+        table = QTableWidget(0, 5)
+        table.setHorizontalHeaderLabels(
+            ["Название", "Тип", "Частота дискретизации", "Отсчёты", "Каналы"]
+        )
+        table.setAlternatingRowColors(True)
+        table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        table.horizontalHeader().setStretchLastSection(True)
+        layout.addWidget(table, 1)
+        self.measurements_table = table
+        return page
+
     def _build_table_page(self, heading: str, columns: tuple[str, ...]) -> QWidget:
         page = QWidget()
         layout = QVBoxLayout(page)
         title = QLabel(heading)
-        title.setObjectName("appTitle")
+        title.setObjectName("pageTitle")
         layout.addWidget(title)
         table = QTableWidget(0, len(columns))
         table.setHorizontalHeaderLabels(list(columns))
