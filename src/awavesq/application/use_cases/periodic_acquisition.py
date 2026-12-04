@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import hashlib
+from numbers import Real
 
 import numpy as np
 
@@ -81,12 +82,17 @@ class PeriodicAcquisitionResult:
             or not 0 <= self.active_output_channel < self.output_channels
         ):
             raise ValueError("Acquisition channel routing metadata is invalid.")
-        if not np.isfinite(self.analog_gain_db):
-            raise ValueError("Acquisition analog gain must be finite.")
-        if self.orientation_degrees not in (None, 0, 90, 180, 270):
+        if (
+            isinstance(self.analog_gain_db, (bool, np.bool_))
+            or not isinstance(self.analog_gain_db, (Real, np.integer, np.floating))
+            or not np.isfinite(self.analog_gain_db)
+        ):
+            raise ValueError("Acquisition analog gain must be a finite real number.")
+        if isinstance(self.orientation_degrees, bool) or self.orientation_degrees not in (None, 0, 90, 180, 270):
             raise ValueError("Acquisition microphone orientation is invalid.")
         if self.calibration_file_sha256 is not None and (
-            len(self.calibration_file_sha256) != 64
+            not isinstance(self.calibration_file_sha256, str)
+            or len(self.calibration_file_sha256) != 64
             or any(character not in "0123456789abcdef" for character in self.calibration_file_sha256)
         ):
             raise ValueError("Acquisition calibration SHA-256 is invalid.")
@@ -130,12 +136,17 @@ class RunPeriodicAcquisition:
             raise ValueError("block_size_frames must be a positive integer.")
         if not np.isfinite(capture_timeout_seconds) or capture_timeout_seconds <= 0:
             raise ValueError("capture_timeout_seconds must be positive and finite.")
-        if not np.isfinite(analog_gain_db):
-            raise ValueError("analog_gain_db must be finite.")
-        if orientation_degrees not in (None, 0, 90, 180, 270):
+        if (
+            isinstance(analog_gain_db, (bool, np.bool_))
+            or not isinstance(analog_gain_db, (Real, np.integer, np.floating))
+            or not np.isfinite(analog_gain_db)
+        ):
+            raise ValueError("analog_gain_db must be a finite real number.")
+        if isinstance(orientation_degrees, bool) or orientation_degrees not in (None, 0, 90, 180, 270):
             raise ValueError("orientation_degrees must be 0, 90, 180, 270 or None.")
         if calibration_file_sha256 is not None and (
-            len(calibration_file_sha256) != 64
+            not isinstance(calibration_file_sha256, str)
+            or len(calibration_file_sha256) != 64
             or any(character not in "0123456789abcdef" for character in calibration_file_sha256)
         ):
             raise ValueError("calibration_file_sha256 must be a lowercase SHA-256 digest.")
