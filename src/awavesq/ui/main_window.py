@@ -2136,6 +2136,10 @@ class SpeakerRow:
         self.hpf.setSuffix(" Hz")
         self.hpf_alignment = self._alignment_combo()
         self.hpf_slope = self._slope_combo()
+        self.hpf_alignment.currentIndexChanged.connect(
+            lambda _index: self._sync_slope_options(self.hpf_alignment, self.hpf_slope)
+        )
+        self._sync_slope_options(self.hpf_alignment, self.hpf_slope)
         self.lpf_enabled = QCheckBox("LPF")
         self.lpf_enabled.setChecked(False)
         self.lpf = QDoubleSpinBox()
@@ -2145,6 +2149,10 @@ class SpeakerRow:
         self.lpf.setSuffix(" Hz")
         self.lpf_alignment = self._alignment_combo()
         self.lpf_slope = self._slope_combo()
+        self.lpf_alignment.currentIndexChanged.connect(
+            lambda _index: self._sync_slope_options(self.lpf_alignment, self.lpf_slope)
+        )
+        self._sync_slope_options(self.lpf_alignment, self.lpf_slope)
         self.enabled.toggled.connect(self._sync)
         self.speaker_type.currentIndexChanged.connect(self._sync)
         self.hpf_enabled.toggled.connect(self._sync)
@@ -2168,11 +2176,27 @@ class SpeakerRow:
         combo = QComboBox()
         for value in (6, 12, 18, 24, 30, 36, 42, 48):
             combo.addItem(f"{value} dB/oct", value)
+        combo.setCurrentIndex(combo.findData(24))
         return combo
+
+    @staticmethod
+    def _sync_slope_options(alignment, slope):
+        alignment_value = CrossoverAlignment(alignment.currentData())
+        allowed = (12, 24, 36, 48) if alignment_value is CrossoverAlignment.LINKWITZ_RILEY else (
+            6, 12, 18, 24, 30, 36, 42, 48
+        )
+        current = slope.currentData()
+        selected = current if current in allowed else (24 if 24 in allowed else allowed[0])
+        slope.blockSignals(True)
+        slope.clear()
+        for value in allowed:
+            slope.addItem(f"{value} dB/oct", value)
+        slope.setCurrentIndex(slope.findData(selected))
+        slope.blockSignals(False)
 
     def _sync(self):
         active = self.enabled.isChecked()
-        sub = self.speaker_type.currentData() is SpeakerType.SUBWOOFER
+        sub = SpeakerType(self.speaker_type.currentData()) is SpeakerType.SUBWOOFER
         self.speaker_type.setEnabled(active)
         self.channel1.setEnabled(active)
         self.channel2_enabled.setVisible(sub)
@@ -2191,7 +2215,7 @@ class SpeakerRow:
     def build(self):
         if not self.enabled.isChecked():
             return None
-        kind = self.speaker_type.currentData()
+        kind = SpeakerType(self.speaker_type.currentData())
         channels = (self.channel1.value(),)
         if kind is SpeakerType.SUBWOOFER and self.channel2_enabled.isChecked():
             channels = (self.channel1.value(), self.channel2.value())
@@ -2200,7 +2224,7 @@ class SpeakerRow:
             if not enabled.isChecked():
                 return None
             return AcousticCrossover(
-                crossover_kind, frequency.value(), alignment.currentData(), slope.currentData()
+                crossover_kind, frequency.value(), CrossoverAlignment(alignment.currentData()), slope.currentData()
             )
 
         return VehicleSpeaker(
