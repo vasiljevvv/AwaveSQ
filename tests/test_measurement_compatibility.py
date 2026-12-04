@@ -1,0 +1,86 @@
+from __future__ import annotations
+
+from awavesq.application.measurement_compatibility import (
+    validate_mmm_compatibility,
+    validate_sweep_compatibility,
+)
+from awavesq.application.ports.audio import AudioOutputDescriptor, UsbMicrophoneDescriptor
+from awavesq.domain.measurement import MmmSettings, MeasurementSettings, SweepSettings
+
+
+def em01() -> UsbMicrophoneDescriptor:
+    return UsbMicrophoneDescriptor(
+        device_id="em01",
+        name="Eversolo EM-01",
+        sample_rates_hz=(48_000,),
+        input_channels=1,
+        usb_transport_id=r"USB\VID_1234&PID_5678\EM01",
+        manufacturer="Eversolo",
+        product="EM-01",
+        vendor_id=0x1234,
+        product_id=0x5678,
+        serial_number="EM01",
+        default_sample_rate_hz=48_000,
+    )
+
+
+def stereo_output() -> AudioOutputDescriptor:
+    return AudioOutputDescriptor(
+        device_id="dsp-out",
+        name="USB DAC",
+        sample_rates_hz=(44_100, 48_000, 96_000),
+        output_channels=2,
+    )
+
+
+def test_em01_mmm_requires_native_48khz_and_warns_without_calibration() -> None:
+    report = validate_mmm_compatibility(
+        em01(),
+        stereo_output(),
+        MmmSettings(),
+        calibration_loaded=False,
+    )
+    assert report.compatible
+    assert any("calibration is not loaded" in warning for warning in report.warnings)
+
+
+def test_em01_mmm_rejects_non_native_sample_rate() -> None:
+    settings = MmmSettings(
+        acquisition=MeasurementSettings(sample_rate_hz=44_100)
+    )
+    report = validate_mmm_compatibility(
+        em01(), stereo_output(), settings, calibration_loaded=True
+    )
+    assert not report.compatible
+    assert any("does not support 44100 Hz" in error for error in report.errors)
+
+
+def test_em01_sweep_requires_stereo_output_and_native_48khz() -> None:
+    mono_output = AudioOutputDescriptor(
+        device_id="mono-out",
+        name="Mono output",
+        sample_rates_hz=(48_000,),
+        output_channels=1,
+    )
+    report = validate_sweep_compatibility(
+        em01(), mono_output, SweepSettings(), calibration_loaded=True
+    )
+    assert not report.compatible
+    assert any("requires stereo playback" in error for error in report.errors)
+
+
+def test_em01_sweep_rejects_sweep_above_calibrated_band() -> None:
+    settings = SweepSettings(end_frequency_hz=21_000.0)
+    report = validate_sweep_compatibility(
+        em01(), stereo_output(), settings, calibration_loaded=True
+    )
+    assert not report.compatible
+    assert any("ends at 20000 Hz" in error for error in report.errors)
+
+
+def test_em01_sweep_is_compatible_at_native_rate_with_calibration_warning() -> None:
+    report = validate_sweep_compatibility(
+        em01(), stereo_output(), SweepSettings(), calibration_loaded=False
+    )
+    assert report.compatible
+    assert any("calibration is not loaded" in warning for warning in report.warnings)
