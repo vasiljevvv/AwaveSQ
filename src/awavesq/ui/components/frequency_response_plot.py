@@ -74,12 +74,14 @@ class FrequencyResponsePlot(QWidget):
         self._level_min_db = -30.0
         self._level_max_db = 30.0
         self._cursor_position: QPointF | None = None
+        self._pan_anchor: QPointF | None = None
+        self._pan_ranges: tuple[float, float, float, float] | None = None
         self.setMinimumHeight(280)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.setMouseTracking(True)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setAccessibleName("График амплитудно-частотной характеристики")
-        self.setToolTip("Колесо мыши — масштаб частоты; двойной щелчок — сброс масштаба.")
+        self.setToolTip("Колесо — масштаб X; Shift + колесо — масштаб dB; средняя кнопка мыши — перемещение; двойной щелчок — сброс.")
 
     @property
     def traces(self) -> tuple[FrequencyTrace, ...]:
@@ -279,10 +281,40 @@ class FrequencyResponsePlot(QWidget):
             if x > self.width() - 100:
                 break
 
+    def mousePressEvent(self, event: QMouseEvent) -> None:
+        if event.button() == Qt.MouseButton.MiddleButton:
+            self._pan_anchor = event.position()
+            self._pan_ranges = (
+                self._frequency_min_hz, self._frequency_max_hz,
+                self._level_min_db, self._level_max_db,
+            )
+            event.accept()
+            return
+        super().mousePressEvent(event)
+
     def mouseMoveEvent(self, event: QMouseEvent) -> None:
         self._cursor_position = event.position()
+        if self._pan_anchor is not None and self._pan_ranges is not None:
+            rect = self._plot_rect()
+            dx = event.position().x() - self._pan_anchor.x()
+            dy = event.position().y() - self._pan_anchor.y()
+            f_min, f_max, db_min, db_max = self._pan_ranges
+            log_span = math.log10(f_max) - math.log10(f_min)
+            log_shift = -dx / rect.width() * log_span
+            db_span = db_max - db_min
+            db_shift = dy / rect.height() * db_span
+            self.set_frequency_range(10 ** (math.log10(f_min) + log_shift), 10 ** (math.log10(f_max) + log_shift))
+            self.set_level_range(db_min + db_shift, db_max + db_shift)
         self.update()
         super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event: QMouseEvent) -> None:
+        if event.button() == Qt.MouseButton.MiddleButton:
+            self._pan_anchor = None
+            self._pan_ranges = None
+            event.accept()
+            return
+        super().mouseReleaseEvent(event)
 
     def leaveEvent(self, event: QEvent) -> None:
         self._cursor_position = None
