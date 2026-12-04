@@ -11,7 +11,7 @@ import sys
 
 import numpy as np
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QStandardPaths
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QComboBox,
@@ -38,6 +38,10 @@ from awavesq.application.ports.cloud_provider_settings import CloudProviderSetti
 from awavesq.application.ports.project_storage import ProjectStoragePort
 from awavesq.application.ports.audio import AudioOutputPort, UsbMicrophonePort
 from awavesq.application.microphone_profiles import detect_usb_microphone_profile
+from awavesq.infrastructure.microphone_calibration_store import (
+    CalibrationOrientation,
+    MicrophoneCalibrationStore,
+)
 from awavesq.domain.project import Project
 from awavesq.ui.agent_status import AgentStatusWidget
 from awavesq.ui.components.frequency_response_plot import FrequencyResponsePlot, FrequencyTrace
@@ -56,6 +60,7 @@ class AwaveSQMainWindow(QMainWindow):
         assistant_service_factory: Callable[[], AssistantConversationPort] | None = None,
         usb_microphone_port: UsbMicrophonePort | None = None,
         audio_output_port: AudioOutputPort | None = None,
+        calibration_store: MicrophoneCalibrationStore | None = None,
     ) -> None:
         super().__init__()
         self._storage = storage
@@ -63,6 +68,9 @@ class AwaveSQMainWindow(QMainWindow):
         self._assistant_service_factory = assistant_service_factory
         self._usb_microphone_port = usb_microphone_port
         self._audio_output_port = audio_output_port
+        self._calibration_store = calibration_store
+        self._selected_calibration = None
+        self._selected_microphone = None
         self._project_session = project_session or ActiveProjectSession()
         self._project: Project | None = None
         self._measurement_arrays: dict[str, np.ndarray] = {}
@@ -222,6 +230,9 @@ class AwaveSQMainWindow(QMainWindow):
         self.navigation.currentRowChanged.connect(self._update_inspector)
         self.providers_button.clicked.connect(self._open_provider_settings)
         self.refresh_audio_devices_button.clicked.connect(self._refresh_audio_devices)
+        self.usb_microphone_combo.currentIndexChanged.connect(self._update_calibration_status)
+        self.calibration_orientation_combo.currentIndexChanged.connect(self._update_calibration_status)
+        self.select_calibration_button.clicked.connect(self._select_microphone_calibration)
 
         apply_dark_theme(self)
         self._refresh()
@@ -397,6 +408,24 @@ class AwaveSQMainWindow(QMainWindow):
         self.audio_devices_detail_label.setObjectName("muted")
         self.audio_devices_detail_label.setWordWrap(True)
         layout.addWidget(self.audio_devices_detail_label)
+        calibration_panel = QWidget()
+        calibration_layout = QHBoxLayout(calibration_panel)
+        calibration_layout.setContentsMargins(0, 0, 0, 0)
+        calibration_layout.addWidget(QLabel("Ориентация микрофона:"))
+        self.calibration_orientation_combo = QComboBox()
+        self.calibration_orientation_combo.setObjectName("microphoneCalibrationOrientation")
+        self.calibration_orientation_combo.addItem("0° (по оси)", "0deg")
+        self.calibration_orientation_combo.addItem("90° (под углом)", "90deg")
+        calibration_layout.addWidget(self.calibration_orientation_combo)
+        self.select_calibration_button = QPushButton("Назначить файл калибровки…")
+        self.select_calibration_button.setObjectName("selectMicrophoneCalibrationButton")
+        self.select_calibration_button.setEnabled(self._calibration_store is not None)
+        calibration_layout.addWidget(self.select_calibration_button)
+        self.microphone_calibration_detail_label = QLabel("Калибровка не назначена для выбранного USB-микрофона.")
+        self.microphone_calibration_detail_label.setObjectName("muted")
+        self.microphone_calibration_detail_label.setWordWrap(True)
+        calibration_layout.addWidget(self.microphone_calibration_detail_label, 1)
+        layout.addWidget(calibration_panel)
         overview.setMaximumHeight(270)
         layout.addWidget(overview)
         table_title = QLabel("Измерения в текущем проекте")
@@ -477,6 +506,107 @@ class AwaveSQMainWindow(QMainWindow):
         self.audio_status_label.setToolTip(
             "Обнаружение завершено. Потоки не открыты; измерения ещё не запускаются."
         )
+        self._update_calibration_status()
+
+    def _selected_microphone_descriptor(self):
+        if self._usb_microphone_port is None:
+            return None
+        selected_id = self.usb_microphone_combo.currentData()
+        if not selected_id:
+            return None
+        return next(
+            (item for item in self._usb_microphone_port.list_microphones()
+             if item.device_id == selected_id),
+            None,
+        )
+
+    def _update_calibration_status(self, *_args: object) -> None:
+        self._selected_calibration = None
+        self._selected_microphone = self._selected_microphone_descriptor()
+        if self._selected_microphone is None:
+            message = "Выберите USB-микрофон."
+        elif self._calibration_store is None:
+            message = "Хранилище калибровок не подключено."
+        else:
+            orientation = self.calibration_orientation_combo.currentData()
+            try:
+                resolved = self._calibration_store.resolve(
+                    self._selected_microphone, orientation
+                )
+            except (OSError, ValueError) as exc:
+                message = f"Ошибка назначенной калибровки: {exc}"
+                self.calibration_status_label.setText("Калибровка: ошибка")
+                self.microphone_calibration_detail_label.setText(message)
+                self.select_calibration_button.setEnabled(
+                    bool(self._selected_microphone.serial_number)
+                )
+                return
+            if resolved is None:
+                message = (
+                    f"Для {orientation} файл не назначен. Автоматическое применение по одной лишь модели запрещено."
+                )
+            else:
+                self._selected_calibration = resolved
+                assignment = resolved.assignment
+                profile = detect_usb_microphone_profile(self._selected_microphone)
+                expected_low = profile.frequency_low_hz if profile else assignment.minimum_frequency_hz
+                expected_high = profile.frequency_high_hz if profile else assignment.maximum_frequency_hz
+                coverage = (
+                    "полный диапазон профиля"
+                    if assignment.minimum_frequency_hz <= expected_low
+                    and assignment.maximum_frequency_hz >= expected_high
+                    else "неполный диапазон — вне файла коррекция не применяется"
+                )
+                message = (
+                    f"{Path(assignment.file_path).name} · SHA-256 проверен · "
+                    f"{assignment.minimum_frequency_hz:g}–{assignment.maximum_frequency_hz:g} Hz · {coverage}. "
+                    "Назначение сохранено; подключение к измерительному конвейеру ещё выполняется."
+                )
+        self.microphone_calibration_detail_label.setText(message)
+        if self._selected_calibration is None:
+            self.calibration_status_label.setText("Калибровка: не назначена")
+        else:
+            self.calibration_status_label.setText("Калибровка: назначена")
+        self.select_calibration_button.setEnabled(
+            self._calibration_store is not None
+            and self._selected_microphone is not None
+            and bool(self._selected_microphone.serial_number)
+        )
+
+    def _select_microphone_calibration(self) -> None:
+        microphone = self._selected_microphone_descriptor()
+        if microphone is None or self._calibration_store is None:
+            return
+        if not microphone.serial_number:
+            QMessageBox.warning(
+                self, "Калибровка микрофона",
+                "Windows не предоставила проверенный серийный номер USB-устройства. "
+                "Автоматическая привязка файла небезопасна."
+            )
+            return
+        filename, _ = QFileDialog.getOpenFileName(
+            self, "Выбрать файл калибровки микрофона", "",
+            "Файлы калибровки (*.txt *.csv *.frd);;Все файлы (*.*)",
+        )
+        if not filename:
+            return
+        orientation = self.calibration_orientation_combo.currentData()
+        try:
+            assignment = self._calibration_store.register(
+                microphone, orientation, filename
+            )
+        except Exception as exc:
+            QMessageBox.critical(
+                self, "Не удалось назначить калибровку",
+                f"{type(exc).__name__}: {exc}",
+            )
+            return
+        QMessageBox.information(
+            self, "Калибровка назначена",
+            f"Файл привязан к {microphone.name}, S/N {microphone.serial_number}, "
+            f"ориентация {orientation}. SHA-256: {assignment.sha256[:16]}…",
+        )
+        self._update_calibration_status()
 
     def selected_audio_device_ids(self) -> tuple[str | None, str | None]:
         """Return currently selected device IDs without opening audio streams."""
