@@ -313,3 +313,37 @@ def test_mmm_marks_microphone_energy_floor_invalid_even_with_reference_excitatio
     assert np.count_nonzero(microphone_silent) > 0
     assert np.isnan(response[microphone_silent]).all()
     assert np.isnan(normalized[microphone_silent]).all()
+
+
+
+def test_mmm_quality_marks_unexcited_frequency_bands_invalid() -> None:
+    from awavesq.core.mmm import analyze_mmm_quality
+
+    rng = np.random.default_rng(20261212)
+    reference = rng.standard_normal(8_192)
+    spectrum = np.fft.rfft(reference)
+    frequencies = np.fft.rfftfreq(reference.size, 1.0 / 48_000)
+    spectrum[frequencies > 2_000.0] = 0.0
+    reference = np.tile(np.fft.irfft(spectrum, n=8_192), 4)
+    measured = 0.5 * reference
+    quality = analyze_mmm_quality(
+        measured, reference, 48_000, coherence_window_samples=4_096
+    )
+    assert quality.coherence_valid_mask.shape == quality.temporal_coherence.shape
+    assert np.array_equal(
+        quality.coherence_valid_mask, np.isfinite(quality.temporal_coherence)
+    )
+    assert np.all(quality.frequencies_hz[quality.coherence_valid_mask] <= 2_100.0)
+    assert not quality.coherence_valid_mask[quality.frequencies_hz > 3_000.0].any()
+
+
+def test_mmm_quality_with_silent_reference_has_no_valid_coherence() -> None:
+    from awavesq.core.mmm import analyze_mmm_quality
+
+    silence = np.zeros(48_000 * 2, dtype=np.float64)
+    quality = analyze_mmm_quality(
+        silence, silence, 48_000, coherence_window_samples=4_096
+    )
+    assert quality.frequencies_hz.size == 0
+    assert quality.temporal_coherence.size == 0
+    assert quality.coherence_valid_mask.size == 0
