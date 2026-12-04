@@ -1360,7 +1360,7 @@ class AwaveSQMainWindow(QMainWindow):
                     "speaker_acoustic_hpf_hz": result.get("speaker_acoustic_hpf_hz"),
                     "speaker_acoustic_lpf_hz": result.get("speaker_acoustic_lpf_hz"),
                     "speaker_side": result.get("speaker_side"),
-                    "active_output_channel": active_output_channel,
+                    "active_output_channel": result.get("active_output_channel"),
                     "analysis_status": "accepted" if analysis is not None else "rejected",
                     "analysis_error": result.get("analysis_error"),
                     "working_band_hz": [float(x) for x in result["working_band_hz"]],
