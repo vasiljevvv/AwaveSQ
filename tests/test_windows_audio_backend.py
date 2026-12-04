@@ -34,14 +34,16 @@ class FakeStream:
         self.callback = callback
         self.channels = channels
         self.callback_repeats = 1
+        self.callback_output: bytes | None = None
 
     def start(self) -> None:
         self.started = True
         if self.callback is not None:
             frames = len(self.raw) // (4 * self.channels)
             for _ in range(self.callback_repeats):
+                callback_buffer = bytearray(self.raw)
                 self.callback(
-                    bytearray(self.raw), frames,
+                    callback_buffer, frames,
                     SimpleNamespace(inputBufferAdcTime=1.0, currentTime=1.01),
                     SimpleNamespace(input_overflow=self.overflow),
                 )
@@ -256,6 +258,11 @@ def test_backend_opens_streams_and_closes_on_start_failure(monkeypatch: pytest.M
     assert timing.stream_current_time_ns == 1_010_000_000
     assert timing.callback_monotonic_ns > 0
     assert timing.underflowed
+    assert audio.streams[1].callback_output is not None
+    np.testing.assert_allclose(
+        np.frombuffer(audio.streams[1].callback_output, dtype=np.float32),
+        [0.1, -0.1, 0.2, -0.2],
+    )
     assert playback.diagnostics.underrun_blocks == 1
     playback.close()
     assert audio.streams[1].closed
