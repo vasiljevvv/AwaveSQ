@@ -20,6 +20,7 @@ from awavesq.application.ports.audio import AudioOutputDescriptor, UsbMicrophone
 from awavesq.infrastructure.project_storage import ProjectArchiveStorage
 from awavesq.infrastructure.microphone_calibration_store import MicrophoneCalibrationStore
 from awavesq.ui.main_window import AwaveSQMainWindow, SystemConfigurationDialog
+from awavesq.ui.components.xy_plot import XYTrace
 
 
 @pytest.fixture
@@ -265,6 +266,40 @@ def test_analysis_plot_renders_application_mmm_result_and_quality_summary(applic
     assert trace.valid_mask == tuple(result.valid_mask)
     assert "сегм." in window.analysis_quality_label.text()
     assert "клиппинг входа/опоры" in window.analysis_quality_label.text()
+    window.close()
+
+
+def test_adding_mmm_trace_preserves_existing_sweep_phase_and_impulse(application) -> None:
+    from awavesq.application.use_cases.mmm import AnalyzeMmm
+    from awavesq.domain.measurement import MmmSettings
+
+    window = AwaveSQMainWindow(storage=ProjectArchiveStorage())
+    phase_trace = XYTrace(
+        label="Sweep — фаза",
+        x_values=(100.0, 1_000.0),
+        y_values=(10.0, 20.0),
+        valid_mask=(True, True),
+    )
+    impulse_trace = XYTrace(
+        label="Sweep — IR",
+        x_values=(0.0, 1.0),
+        y_values=(0.0, 1.0),
+        valid_mask=(True, True),
+    )
+    window.phase_plot.set_traces((phase_trace,))
+    window.impulse_plot.set_traces((impulse_trace,))
+
+    reference = np.random.default_rng(42).standard_normal(16_384)
+    result = AnalyzeMmm().execute(
+        0.5 * reference,
+        reference,
+        MmmSettings(segment_length_samples=4_096, hop_length_samples=2_048),
+    )
+    window.display_mmm_result(result, label="Front left MMM")
+
+    assert window.phase_plot.traces == (phase_trace,)
+    assert window.impulse_plot.traces == (impulse_trace,)
+    assert window.analysis_plot.traces[0].label == "Front left MMM"
     window.close()
 
 
