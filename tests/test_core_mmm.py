@@ -9,6 +9,7 @@ from awavesq.core.mmm import (
     analyze_mmm_recording,
     generate_periodic_pink_noise,
     reference_band_for_speaker,
+    working_band_for_speaker,
 )
 from awavesq.domain.measurement import mmm_averaging_preset
 
@@ -445,3 +446,33 @@ def test_mmm_settings_use_rectangular_window_by_default() -> None:
     assert MmmSettings().window_type == "rectangular"
     with pytest.raises(ValueError, match="window_type"):
         MmmSettings(window_type="blackman")
+
+@pytest.mark.parametrize(
+    ("speaker_class", "hpf_hz", "lpf_hz", "expected"),
+    [
+        ("fullrange", None, None, (100.0, 20_000.0)),
+        ("tweeter", 3_000.0, None, (5_000.0, 20_000.0)),
+        ("midbass", 70.0, 400.0, (87.5, 320.0)),
+        ("subwoofer", 20.0, 70.0, (25.0, 56.0)),
+    ],
+)
+def test_mmm_working_band_respects_speaker_class_and_acoustic_crossovers(
+    speaker_class: str,
+    hpf_hz: float | None,
+    lpf_hz: float | None,
+    expected: tuple[float, float],
+) -> None:
+    assert working_band_for_speaker(
+        speaker_class, 48_000, hpf_hz, lpf_hz
+    ) == pytest.approx(expected)
+
+
+def test_mmm_working_band_rejects_unmeasurable_tweeter_at_low_sample_rate() -> None:
+    with pytest.raises(ValueError, match="working band"):
+        working_band_for_speaker("tweeter", 8_000)
+
+
+def test_mmm_working_band_rejects_crossovers_without_passband() -> None:
+    with pytest.raises(ValueError, match="does not fit"):
+        working_band_for_speaker("midbass", 48_000, 500.0, 300.0)
+
