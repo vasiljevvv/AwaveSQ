@@ -41,7 +41,7 @@ def format_dsp_manual_setup_checklist(export: DspEqCopyPasteExport) -> str:
     """List DSP settings intentionally left for the user to enter manually."""
     if not isinstance(export, DspEqCopyPasteExport):
         raise TypeError("export must be a DspEqCopyPasteExport.")
-    return "\\n".join(
+    return "\n".join(
         (
             f"Manual DSP setup — channel {export.channel_id}",
             "[ ] Set the required HPF/LPF crossover frequencies, alignments and slopes.",
