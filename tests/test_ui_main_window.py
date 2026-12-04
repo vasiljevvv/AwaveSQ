@@ -152,3 +152,55 @@ def test_main_window_publishes_active_project_to_shared_session(application) -> 
 
     assert asyncio.run(session.get_active_project()) is project
     window.close()
+
+
+
+def test_analysis_plot_renders_application_mmm_result_and_quality_summary(application) -> None:
+    from awavesq.application.use_cases.mmm import AnalyzeMmm
+    from awavesq.domain.measurement import MmmSettings
+
+    rng = np.random.default_rng(20261214)
+    reference = rng.normal(0.0, 0.1, 48_000 * 2)
+    result = AnalyzeMmm().execute(
+        0.5 * reference,
+        reference,
+        MmmSettings(segment_length_samples=4_096, hop_length_samples=2_048),
+    )
+    window = AwaveSQMainWindow(storage=ProjectArchiveStorage())
+    window.display_mmm_result(result, label="Front left MMM")
+
+    assert len(window.analysis_plot.traces) == 1
+    trace = window.analysis_plot.traces[0]
+    assert trace.label == "Front left MMM"
+    assert trace.frequency_hz == tuple(result.frequencies_hz)
+    assert trace.valid_mask == tuple(result.valid_mask)
+    assert "сегм." in window.analysis_quality_label.text()
+    assert "клиппинг входа/опоры" in window.analysis_quality_label.text()
+    window.close()
+
+
+def test_analysis_plot_preserves_mmm_invalid_frequency_gaps(application) -> None:
+    from awavesq.application.use_cases.mmm import AnalyzeMmm
+    from awavesq.domain.measurement import MmmSettings
+
+    rng = np.random.default_rng(20261215)
+    reference_block = rng.standard_normal(8_192)
+    spectrum = np.fft.rfft(reference_block)
+    frequencies = np.fft.rfftfreq(reference_block.size, 1.0 / 48_000)
+    spectrum[frequencies > 2_000.0] = 0.0
+    reference = np.tile(np.fft.irfft(spectrum, n=8_192), 12)
+    result = AnalyzeMmm().execute(
+        0.5 * reference,
+        reference,
+        MmmSettings(
+            segment_length_samples=8_192,
+            hop_length_samples=4_096,
+        ),
+    )
+    window = AwaveSQMainWindow(storage=ProjectArchiveStorage())
+    window.display_mmm_result(result)
+
+    trace = window.analysis_plot.traces[0]
+    assert any(not value for value in trace.valid_mask)
+    assert any(value for value in trace.valid_mask)
+    window.close()
