@@ -36,6 +36,7 @@ class _PnpEndpoint:
     usb_transport_id: str | None
     usb_manufacturer: str | None = None
     usb_product: str | None = None
+    usb_serial_number: str | None = None
 
 
 class _WindowsPnpEnumerator:
@@ -53,6 +54,7 @@ $items = @(
     $cursor = $parent
     $usbManufacturer = $null
     $usbProduct = $null
+    $usbSerialNumber = $null
     for ($i = 0; $i -lt 12 -and $cursor; $i++) {
       $chain += [string]$cursor
       if (-not $usbProduct -and $cursor -match '^USB\\VID_[0-9A-F]{4}&PID_[0-9A-F]{4}') {
@@ -60,6 +62,8 @@ $items = @(
         $usbManufacturer = [string]$usbDevice.FriendlyName
         $manufacturerProperty = (Get-PnpDeviceProperty -InstanceId $cursor -KeyName 'DEVPKEY_Device_Manufacturer' -ErrorAction SilentlyContinue).Data
         $productProperty = (Get-PnpDeviceProperty -InstanceId $cursor -KeyName 'DEVPKEY_Device_BusReportedDeviceDesc' -ErrorAction SilentlyContinue).Data
+        $serialProperty = (Get-PnpDeviceProperty -InstanceId $cursor -KeyName 'DEVPKEY_Device_SerialNumber' -ErrorAction SilentlyContinue).Data
+        if ($serialProperty) { $usbSerialNumber = [string]$serialProperty }
         if ($manufacturerProperty) { $usbManufacturer = [string]$manufacturerProperty }
         if ($productProperty) { $usbProduct = [string]$productProperty }
         if (-not $usbProduct) { $usbProduct = [string]$usbDevice.FriendlyName }
@@ -72,6 +76,7 @@ $items = @(
       ParentChain = @($chain)
       UsbManufacturer = [string]$usbManufacturer
       UsbProduct = [string]$usbProduct
+      UsbSerialNumber = [string]$usbSerialNumber
     }
   }
 )
@@ -128,6 +133,7 @@ ConvertTo-Json -InputObject $items -Depth 4 -Compress
                         usb_id,
                         str(item.get("UsbManufacturer") or "").strip() or None,
                         str(item.get("UsbProduct") or "").strip() or None,
+                        str(item.get("UsbSerialNumber") or "").strip() or None,
                     )
                 )
         return tuple(endpoints)
@@ -317,7 +323,7 @@ class WindowsAudioBackend:
                 usb_transport_id=transport,
                 vendor_id=int(ids.group(1), 16),
                 product_id=int(ids.group(2), 16),
-                serial_number=transport.rsplit("\\", 1)[-1],
+                serial_number=endpoint.usb_serial_number,
                 default_sample_rate_hz=default_rate if default_rate in rates else None,
                 manufacturer=endpoint.usb_manufacturer,
                 product=endpoint.usb_product,
