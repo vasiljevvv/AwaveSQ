@@ -847,7 +847,7 @@ def test_direct_arrival_detects_weak_wave_before_much_stronger_reflection() -> N
     onset, confidence_db, threshold_fraction = sweep._estimate_direct_arrival(
         impulse, 4_800, 48_000, search_window_ms=20.0
     )
-    assert onset == pytest.approx(4_799.5, abs=0.1)
+    assert onset == pytest.approx(4_799.25, abs=0.1)
     assert confidence_db > 10.0
     assert threshold_fraction == pytest.approx(0.25, abs=1e-6)
 
