@@ -14,7 +14,7 @@ import numpy as np
 from awavesq.application.ports.audio import AudioCaptureBlock, AudioPlaybackTimingBlock
 from awavesq.application.use_cases.audio_clock_monitor import AudioClockDiagnostics, AudioClockMonitor
 from awavesq.application.use_cases.audio_devices import MeasurementAudioSession
-from awavesq.core.sweep import SweepStimulus
+from awavesq.core.sweep import SweepAnalysis, SweepStimulus
 from awavesq.core.calibration import CalibrationCurve
 from awavesq.application.use_cases.sweep import AnalyzeSweep
 
