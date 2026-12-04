@@ -128,8 +128,8 @@ def cascade_group_delay_ms(
     frequencies = np.asarray(frequencies, dtype=np.float64)
     if sample_rate < 8_000:
         raise ValueError("Sample rate must be at least 8000 Hz.")
-    if not 0.0 <= delay <= 100.0:
-        raise ValueError("Delay must be in the range 0..100 ms.")
+    if not 0.0 <= delay <= 15.0:
+        raise ValueError("Awave A10D delay must be in the range 0..15 ms.")
     if frequencies.ndim != 1 or frequencies.size < 1:
         raise ValueError("Frequency axis must be a non-empty one-dimensional array.")
     if not np.all(np.isfinite(frequencies)) or np.any(frequencies < 0.0):
