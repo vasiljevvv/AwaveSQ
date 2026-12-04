@@ -86,3 +86,21 @@ def test_acquired_mmm_refuses_invalid_adc_dac_timeline_alignment():
 
     with pytest.raises(ValueError, match="not accurate enough"):
         AnalyzeAcquiredMmm().execute(acquisition, stimulus, settings)
+
+
+
+def test_acquired_mmm_rejects_clipped_adc_samples():
+    settings = MmmSettings(
+        acquisition=MeasurementSettings(sample_rate_hz=48_000),
+        duration_seconds=mmm_capture_duration_seconds(48_000, 1024, 512, 3),
+        segment_length_samples=1024,
+        hop_length_samples=512,
+    )
+    stimulus = CreateMmmStimulus().execute(settings)
+    expected_reference = stimulus.periodic_samples[
+        (np.arange(2048, dtype=np.int64) + 512) % 1024
+    ]
+    acquisition = _acquisition((expected_reference * 5.0).astype(np.float32))
+
+    with pytest.raises(ValueError, match="Clipped ADC or DAC reference"):
+        AnalyzeAcquiredMmm().execute(acquisition, stimulus, settings)
