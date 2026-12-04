@@ -1521,23 +1521,40 @@ class AwaveSQMainWindow(QMainWindow):
             else:
                 summary += "Исходная запись добавлена в проект, но анализ отклонён: " + result.get("analysis_error", "неизвестная причина")
         else:
+            speaker_name = result.get("speaker_name", "Не выбран")
+            reference_speaker_name = result.get("reference_speaker_name", "Правый выход")
+            timing_session_id = result.get("timing_session_id")
             source_id = self._register_acquired_measurement(
-                name="Sweep — исходная запись",
+                name=f"Sweep — {speaker_name} — исходная запись",
                 kind="sweep",
                 sample_rate_hz=acquisition.sample_rate_hz,
                 samples=acquisition.recording_samples,
                 timing_reference_id=result.get("timing_reference_id"),
-                timing_session_id=result.get("timing_session_id"),
+                timing_session_id=timing_session_id,
                 microphone_device_id=acquisition.microphone_device_id,
                 output_device_id=acquisition.output_device_id,
                 microphone_channel=acquisition.microphone_channel,
-                output_channel=None,
+                output_channel=result.get("sweep_channel"),
                 calibration_file_sha256=result.get("calibration_file_sha256"),
                 orientation_degrees=result.get("orientation_degrees"),
                 capture_metrics=acquisition.capture_level_metrics,
                 capture_block_count=acquisition.capture_block_count,
                 first_adc_frame_index=acquisition.measured_first_frame_index,
                 stimulus_sha256=acquisition.stimulus_sha256,
+                analysis_metadata={
+                    "format": "awavesq.sweep-acquisition.v1",
+                    "measured_speaker_id": result.get("speaker_id"),
+                    "measured_speaker_name": speaker_name,
+                    "reference_speaker_id": result.get("reference_speaker_id"),
+                    "reference_speaker_name": reference_speaker_name,
+                    "reference_side": result.get("reference_side"),
+                    "marker_channel": result.get("marker_channel"),
+                    "sweep_channel": result.get("sweep_channel"),
+                    "timing_reference_id": result.get("timing_reference_id"),
+                    "timing_session_id": timing_session_id,
+                    "analysis_status": "accepted" if result.get("analysis") is not None else "rejected",
+                    "analysis_error": result.get("analysis_error"),
+                },
             )
             analysis = result.get("analysis")
             metrics = acquisition.capture_level_metrics
@@ -1560,6 +1577,14 @@ class AwaveSQMainWindow(QMainWindow):
                             if analysis.peak_arrival_delay_ms is not None else None
                         ),
                         "onset_confidence_db": float(analysis.arrival_onset_confidence_db),
+                        "measured_speaker_id": result.get("speaker_id"),
+                        "measured_speaker_name": speaker_name,
+                        "reference_speaker_id": result.get("reference_speaker_id"),
+                        "reference_speaker_name": reference_speaker_name,
+                        "marker_channel": result.get("marker_channel"),
+                        "sweep_channel": result.get("sweep_channel"),
+                        "timing_reference_id": result.get("timing_reference_id"),
+                        "timing_session_id": timing_session_id,
                         "time_column": "time_seconds",
                         "amplitude_column": "impulse_response",
                     },
@@ -1576,11 +1601,17 @@ class AwaveSQMainWindow(QMainWindow):
             )
             if analysis is not None:
                 summary += (
+                    f"Динамик: {speaker_name}; опора: {reference_speaker_name}; "
+                    f"сессия {str(timing_session_id)[:8]}. "
                     f"IR рассчитана: {analysis.impulse_response.size} отсчётов; "
                     f"clock drift {analysis.clock_drift_ppm:.1f} ppm."
                 )
             else:
-                summary += "Исходная запись добавлена в проект, анализ отклонён: " + result.get("analysis_error", "неизвестная причина")
+                summary += (
+                    f"Динамик: {speaker_name}; опора: {reference_speaker_name}; "
+                    f"сессия {str(timing_session_id)[:8]}. Исходная запись добавлена, "
+                    "анализ отклонён: " + result.get("analysis_error", "неизвестная причина")
+                )
         self.measurement_preflight_label.setText(summary)
         QMessageBox.information(self, "Результат измерения", summary)
 
