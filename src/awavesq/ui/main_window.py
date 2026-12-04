@@ -47,7 +47,7 @@ from awavesq.application.use_cases.mmm import (
 from awavesq.application.use_cases.periodic_acquisition import RunPeriodicAcquisition
 from awavesq.application.use_cases.sweep import CreateSweepStimulus
 from awavesq.application.use_cases.sweep_acquisition import RunSweepAcquisition, AnalyzeAcquiredSweep
-from awavesq.core.sweep import SweepAnalysis
+from awavesq.core.sweep import SweepAnalysis, derive_group_delay_valid_mask
 from awavesq.application.use_cases.acoustic_preflight import RunAcousticPreflight
 from awavesq.application.use_cases.auto_level_setup import AutoLevelSetup, AutoLevelSetupResult
 from awavesq.application.use_cases.audio_devices import OpenMeasurementAudioSession
@@ -1784,7 +1784,12 @@ class AwaveSQMainWindow(QMainWindow):
                     level_db=tuple(values[:, 1]), valid_mask=tuple(mask), color="#e3a34b",
                 ))
                 group_delay_values = values[:, 3]
-                group_delay_mask = (values[:, 6] > 0.5) & np.isfinite(group_delay_values)
+                group_delay_mask = derive_group_delay_valid_mask(
+                    values[:, 0],
+                    group_delay_values,
+                    phase_valid_mask=phase_mask,
+                    candidate_mask=values[:, 6] > 0.5,
+                )
                 group_delay_traces.append(XYTrace(
                     label=f"{record.name} — групповая задержка",
                     x_values=tuple(values[:, 0]),
