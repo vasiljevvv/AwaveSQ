@@ -247,6 +247,35 @@ def test_backend_matches_wasapi_and_pnp_names_with_windows_wrappers(
     assert microphones[0].product == "EM-01"
 
 
+def test_backend_matches_generic_pnp_name_using_usb_product_identity(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(platform, "system", lambda: "Windows")
+    audio = FakeAudioApi()
+    audio.devices[0]["name"] = "Microphone (Eversolo EM-01)"
+
+    class GenericPnp:
+        def enumerate(self):
+            return (
+                _PnpEndpoint(
+                    "USB Audio Device",
+                    r"SWD\MMDEVAPI\{EM01}",
+                    r"USB\VID_1234&PID_5678\EM01SERIAL",
+                    "Eversolo",
+                    "EM-01",
+                    "EM01SERIAL",
+                ),
+            )
+
+    backend = WindowsAudioBackend(audio_api=audio, pnp_enumerator=GenericPnp())
+    microphones = backend.list_microphones()
+
+    assert len(microphones) == 1
+    assert microphones[0].manufacturer == "Eversolo"
+    assert microphones[0].product == "EM-01"
+    assert microphones[0].sample_rates_hz == (48_000,)
+
+
 def test_backend_omits_ambiguous_pnp_name_matches(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(platform, "system", lambda: "Windows")
 
