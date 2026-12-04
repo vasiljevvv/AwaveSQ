@@ -35,12 +35,6 @@ def main() -> int:
             )
 
         assistant_service_factory = create_assistant_service
-    audio_backend = None
-    if sys.platform == "win32":
-        try:
-            audio_backend = WindowsAudioBackend()
-        except Exception:
-            audio_backend = None
     window = AwaveSQMainWindow(
         storage=ProjectArchiveStorage(),
         project_session=project_session,
