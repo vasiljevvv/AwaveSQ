@@ -1,6 +1,7 @@
 import uuid
 
 import numpy as np
+import pytest
 
 from awavesq.application.use_cases.project import LoadProject, SaveProject
 from awavesq.application.use_cases.store_autoeq_result import StoreAutoEqResult
@@ -123,8 +124,6 @@ def test_store_autoeq_result_rejects_missing_target_link() -> None:
     result = AutoEqResult(
         grid, zeros, zeros, zeros, zeros, (), 0.0, 0.0, 0.0, 0.0, True, 0
     )
-    import pytest
-
     with pytest.raises(ValueError, match="Target curve does not exist"):
         StoreAutoEqResult().execute(
             project, result, {source_id: np.zeros(16)}, source_id, str(uuid.uuid4())
