@@ -226,3 +226,32 @@ def test_dsp_profile_checks_crossover_frequencies_against_nyquist() -> None:
     )
     with pytest.raises(ValueError, match="below Nyquist"):
         DspProfile("invalid", 48_000, (channel,))
+
+
+
+def test_awave_a10d_validates_full_channel_crossover_configuration() -> None:
+    channel = DspChannelConfig(
+        "midbass",
+        delay_ms=15.0,
+        high_pass=DspCrossoverFilter("high_pass", 70.0, "linkwitz_riley", 24),
+        low_pass=DspCrossoverFilter("low_pass", 400.0, "linkwitz_riley", 24),
+    )
+    AWAVE_A10D_CAPABILITIES.validate_channel(channel)
+
+
+def test_awave_a10d_device_validation_rejects_out_of_range_crossover() -> None:
+    channel = DspChannelConfig(
+        "sub",
+        low_pass=DspCrossoverFilter("low_pass", 20_001.0),
+    )
+    with pytest.raises(ValueError, match="20..20000 Hz"):
+        AWAVE_A10D_CAPABILITIES.validate_channel(channel)
+
+
+def test_awave_a10d_device_validation_rejects_excess_delay() -> None:
+    # Generic model can represent wider future devices; the A10D adapter cannot.
+    channel = DspChannelConfig("left", delay_ms=15.0)
+    from dataclasses import replace
+
+    with pytest.raises(ValueError, match="must not exceed 14 ms"):
+        replace(AWAVE_A10D_CAPABILITIES, delay_max_ms=14.0).validate_channel(channel)
