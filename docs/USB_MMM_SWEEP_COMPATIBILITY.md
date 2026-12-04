@@ -25,6 +25,8 @@ Use periodic pink noise, not white noise and not a fresh independently generated
 
 The current core generator creates a periodic signal by inverse-transforming a random spectrum weighted by 1/sqrt(frequency), giving approximately 1/f power spectral density. The returned array is one seamless period. The acquisition layer must loop this exact buffer continuously, without inserting silence or applying a fade at every loop boundary. A short fade may be used only at the start and end of the complete measurement, outside the analysis interval.
 
+The reference automotive MMM preset uses a 65,536-sample rectangular window, 93.75% overlap (4,096-sample hop), no smoothing, and a 1/48-octave RTA display. AwaveSQ's MMM domain settings now default to `window_type="rectangular"`; Hann remains an explicit alternative for non-periodic or unsynchronized captures. Rectangular processing is valid only when the exact periodic stimulus is continuous and its period is aligned to the analysis window. The future acquisition engine must establish and verify that alignment; if it cannot, it must warn or use the explicitly selected Hann mode rather than silently pretending the reference method is synchronized.
+
 The signal level parameter is a **sample-peak dBFS** value, not RMS dBFS. The safe application default is −12 dBFS peak, matching the MMM acquisition setting; −3 dBFS remains available as an explicit user choice after a level check. Do not equate digital level with acoustic SPL. Verify the USB capture peak/RMS and DSP/speaker output before increasing the stimulus. Keep sufficient headroom for program material and DSP gain.
 
 ### EM-01 settings
