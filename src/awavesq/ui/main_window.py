@@ -416,6 +416,42 @@ class AwaveSQMainWindow(QMainWindow):
             )
         self.analysis_quality_label.setText(summary)
 
+    def display_sweep_result(
+        self,
+        result: SweepAnalysis,
+        *,
+        label: str = "Sweep",
+        color: str = "#e3a34b",
+    ) -> None:
+        """Render the measured Sweep magnitude without recalculating the transfer function."""
+        if not isinstance(result, SweepAnalysis):
+            raise TypeError("result must be a SweepAnalysis.")
+        valid_mask = result.magnitude_valid_mask
+        if valid_mask is None:
+            valid_mask = np.isfinite(result.magnitude_db)
+        trace = FrequencyTrace(
+            label=label,
+            frequency_hz=tuple(result.frequencies_hz),
+            level_db=tuple(result.magnitude_db),
+            valid_mask=tuple(valid_mask),
+            color=color,
+        )
+        self.analysis_plot.set_traces((*self.analysis_plot.traces, trace))
+        valid_count = int(np.count_nonzero(valid_mask))
+        total_count = int(valid_mask.size)
+        phase_count = (
+            int(np.count_nonzero(result.phase_valid_mask))
+            if result.phase_valid_mask is not None
+            else 0
+        )
+        self.analysis_quality_label.setText(
+            f"Sweep: валидные точки АЧХ {valid_count}/{total_count}; "
+            f"валидные точки фазы {phase_count}/{total_count}; "
+            f"задержка прихода {result.arrival_delay_ms:.3f} ms; "
+            f"дрейф тактовой частоты {result.clock_drift_ppm:.1f} ppm; "
+            f"достоверность onset {result.arrival_onset_confidence_db:.1f} dB."
+        )
+
     def _build_measurements_page(self) -> QWidget:
         page = QWidget()
         layout = QVBoxLayout(page)
@@ -1101,6 +1137,8 @@ class AwaveSQMainWindow(QMainWindow):
             analysis = result.get("analysis")
             metrics = acquisition.capture_level_metrics
             if analysis is not None:
+                self.display_sweep_result(analysis)
+                self.navigation.setCurrentRow(2)
                 self._register_acquired_measurement(
                     name="Sweep — импульсная характеристика",
                     kind="impulse",
