@@ -1589,7 +1589,7 @@ class AwaveSQMainWindow(QMainWindow):
                 )
         if traces:
             self.analysis_plot.set_traces(tuple(traces))
-            self.analysis_quality_label.setText("\\n".join(summaries))
+            self.analysis_quality_label.setText("\n".join(summaries))
 
     def _confirm_discard_changes(self) -> bool:
         if not self._dirty:
