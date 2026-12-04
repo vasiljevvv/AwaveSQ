@@ -148,3 +148,11 @@ rebuilt from the latest head before distribution.
 - Acquisition now verifies contiguous ADC and DAC frame indices. A missing capture callback or DAC timing observation is rejected instead of allowing a discontinuous timeline into MMM/Sweep.
 - Added tests for clean intentional DAC silence after end-of-stimulus and ADC frame-index discontinuity rejection.
 - The change still does not wait for or prove acoustic energy to have decayed in the cabin; a measured post-roll/tail phase is required before Sweep analysis can be considered end-to-end.
+
+
+## Relative ADC/DAC sample timeline estimate — 2026-12-04
+
+- Added an independent sample-timeline estimator that translates each stream's first-sample PortAudio timestamp into the host monotonic domain using the same callback's `currentTime` and monotonic callback-entry timestamp.
+- The ADC and DAC frame counters are fitted independently. The estimator reports each stream's inferred frame-zero monotonic time, measured rate, residual RMS and extrapolated origin uncertainty.
+- The alignment result estimates the DAC frame position corresponding to ADC frame zero and exposes an uncertainty in DAC samples. It is marked valid only when both stream fits pass their observation/span/residual gates and combined origin uncertainty is at most two samples.
+- This is a software estimate from callback timing, not a hardware loopback calibration. It must be validated on the target USB microphone, WASAPI mode and playback endpoint before enabling phase-sensitive Sweep processing. A failed/uncertain alignment must remain diagnostic and must not be silently promoted to a valid timing reference.
