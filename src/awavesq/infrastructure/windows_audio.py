@@ -562,6 +562,7 @@ class WindowsAudioBackend:
 
         def capture_callback(indata: Any, frames: int, timing: Any, status: Any) -> None:
             nonlocal frame_index, dropped_callback_block
+            callback_monotonic_ns = time.perf_counter_ns()
             first_frame = frame_index
             frame_index += int(frames)
             raw = np.frombuffer(indata, dtype=np.float32)
@@ -578,7 +579,7 @@ class WindowsAudioBackend:
                 first_frame_index=first_frame,
                 adc_time_ns=adc_time_ns,
                 stream_current_time_ns=current_time_ns,
-                callback_monotonic_ns=time.perf_counter_ns(),
+                callback_monotonic_ns=callback_monotonic_ns,
                 overflowed=bool(getattr(status, "input_overflow", False) or dropped_callback_block),
             )
             try:
@@ -643,6 +644,7 @@ class WindowsAudioBackend:
 
         def playback_callback(outdata: Any, frames: int, timing: Any, status: Any) -> None:
             nonlocal frame_index, pending_samples, pending_offset
+            callback_monotonic_ns = time.perf_counter_ns()
             first_frame = frame_index
             frame_index += int(frames)
             output = np.frombuffer(outdata, dtype=np.float32).reshape(int(frames), channels)
@@ -678,7 +680,7 @@ class WindowsAudioBackend:
                 stream_current_time_ns=_portaudio_timestamp_ns(
                     getattr(timing, "currentTime", 0.0)
                 ),
-                callback_monotonic_ns=time.perf_counter_ns(),
+                callback_monotonic_ns=callback_monotonic_ns,
                 underflowed=underrun,
             )
             try:
