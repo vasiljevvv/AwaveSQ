@@ -66,3 +66,12 @@ The shared acoustic preflight is now wired to the Windows USB audio backend:
 A successful SNR result sets the noise-preflight gate. Output routing is marked verified only after the operator's separate listening confirmation. Changing microphone, output device, calibration/orientation or measurement mode invalidates the result. MMM/Sweep physical confirmations remain separate and are reset on mode changes.
 
 The remaining limitation is explicit: the desktop does not yet start MMM or Sweep acquisition from this checklist, and the application does not automatically detect microphone motion or identify a speaker. MeasurementPreparation.require_ready() remains the mandatory gate for future acquisition entry points. Physical acceptance with the Eversolo EM-01, Windows WASAPI endpoints and the actual DSP/speaker routing is still required.
+
+
+## Automatic level setup
+
+The desktop action now runs Auto Level Setup together with the acoustic SNR/routing preflight. It tests each selected output channel independently, starting at -30 dBFS and adapting the digital test-signal amplitude in 6 dB steps within -48…-12 dBFS. The search lowers the stimulus if the recorded peak exceeds -6 dBFS and raises it only when the bandwise SNR gate fails. Each attempt opens a fresh capture/playback session.
+
+A channel passes only when bandwise SNR passes and measured ADC headroom is at least 6 dB. The result reports the selected stimulus level, recorded peak/RMS, headroom, SNR band count and attempts. The microphone analogue gain is explicitly reported as unavailable/unknown; the current Windows backend does not expose a verified hardware-gain control. The application does not alter Windows volume, DSP gain or amplifier gain.
+
+This automatic setup currently precedes the existing acoustic routing/noise confirmation. MMM and Sweep still require separate mode-specific acquisition-level monitoring. Thresholds are initial engineering limits and require physical validation with supported USB microphones and the real DSP/audio chain.
