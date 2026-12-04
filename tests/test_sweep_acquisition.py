@@ -253,3 +253,22 @@ def test_sweep_acquisition_rejects_adc_clipping_during_active_capture():
             preload_blocks=3,
         )
     assert playback.finished
+
+
+def test_sweep_acquisition_rejects_clipped_preroll_before_playback():
+    stimulus = make_stimulus()
+    block_size = 256
+    clipped_preroll = replace(
+        make_block(0, block_size),
+        samples=np.ones(block_size, dtype=np.float32),
+    )
+    playback = FakePlayback()
+
+    with pytest.raises(RuntimeError, match="clipping detected during Sweep pre-roll"):
+        RunSweepAcquisition().execute(
+            make_session(FakeCapture([clipped_preroll]), playback),
+            stimulus,
+            block_size_frames=block_size,
+            post_roll_seconds=0.1,
+        )
+    assert not playback.started
