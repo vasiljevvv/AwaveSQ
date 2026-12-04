@@ -304,6 +304,8 @@ def build_periodic_reference_on_capture_timeline(
         raise ValueError("capture_frame_count must be a positive integer.")
     if not alignment.valid:
         raise ValueError("A valid ADC/DAC timeline alignment is required for periodic reference reconstruction.")
+    if alignment.capture.nominal_sample_rate_hz != alignment.playback.nominal_sample_rate_hz:
+        raise ValueError("ADC/DAC nominal sample rates must match.")
     capture_rate = alignment.capture.measured_sample_rate_hz
     playback_rate = alignment.playback.measured_sample_rate_hz
     if (
