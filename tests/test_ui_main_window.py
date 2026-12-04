@@ -633,17 +633,17 @@ def test_sweep_analysis_is_rendered_in_analysis_workspace(application) -> None:
 
 
 
-def test_phase_plot_mask_breaks_wrapped_phase_without_mutating_source_mask() -> None:
-    phase = np.array([179.0, -179.0, -170.0, -160.0])
+def test_phase_plot_mask_preserves_unwrapped_phase_without_mutating_source_mask() -> None:
+    phase = np.array([179.0, 181.0, 190.0, 200.0])
     source_mask = np.array([True, True, True, False])
 
     result = _phase_plot_valid_mask(phase, source_mask)
 
-    assert result.tolist() == [False, False, True, False]
+    assert result.tolist() == [True, True, True, False]
     assert source_mask.tolist() == [True, True, True, False]
 
 
-def test_sweep_phase_wrap_is_rendered_as_a_gap(application) -> None:
+def test_sweep_unwrapped_phase_is_preserved_and_autoscaled(application) -> None:
     window = AwaveSQMainWindow(storage=ProjectArchiveStorage())
     markers = TimingMarkers(
         first_sample=100,
@@ -654,7 +654,7 @@ def test_sweep_phase_wrap_is_rendered_as_a_gap(application) -> None:
         correlation_first=0.99,
         correlation_second=0.98,
     )
-    phase_degrees = np.array([179.0, -179.0, -170.0])
+    phase_degrees = np.array([179.0, 181.0, 190.0])
     result = SweepAnalysis(
         frequencies_hz=np.array([100.0, 1_000.0, 10_000.0]),
         magnitude_db=np.array([-2.0, 0.0, -3.0]),
@@ -673,8 +673,10 @@ def test_sweep_phase_wrap_is_rendered_as_a_gap(application) -> None:
     window.display_sweep_result(result)
 
     trace = window.phase_plot.traces[0]
-    assert trace.valid_mask == (False, False, True)
+    assert trace.valid_mask == (True, True, True)
     np.testing.assert_allclose(trace.y_values, phase_degrees)
+    assert window.phase_plot.y_range[0] < 179.0
+    assert window.phase_plot.y_range[1] > 190.0
     window.close()
 
 
