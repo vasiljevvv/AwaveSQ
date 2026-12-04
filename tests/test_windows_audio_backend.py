@@ -821,3 +821,30 @@ def test_playback_declared_end_treats_callback_silence_as_intentional(
     assert playback.diagnostics.underrun_frames == 0
     np.testing.assert_allclose(np.frombuffer(callback_buffer, dtype=np.float32), 0.0)
     playback.close()
+
+
+def test_backend_matches_numbered_windows_microphone_endpoint_name(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(platform, "system", lambda: "Windows")
+    audio = FakeAudioApi()
+    audio.devices[0]["name"] = "2- Microphone (Eversolo EM-01)"
+
+    class NumberedPnp:
+        def enumerate(self):
+            return (
+                _PnpEndpoint(
+                    "Eversolo EM-01",
+                    r"SWD\\MMDEVAPI\\{EM01}",
+                    r"USB\\VID_1234&PID_5678\\EM01SERIAL",
+                    "Eversolo",
+                    "EM-01",
+                    "EM01SERIAL",
+                ),
+            )
+
+    backend = WindowsAudioBackend(audio_api=audio, pnp_enumerator=NumberedPnp())
+    microphones = backend.list_microphones()
+
+    assert len(microphones) == 1
+    assert microphones[0].product == "EM-01"
