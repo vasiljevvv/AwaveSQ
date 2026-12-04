@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import base64
+import os
 import platform
 import queue
 import subprocess
@@ -498,6 +499,31 @@ def test_backend_ignores_non_wasapi_duplicate_devices(monkeypatch: pytest.Monkey
     microphones = backend.list_microphones()
     assert len(microphones) == 1
 
+
+
+def test_pnp_enumerator_uses_system_powershell_path(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(platform, "system", lambda: "Windows")
+    monkeypatch.setenv("SystemRoot", r"C:\\Windows")
+    monkeypatch.setattr(
+        os.path, "isfile",
+        lambda path: path.endswith("System32/WindowsPowerShell/v1.0/powershell.exe")
+        or path.endswith(r"System32\\WindowsPowerShell\\v1.0\\powershell.exe"),
+    )
+    calls: list[list[str]] = []
+
+    def fake_run(command: list[str], **kwargs: Any) -> SimpleNamespace:
+        calls.append(command)
+        return SimpleNamespace(stdout="[]")
+
+    monkeypatch.setattr(
+        "awavesq.infrastructure.windows_audio.subprocess.run", fake_run
+    )
+    _WindowsPnpEnumerator().enumerate()
+
+    assert calls
+    assert calls[0][0].endswith("System32/WindowsPowerShell/v1.0/powershell.exe") or (
+        calls[0][0].endswith(r"System32\\WindowsPowerShell\\v1.0\\powershell.exe")
+    )
 
 
 def test_pnp_enumerator_maps_endpoint_to_usb_parent(monkeypatch: pytest.MonkeyPatch) -> None:
