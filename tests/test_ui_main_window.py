@@ -81,7 +81,8 @@ def test_measurement_workspace_is_compact_and_has_no_page_scroll_area(applicatio
     assert page.findChildren(QScrollArea) == []
     assert window.measurement_preparation_panel.readiness.maximumHeight() <= 36
     assert window.measurement_speaker_combo.count() == 5
-    assert window.measurement_speaker_combo.currentData()[1] == "wideband"
+    assert window.measurement_speaker_combo.currentData() == "class:wideband"
+    assert window._measurement_speaker_options["class:wideband"][1] == "wideband"
     assert "DSP-выходы программа пока не переключает" in window.measurement_speaker_hint.text()
     assert window.audio_devices_detail_label.maximumHeight() <= 34
     assert window.microphone_calibration_detail_label.maximumHeight() <= 34
