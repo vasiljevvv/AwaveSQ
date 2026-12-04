@@ -116,3 +116,129 @@ def test_noise_preflight_use_case_fails_if_any_required_band_is_invalid():
     assert not result.passed
     assert result.valid_band_count == 0
     assert result.failed_center_frequencies_hz
+
+
+
+def test_usb_ambient_noise_capture_returns_exact_immutable_duration():
+    from awavesq.application.ports.audio import (
+        AudioCaptureBlock,
+        AudioOutputDescriptor,
+        UsbMicrophoneDescriptor,
+    )
+    from awavesq.application.use_cases.audio_devices import MeasurementAudioSession
+    from awavesq.application.use_cases.noise_preflight import CaptureAmbientNoise
+
+    class Capture:
+        def __init__(self):
+            self.index = 0
+            self.diagnostics = type("Diagnostics", (), {
+                "dropped_blocks": 0, "dropped_frames": 0, "malformed_blocks": 0
+            })()
+
+        def read_block(self, timeout_seconds=5.0):
+            first = self.index * 256
+            self.index += 1
+            timestamp = 1_000_000_000 + first * 125_000
+            return AudioCaptureBlock(
+                samples=np.full(256, 1e-4, dtype=np.float32),
+                first_frame_index=first,
+                adc_time_ns=timestamp + 1,
+                stream_current_time_ns=timestamp + 1,
+                callback_monotonic_ns=2_000_000_000 + timestamp,
+                overflowed=False,
+            )
+
+    class Playback:
+        pass
+
+    microphone = UsbMicrophoneDescriptor(
+        device_id="usb-em01", name="USB measurement mic",
+        sample_rates_hz=(8_000,), input_channels=1,
+        usb_transport_id=r"USB\\VID_1234&PID_5678\\SERIAL",
+    )
+    output = AudioOutputDescriptor(
+        device_id="dsp-out", name="DSP output",
+        sample_rates_hz=(8_000,), output_channels=2,
+    )
+    session = MeasurementAudioSession(
+        microphone=microphone, output=output, sample_rate_hz=8_000,
+        microphone_channel=0, output_channels=2,
+        capture_stream=Capture(), playback_stream=Playback(),
+    )
+    result = CaptureAmbientNoise().execute(
+        session,
+        duration_seconds=1.0,
+        block_size_frames=256,
+        analog_gain_db=0.0,
+        calibration_file_sha256="b" * 64,
+        orientation_degrees=90,
+    )
+    assert result.sample_count == 8_000
+    assert result.samples.size == 8_000
+    assert result.duration_seconds == 1.0
+    assert result.metadata.microphone_device_id == "usb-em01"
+    assert result.metadata.calibration_file_sha256 == "b" * 64
+    assert result.metadata.orientation_degrees == 90
+    assert not result.samples.flags.writeable
+
+
+def test_usb_ambient_noise_capture_rejects_clipping_and_frame_gaps():
+    from awavesq.application.ports.audio import (
+        AudioCaptureBlock,
+        AudioOutputDescriptor,
+        UsbMicrophoneDescriptor,
+    )
+    from awavesq.application.use_cases.audio_devices import MeasurementAudioSession
+    from awavesq.application.use_cases.noise_preflight import CaptureAmbientNoise
+
+    class Capture:
+        def __init__(self, blocks):
+            self.blocks = iter(blocks)
+            self.diagnostics = type("Diagnostics", (), {
+                "dropped_blocks": 0, "dropped_frames": 0, "malformed_blocks": 0
+            })()
+
+        def read_block(self, timeout_seconds=5.0):
+            return next(self.blocks)
+
+    class Playback:
+        pass
+
+    microphone = UsbMicrophoneDescriptor(
+        device_id="usb-mic", name="USB mic", sample_rates_hz=(8_000,),
+        input_channels=1, usb_transport_id=r"USB\\VID_1234&PID_5678\\SERIAL",
+    )
+    output = AudioOutputDescriptor(
+        device_id="out", name="out", sample_rates_hz=(8_000,), output_channels=2,
+    )
+
+    def block(first, value):
+        return AudioCaptureBlock(
+            samples=np.full(256, value, dtype=np.float32),
+            first_frame_index=first,
+            adc_time_ns=first * 125_000 + 1,
+            stream_current_time_ns=first * 125_000 + 1,
+            callback_monotonic_ns=2_000_000_000 + first * 125_000,
+            overflowed=False,
+        )
+
+    def session(blocks):
+        return MeasurementAudioSession(
+            microphone=microphone, output=output, sample_rate_hz=8_000,
+            microphone_channel=0, output_channels=2,
+            capture_stream=Capture(blocks), playback_stream=Playback(),
+        )
+
+    gap_blocks = [block(i * 256, 1e-4) for i in range(4)]
+    gap_blocks[2] = block(3 * 256, 1e-4)
+    with pytest.raises(RuntimeError, match="frame-index discontinuity"):
+        CaptureAmbientNoise().execute(
+            session(gap_blocks), duration_seconds=1.0, block_size_frames=256
+        )
+
+    clipped_blocks = [block(i * 256, 0.0) for i in range(4)]
+    clipped_blocks[0] = block(0, 1.0)
+    with pytest.raises(RuntimeError, match="clipped"):
+        CaptureAmbientNoise().execute(
+            session(clipped_blocks), duration_seconds=1.0, block_size_frames=256
+        )
