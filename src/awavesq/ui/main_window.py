@@ -1319,6 +1319,8 @@ class AwaveSQMainWindow(QMainWindow):
             speaker_id = result.get("speaker_id")
             speaker_class = result.get("speaker_class", "wideband")
             speaker_name = result.get("speaker_name", "Широкополосный")
+            analysis = result.get("analysis")
+            noise_preflight_result = result.get("noise_preflight_result")
             source_id = self._register_acquired_measurement(
                 name=f"MMM — {speaker_name} — исходная запись",
                 kind="mmm",
@@ -1335,10 +1337,20 @@ class AwaveSQMainWindow(QMainWindow):
                 capture_block_count=acquisition.capture_block_count,
                 first_adc_frame_index=acquisition.measured_first_frame_index,
                 stimulus_sha256=acquisition.periodic_stimulus_sha256,
+                analysis_metadata={
+                    "format": "awavesq.mmm-acquisition.v1",
+                    "speaker_id": speaker_id,
+                    "speaker_class": speaker_class,
+                    "speaker_name": speaker_name,
+                    "analysis_status": "accepted" if analysis is not None else "rejected",
+                    "analysis_error": result.get("analysis_error"),
+                    "normalization_band_hz": (
+                        [float(x) for x in analysis.normalization_band_hz]
+                        if analysis is not None else None
+                    ),
+                },
             )
             metrics = acquisition.capture_level_metrics
-            analysis = result.get("analysis")
-            noise_preflight_result = result.get("noise_preflight_result")
             if analysis is not None:
                 if not isinstance(noise_preflight_result, NoisePreflightResult):
                     self._on_measurement_run_failed(
