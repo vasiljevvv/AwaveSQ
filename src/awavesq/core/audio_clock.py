@@ -93,3 +93,28 @@ class AudioClockDriftEstimator:
             self.nominal_sample_rate_hz, measured_rate, drift_ppm, residual_rms_ms,
             count, span, valid,
         )
+
+@dataclass(frozen=True, slots=True)
+class ClockDomainComparison:
+    capture_rate_hz: float
+    playback_rate_hz: float
+    relative_drift_ppm: float
+    combined_residual_rms_ms: float
+
+
+def compare_clock_domains(
+    capture: ClockDriftEstimate, playback: ClockDriftEstimate
+) -> ClockDomainComparison:
+    """Compare independently estimated ADC and DAC clocks; reject weak fits."""
+    if not capture.valid or not playback.valid:
+        raise ValueError("Both ADC and DAC clock estimates must be valid before comparison.")
+    if capture.nominal_sample_rate_hz != playback.nominal_sample_rate_hz:
+        raise ValueError("ADC and DAC nominal sample rates must match for drift comparison.")
+    if capture.measured_sample_rate_hz <= 0.0 or playback.measured_sample_rate_hz <= 0.0:
+        raise ValueError("Measured ADC and DAC sample rates must be positive.")
+    relative_ppm = (capture.measured_sample_rate_hz / playback.measured_sample_rate_hz - 1.0) * 1e6
+    combined_residual = float(np.hypot(capture.residual_rms_ms, playback.residual_rms_ms))
+    return ClockDomainComparison(
+        capture.measured_sample_rate_hz, playback.measured_sample_rate_hz,
+        relative_ppm, combined_residual,
+    )
