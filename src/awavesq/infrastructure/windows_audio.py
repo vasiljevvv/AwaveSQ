@@ -434,6 +434,54 @@ class WindowsAudioBackend:
             supported.append(rate)
         return tuple(supported)
 
+    def diagnose_microphone_discovery(self) -> str:
+        """Return a privacy-safe raw inventory explaining why USB inputs were filtered."""
+        try:
+            devices, hostapis = self._devices()
+        except Exception as exc:
+            return f"PortAudio enumeration failed: {type(exc).__name__}: {exc}"
+        try:
+            endpoints = self._pnp.enumerate()
+        except Exception as exc:
+            return f"Windows PnP enumeration failed: {type(exc).__name__}: {exc}"
+
+        usb_endpoints = tuple(endpoint for endpoint in endpoints if endpoint.usb_transport_id)
+        lines = [
+            f"PortAudio input endpoints: {sum(int(item.get('max_input_channels', 0)) > 0 for item in devices)}",
+            f"WASAPI USB PnP endpoints: {len(usb_endpoints)}",
+        ]
+        for endpoint in endpoints:
+            ids = _USB_ID.search(endpoint.usb_transport_id or "")
+            transport = f"USB VID:{ids.group(1)} PID:{ids.group(2)}" if ids else "USB parent not verified"
+            lines.append(f"PnP: {endpoint.friendly_name} [{transport}]")
+        for index, device in enumerate(devices):
+            channels = int(device.get("max_input_channels", 0))
+            if channels < 1:
+                continue
+            hostapi_index = int(device.get("hostapi", -1))
+            hostapi_name = (
+                str(hostapis[hostapi_index].get("name", "unknown"))
+                if 0 <= hostapi_index < len(hostapis)
+                else "unknown"
+            )
+            if "wasapi" not in hostapi_name.casefold():
+                continue
+            name = str(device.get("name", ""))
+            matches = [
+                endpoint for endpoint in usb_endpoints
+                if _audio_endpoint_names_match(name, endpoint.friendly_name)
+            ]
+            lines.append(
+                f"PortAudio[{index}]: {name} | {channels} ch | {hostapi_name} | "
+                f"USB PnP name matches: {len(matches)}"
+            )
+        if not usb_endpoints:
+            lines.append("Reason: Windows PnP did not resolve an AudioEndpoint to a USB VID/PID parent.")
+        elif not any("USB PnP name matches: 1" in line for line in lines):
+            lines.append("Reason: no unique PortAudio WASAPI-to-PnP name match was found.")
+        lines.append("Serial numbers and full PnP instance IDs are intentionally omitted.")
+        return "\\n".join(lines)
+
     def list_microphones(self) -> tuple[UsbMicrophoneDescriptor, ...]:
         devices, hostapis = self._devices()
         endpoints = self._pnp.enumerate()
