@@ -504,8 +504,8 @@ def test_em01_uses_exclusive_rates_when_shared_mode_does_not_support_native_rate
             "enumerate": lambda self: (
                 _PnpEndpoint(
                     "Eversolo EM-01",
-                    r"SWD\\MMDEVAPI\\{EM01}",
-                    r"USB\\VID_1234&PID_5678\\EM01SERIAL",
+                    r"SWD\MMDEVAPI\{EM01}",
+                    r"USB\VID_1234&PID_5678\EM01SERIAL",
                     "Eversolo",
                     "EM-01",
                     "EM01SERIAL",
