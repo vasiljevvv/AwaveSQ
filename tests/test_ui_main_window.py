@@ -14,6 +14,7 @@ from PySide6.QtWidgets import QApplication, QLabel
 
 from awavesq.application.project_session import ActiveProjectSession
 from awavesq.domain.project import Project, ProjectMeasurement
+from awavesq.core.sweep import SweepAnalysis, TimingMarkers
 from awavesq.application.ports.audio import AudioOutputDescriptor, UsbMicrophoneDescriptor
 from awavesq.infrastructure.project_storage import ProjectArchiveStorage
 from awavesq.infrastructure.microphone_calibration_store import MicrophoneCalibrationStore
@@ -498,5 +499,39 @@ def test_sweep_capture_persists_timing_reference_identity(application) -> None:
     assert record.measurement_id == measurement_id
     assert record.timing_reference_id == "usb-output:stereo-marker"
     assert record.timing_session_id == "session-001"
+    window.close()
+
+def test_sweep_analysis_is_rendered_in_analysis_workspace(application) -> None:
+    window = AwaveSQMainWindow(storage=ProjectArchiveStorage())
+    markers = TimingMarkers(
+        first_sample=100,
+        second_sample=1_100,
+        expected_separation_samples=1_000,
+        observed_separation_samples=1_000,
+        drift_ppm=0.0,
+        correlation_first=0.99,
+        correlation_second=0.98,
+    )
+    result = SweepAnalysis(
+        frequencies_hz=np.array([100.0, 1_000.0, 10_000.0]),
+        magnitude_db=np.array([-2.0, 0.0, -3.0]),
+        phase_rad=np.zeros(3),
+        group_delay_ms=np.zeros(3),
+        impulse_response=np.array([0.0, 1.0, 0.0]),
+        impulse_time_seconds=np.array([0.0, 1 / 48_000, 2 / 48_000]),
+        arrival_delay_ms=2.5,
+        clock_drift_ppm=0.0,
+        timing_markers=markers,
+        arrival_onset_confidence_db=18.0,
+        phase_valid_mask=np.array([True, True, False]),
+        magnitude_valid_mask=np.array([True, True, True]),
+    )
+
+    window.display_sweep_result(result)
+
+    assert len(window.analysis_plot.traces) == 1
+    assert window.analysis_plot.traces[0].label == "Sweep"
+    assert "валидные точки АЧХ 3/3" in window.analysis_quality_label.text()
+    assert "задержка прихода 2.500 ms" in window.analysis_quality_label.text()
     window.close()
 
