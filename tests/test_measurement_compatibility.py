@@ -146,3 +146,16 @@ def test_mmm_preflight_rejects_calibration_that_misses_normalization_band() -> N
     )
     assert not report.compatible
     assert any("normalization band" in error for error in report.errors)
+
+
+
+def test_sweep_preflight_warns_when_calibration_misses_sweep_band() -> None:
+    report = validate_sweep_compatibility(
+        em01(),
+        stereo_output(),
+        SweepSettings(),
+        calibration_loaded=True,
+        calibration_range_hz=(100.0, 10_000.0),
+    )
+    assert report.compatible
+    assert any("the Sweep spans" in warning for warning in report.warnings)
