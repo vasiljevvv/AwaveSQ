@@ -208,8 +208,8 @@ class DspChannelConfig:
             raise ValueError("DSP channel_id must be a non-empty string.")
         if not _finite_number(self.preamp_db) or not -60.0 <= self.preamp_db <= 12.0:
             raise ValueError("DSP preamp must be finite and in the range -60..12 dB.")
-        if not _finite_number(self.delay_ms) or not 0.0 <= self.delay_ms <= 15.0:
-            raise ValueError("Awave A10D delay must be finite and in the range 0..15 ms.")
+        if not _finite_number(self.delay_ms) or self.delay_ms < 0.0:
+            raise ValueError("DSP delay must be finite and non-negative.")
         if not isinstance(self.polarity_inverted, bool):
             raise TypeError("DSP polarity_inverted must be a boolean.")
         if not isinstance(self.eq_bands, tuple) or not all(
