@@ -40,3 +40,26 @@ def test_audio_clock_invalidates_jittery_timestamps():
         frame = index * 12_000
         estimator.add_observation(frame, timestamp)
     assert not estimator.estimate().valid
+
+
+def test_audio_clock_compares_independent_adc_and_dac_rates():
+    from awavesq.core.audio_clock import compare_clock_domains
+
+    def measured(rate_hz):
+        estimator = AudioClockDriftEstimator(48_000)
+        for index in range(21):
+            estimator.add_observation(
+                round(index * 0.25 * rate_hz), round(index * 0.25 * 1e9)
+            )
+        return estimator.estimate()
+
+    comparison = compare_clock_domains(measured(48_000 * 1.0001), measured(48_000 * 0.9999))
+    assert comparison.relative_drift_ppm == pytest.approx(200.04, abs=1.5)
+
+
+def test_audio_clock_refuses_to_compare_invalid_estimates():
+    from awavesq.core.audio_clock import compare_clock_domains
+
+    invalid = AudioClockDriftEstimator(48_000).estimate()
+    with pytest.raises(ValueError, match="must be valid"):
+        compare_clock_domains(invalid, invalid)
