@@ -177,6 +177,35 @@ def test_windows_backend_requires_windows_platform(monkeypatch: pytest.MonkeyPat
         WindowsAudioBackend(audio_api=FakeAudioApi(), pnp_enumerator=FakePnp())
 
 
+def test_microphone_diagnostics_explain_unmatched_wasapi_endpoint(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(platform, "system", lambda: "Windows")
+
+    class MismatchedPnp:
+        def enumerate(self):
+            return (
+                _PnpEndpoint(
+                    "Eversolo EM-01",
+                    r"SWD\MMDEVAPI\{EM01}",
+                    r"USB\VID_1234&PID_5678\SERIAL",
+                ),
+            )
+
+    backend = WindowsAudioBackend(
+        audio_api=FakeAudioApi(),
+        pnp_enumerator=MismatchedPnp(),
+    )
+    report = backend.diagnose_microphone_discovery()
+
+    assert "PortAudio input endpoints: 2" in report
+    assert "WASAPI USB PnP endpoints: 1" in report
+    assert "PortAudio[0]: USB Measurement Mic" in report
+    assert "USB PnP name matches: 0" in report
+    assert "no unique PortAudio WASAPI-to-PnP name match" in report
+    assert "SERIAL" not in report
+
+
 def test_backend_lists_only_uniquely_verified_usb_microphones(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(platform, "system", lambda: "Windows")
     audio = FakeAudioApi()
