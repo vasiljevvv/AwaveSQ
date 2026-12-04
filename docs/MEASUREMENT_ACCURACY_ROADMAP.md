@@ -280,3 +280,10 @@ Remaining measurement limitations include the absence of a verified absolute ADC
 - The crossover-pair application workflow now checks the signed relative delay recommendation against the Awave A10D 15 ms per-channel delay capability before predicting or presenting an alignment.
 - If the required relative delay exceeds the processor's achievable 0…15 ms channel-delay difference, the workflow refuses the recommendation with the required and available values instead of returning an unimplementable setting.
 - Regression coverage includes a synthetic 16 ms relative-arrival case. This validates the software capability gate; it does not characterize real A10D delay behavior.
+
+
+### Weak direct-wave detection before stronger reflections — 2026-12-04
+
+- Reduced the relative onset threshold from 5% to 1% of the strongest event in the bounded arrival-search window. This allows a first direct wave roughly 28–40 dB below a later reflection to be detected instead of silently shifting the arrival estimate to that reflection.
+- The robust pre-arrival 8-MAD noise threshold remains authoritative whenever it is higher than the relative floor; the threshold fraction is still passed through the inverse-kernel onset-bias calibration.
+- Added a synthetic regression with a direct impulse 28 dB below a later reflection. This is a software regression only; acoustic onset performance still needs validation in a vehicle cabin with the USB microphone and timing-reference speaker.
