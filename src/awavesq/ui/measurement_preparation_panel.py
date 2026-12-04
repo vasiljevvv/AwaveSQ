@@ -150,6 +150,20 @@ class MeasurementPreparationPanel(QFrame):
             raise ValueError("Ambient-noise readiness can only be set by the acoustic preflight result.")
         self._render_readiness()
 
+    def set_format_compatibility(self, passed: bool) -> None:
+        if not isinstance(passed, bool):
+            raise TypeError("passed must be bool.")
+        self._preparation = self._preparation.confirm(
+            "format_compatibility_verified", passed
+        )
+        self._render_readiness()
+
+    def invalidate_format_compatibility(self) -> None:
+        self._preparation = self._preparation.confirm(
+            "format_compatibility_verified", False
+        )
+        self._render_readiness()
+
     @property
     def acoustic_preflight_passed(self) -> bool:
         return self._acoustic_preflight_passed
