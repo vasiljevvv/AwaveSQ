@@ -116,3 +116,26 @@ The measurement and equalization subsystem is complete only when all software ga
 - Sweep analysis now applies the microphone's magnitude correction only, masks frequencies outside the calibration file and preserves phase unchanged. MMM already accepts a calibration curve at its application boundary.
 - The measurement-session opening use case now enforces the EM-01 native mono 48 kHz profile even if the host driver advertises resampled modes.
 - Still pending: automatically pass the resolved calibration into the actual MMM/Sweep acquisition/analysis workflow; acquire with independent input/output clocks; implement safe level checks and overrun/underrun handling; validate the real EM-01 PnP metadata and physical calibration files. Format pre-flight does not mean acquisition-ready.
+
+
+## Periodic acquisition integration — 2026-12-04
+
+The first end-to-end application orchestration slice is implemented in
+`application/use_cases/periodic_acquisition.py`. It operates on a validated
+`MeasurementAudioSession` (USB microphone ADC and independent playback DAC),
+preserves one pre-roll capture block, primes periodic output before starting
+playback, and replenishes the DAC queue while consuming timestamped ADC blocks.
+
+Acceptance rules:
+- exact requested capture sample count; pre-roll is stored separately;
+- exact periodic sample repetition and explicit output-channel routing;
+- reject ADC overflow, DAC underflow, queue loss, malformed callback blocks,
+  and lost timing observations;
+- retain separate ADC and DAC clock estimates and report their comparison only
+  when both independent fits meet validity gates.
+
+Known limits remain: no common ADC/DAC time origin, absolute latency calibration,
+sample-rate conversion, or drift correction. The orchestration tests use fake
+streams; physical USB microphone and DSP validation is still required. The
+Windows installer CI artifact predates this integration commit and must be
+rebuilt from the latest head before distribution.
