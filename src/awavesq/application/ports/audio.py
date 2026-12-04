@@ -168,6 +168,10 @@ class UsbMicrophoneCaptureStream(Protocol):
 class AudioPlaybackStream(Protocol):
     """Playback stream for a separately selected output endpoint."""
 
+    def start(self) -> None:
+        """Start playback after the caller has preloaded the stimulus queue."""
+        ...
+
     def write(self, frames: np.ndarray) -> int:
         """Queue frames for callback playback; return queue-overrun status flags."""
         ...
