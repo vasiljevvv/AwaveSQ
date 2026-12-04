@@ -264,6 +264,7 @@ def test_acquired_mmm_refuses_measurement_below_required_noise_margin():
             working_band_hz=(1_000.0, 8_000.0),
         )
 
+
 @pytest.mark.parametrize(
     ("background_level", "analysis_accepted"),
     [(1e-4, True), (0.1, False)],
