@@ -2795,11 +2795,12 @@ class VehicleLayout(QWidget):
         self._rows = ()
         self._selected_slot = None
         self._yaw = -7.0
+        self._zoom = 1.0
         self._drag_origin = None
         self.setMinimumHeight(330)
         self.setMinimumWidth(360)
         self.setMouseTracking(True)
-        self.setToolTip("Перетаскивайте модель для поворота. Колесо мыши — масштаб. Нажмите на зону динамика для настройки.")
+        self.setToolTip("Перетаскивайте модель по горизонтали для поворота. Колесо мыши — масштаб. Нажмите на зону динамика для настройки.")
 
     def set_rows(self, rows):
         self._rows = tuple(rows)
@@ -2810,7 +2811,7 @@ class VehicleLayout(QWidget):
 
     def _geometry(self):
         scale = min((self.width() - 150) / 300.0, (self.height() - 58) / 440.0)
-        scale = max(0.55, min(scale, 1.12))
+        scale = max(0.55, min(scale, 1.12)) * self._zoom
         return self.rect().center(), scale
 
     def _slot_point(self, position, side):
@@ -2819,8 +2820,10 @@ class VehicleLayout(QWidget):
         x, y = slot[2] * 180.0, slot[3] * 400.0
         angle = self._yaw * 3.141592653589793 / 180.0
         # A small perspective shear makes the plan read as a three-quarter view.
-        px = x * __import__("math").cos(angle) - y * __import__("math").sin(angle) * 0.22
-        py = y * __import__("math").cos(angle) + x * __import__("math").sin(angle) * 0.22
+        import math
+        sheared_x = x + 0.10 * y
+        px = sheared_x * math.cos(angle) - y * math.sin(angle)
+        py = sheared_x * math.sin(angle) + y * math.cos(angle)
         return center.x() + px * scale, center.y() + py * scale
 
     def mousePressEvent(self, event):
@@ -2857,7 +2860,8 @@ class VehicleLayout(QWidget):
         super().mouseReleaseEvent(event)
 
     def wheelEvent(self, event):
-        self._yaw = max(-32.0, min(32.0, self._yaw + event.angleDelta().y() / 120.0 * 3.0))
+        factor = 1.12 if event.angleDelta().y() > 0 else 1.0 / 1.12
+        self._zoom = max(0.72, min(1.45, self._zoom * factor))
         self.update()
         event.accept()
 
@@ -2983,7 +2987,7 @@ class VehicleLayout(QWidget):
         painter.setPen(QColor("#8fa5bb"))
         painter.drawText(QRectF(12, self.height() - 25, self.width() - 24, 18),
                          Qt.AlignmentFlag.AlignHCenter,
-                         "ПОВОРОТ: перетащите модель  ·  КОЛЕСО: изменить ракурс  ·  НАЖМИТЕ НА ДИНАМИК")
+                         "ПОВОРОТ: перетащите модель  ·  КОЛЕСО: масштаб  ·  НАЖМИТЕ НА ДИНАМИК")
 
 class SpeakerRow:
     def __init__(self, position, side, label, allowed_types, default_type, channel):
