@@ -49,3 +49,9 @@ def test_sweep_settings_reject_invalid_channel_and_non_finite_values() -> None:
         SweepSettings(sweep_channel=True)
     with pytest.raises(ValueError, match="finite"):
         SweepSettings(duration_seconds=float("nan"))
+
+
+
+def test_mmm_signal_level_domain_matches_supported_generator_range() -> None:
+    with pytest.raises(ValueError, match="-30.0..-0.1 dBFS"):
+        MeasurementSettings(signal_level_dbfs=-31.0)
