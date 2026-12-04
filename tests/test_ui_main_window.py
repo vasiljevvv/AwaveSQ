@@ -73,6 +73,24 @@ class FakeAudioOutputPort:
         )
 
 
+def test_microphone_discovery_failure_does_not_hide_playback_outputs(application) -> None:
+    class FailingMicrophonePort:
+        def list_microphones(self):
+            raise RuntimeError("PnP enumeration failed")
+
+    window = AwaveSQMainWindow(
+        storage=ProjectArchiveStorage(),
+        usb_microphone_port=FailingMicrophonePort(),
+        audio_output_port=FakeAudioOutputPort(),
+    )
+
+    assert window.usb_microphone_combo.count() == 0
+    assert window.audio_output_combo.count() == 1
+    assert window.audio_output_combo.itemText(0).startswith("Laptop Speakers")
+    assert "PnP enumeration failed" in window.audio_devices_detail_label.text()
+    window.close()
+
+
 def test_measurement_workspace_is_compact_and_has_no_page_scroll_area(application) -> None:
     from PySide6.QtWidgets import QScrollArea
 
