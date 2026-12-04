@@ -502,6 +502,26 @@ def test_sweep_capture_persists_timing_reference_identity(application) -> None:
     assert record.timing_session_id == "session-001"
     window.close()
 
+
+
+def test_analysis_workspace_prioritizes_graph_area_and_compact_controls(application) -> None:
+    window = AwaveSQMainWindow(storage=ProjectArchiveStorage())
+    window.navigation.setCurrentRow(2)
+
+    assert window.pages.currentIndex() == 2
+    assert window.inspector_dock.isHidden()
+    assert window.analysis_tabs.count() == 3
+    assert window.analysis_tabs.tabText(0) == "АЧХ"
+    assert window.analysis_tabs.tabText(1) == "Фаза"
+    assert window.analysis_tabs.tabText(2) == "Импульсная"
+    assert window.analysis_autoscale_button.isVisible() is False or window.analysis_autoscale_button.text() == "Автомасштаб dB"
+    assert window.analysis_reset_button.text() == "Сброс масштаба"
+    assert window.minimumWidth() <= 900
+
+    window.navigation.setCurrentRow(0)
+    assert not window.inspector_dock.isHidden()
+    window.close()
+
 def test_sweep_analysis_is_rendered_in_analysis_workspace(application) -> None:
     window = AwaveSQMainWindow(storage=ProjectArchiveStorage())
     markers = TimingMarkers(
