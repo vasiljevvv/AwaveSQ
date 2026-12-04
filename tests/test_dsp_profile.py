@@ -5,6 +5,7 @@ from awavesq.domain.dsp import (
     DspAllPassBand,
     DspCrossoverFilter,
     DspChannelConfig,
+    DspDeviceCapabilities,
     DspEqBand,
     DspProfile,
     DspShelfBand,
@@ -259,3 +260,42 @@ def test_awave_a10d_device_validation_rejects_excess_delay() -> None:
 
     with pytest.raises(ValueError, match="must not exceed 14 ms"):
         replace(AWAVE_A10D_CAPABILITIES, delay_max_ms=14.0).validate_channel(channel)
+
+    
+@pytest.mark.parametrize(
+    ("modes", "channel", "expected_mode"),
+    [
+        (
+            ("full",),
+            DspChannelConfig(
+                "high-pass-only",
+                high_pass=DspCrossoverFilter("high_pass", 80.0),
+            ),
+            "high_pass",
+        ),
+        (
+            ("high_pass", "low_pass"),
+            DspChannelConfig(
+                "band-pass",
+                high_pass=DspCrossoverFilter("high_pass", 80.0),
+                low_pass=DspCrossoverFilter("low_pass", 400.0),
+            ),
+            "band_pass",
+        ),
+    ],
+)
+def test_device_capabilities_reject_unsupported_channel_crossover_modes(
+    modes, channel, expected_mode
+) -> None:
+    capabilities = DspDeviceCapabilities(
+        device_id="test_dsp",
+        crossover_modes=modes,
+        crossover_families=("butterworth",),
+        crossover_slopes_db_oct=(24,),
+        crossover_frequency_min_hz=20.0,
+        crossover_frequency_max_hz=20_000.0,
+        crossover_frequency_steps=68,
+        delay_max_ms=15.0,
+    )
+    with pytest.raises(ValueError, match=f"does not support {expected_mode} crossover mode"):
+        capabilities.validate_channel(channel)
