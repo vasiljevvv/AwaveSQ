@@ -56,12 +56,14 @@ class FakeAudioApi:
                 "max_input_channels": 0,
                 "max_output_channels": 2,
                 "default_samplerate": 48_000,
+                "hostapi": 0,
             },
             {
                 "name": "Built-in Microphone",
                 "max_input_channels": 1,
                 "max_output_channels": 0,
                 "default_samplerate": 48_000,
+                "hostapi": 0,
             },
         ]
         self.streams: list[FakeStream] = []
