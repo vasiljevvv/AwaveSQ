@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import sys
+from pathlib import Path
 
+from PySide6.QtCore import QStandardPaths
 from PySide6.QtWidgets import QApplication
 
 from awavesq.application.project_session import ActiveProjectSession
@@ -14,6 +16,7 @@ from awavesq.infrastructure.cloud_provider_settings_service import (
 )
 from awavesq.infrastructure.ollama_local_model import OllamaLocalConfig, OllamaLocalModel
 from awavesq.infrastructure.project_storage import ProjectArchiveStorage
+from awavesq.infrastructure.microphone_calibration_store import MicrophoneCalibrationStore
 from awavesq.infrastructure.windows_audio import WindowsAudioBackend
 from awavesq.ui.main_window import AwaveSQMainWindow
 
@@ -46,6 +49,10 @@ def main() -> int:
         assistant_service_factory=assistant_service_factory,
         usb_microphone_port=audio_backend,
         audio_output_port=audio_backend,
+        calibration_store=MicrophoneCalibrationStore(
+            Path(QStandardPaths.writableLocation(QStandardPaths.StandardLocation.AppDataLocation))
+            / "microphone_calibrations.json"
+        ),
     )
     window.show()
     return application.exec()
