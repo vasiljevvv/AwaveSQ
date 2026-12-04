@@ -4,7 +4,7 @@ import pytest
 
 pytest.importorskip("PySide6")
 
-from awavesq.ui.components.xy_plot import XYTrace
+from awavesq.ui.components.xy_plot import XYTrace  # noqa: E402
 
 
 def test_xy_trace_preserves_values_and_validity_mask() -> None:
