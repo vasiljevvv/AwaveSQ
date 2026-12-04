@@ -129,6 +129,35 @@ def test_audio_device_discovery_runs_without_blocking_gui(application) -> None:
     window.close()
 
 
+def test_verified_microphone_is_not_relisted_as_unverified_portaudio_alias(application) -> None:
+    class VerifiedMicWithRawAlias(FakeUsbMicrophonePort):
+        def list_input_candidates(self):
+            return (
+                AudioInputCandidate(
+                    device_id="portaudio:4",
+                    name="Microphone (Eversolo EM-01)",
+                    host_api="Windows WASAPI",
+                    input_channels=1,
+                    default_sample_rate_hz=48_000,
+                ),
+            )
+
+    window = AwaveSQMainWindow(
+        storage=ProjectArchiveStorage(),
+        usb_microphone_port=VerifiedMicWithRawAlias(),
+        audio_output_port=FakeAudioOutputPort(),
+    )
+
+    window._refresh_audio_devices()
+
+    assert window.usb_microphone_combo.count() == 1
+    assert window.usb_microphone_combo.currentData() == "SWD\\MMDEVAPI\\USB-MIC"
+    assert "USB не подтверждён" not in window.usb_microphone_combo.itemText(0)
+    assert window._selected_microphone_descriptor() is not None
+    assert window._selected_input_candidate() is None
+    window.close()
+
+
 def test_unverified_portaudio_inputs_remain_selectable_but_untrusted(application) -> None:
     class RawInputPort:
         def list_microphones(self):
