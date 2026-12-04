@@ -164,7 +164,7 @@ class AwaveSQMainWindow(QMainWindow):
         header.addWidget(self.dsp_status_label)
         self.agent_status_widget: AgentStatusWidget | None = None
         if sys.platform == "win32":
-            self.agent_status_widget = AgentStatusWidget(self)
+            # Do not launch PowerShell/network/model setup during ordinary app startup.\n            # The user can start it explicitly with the widget's Retry action.\n            self.agent_status_widget = AgentStatusWidget(self, auto_start=False)
             header.addWidget(self.agent_status_widget)
 
         self.new_button = QPushButton("Новый проект")
@@ -287,6 +287,12 @@ class AwaveSQMainWindow(QMainWindow):
             # can take several seconds. Never run them inside the constructor:
             # let Qt display the main window before starting device discovery.
             QTimer.singleShot(0, self._refresh_audio_devices_async)
+
+    def set_audio_ports(self, microphone_port, output_port) -> None:
+        """Attach the audio backend after the first window paint, then discover devices."""
+        self._usb_microphone_port = microphone_port
+        self._audio_output_port = output_port
+        self._refresh_audio_devices_async()
 
     def closeEvent(self, event) -> None:
         """Do not destroy a live audio worker or its device streams."""
