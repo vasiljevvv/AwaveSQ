@@ -96,6 +96,23 @@ class CalculateDspChannelResponse:
         for band in channel.all_pass_bands:
             sections.append(all_pass(sample_rate_hz, band.frequency_hz, band.q))
 
+        if channel.high_pass is not None:
+            sections.extend(design_electrical_crossover(
+                sample_rate_hz,
+                channel.high_pass.frequency_hz,
+                filter_type="high_pass",
+                alignment=channel.high_pass.alignment,
+                slope_db_oct=channel.high_pass.slope_db_oct,
+            ))
+        if channel.low_pass is not None:
+            sections.extend(design_electrical_crossover(
+                sample_rate_hz,
+                channel.low_pass.frequency_hz,
+                filter_type="low_pass",
+                alignment=channel.low_pass.alignment,
+                slope_db_oct=channel.low_pass.slope_db_oct,
+            ))
+
         filter_response = frequency_response(tuple(sections), frequencies, sample_rate_hz)
         complete_response = apply_channel_controls(
             filter_response,
