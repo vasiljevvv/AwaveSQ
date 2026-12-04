@@ -15,9 +15,11 @@ from uuid import uuid4
 
 import numpy as np
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QRectF
+from PySide6.QtGui import QColor, QPainter, QPen, QBrush
 from PySide6.QtWidgets import (
     QAbstractItemView,
+    QCheckBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout, QLineEdit, QSpinBox,
     QComboBox,
     QFileDialog,
     QHBoxLayout,
@@ -1823,6 +1825,8 @@ class SpeakerRow:
         self.lpf_slope = self._slope_combo()
         self.enabled.toggled.connect(self._sync)
         self.speaker_type.currentIndexChanged.connect(self._sync)
+        self.hpf_enabled.toggled.connect(self._sync)
+        self.lpf_enabled.toggled.connect(self._sync)
         self._sync()
 
     @staticmethod
@@ -1909,7 +1913,7 @@ class SystemConfigurationDialog(QDialog):
             "HPF и LPF ниже описывают акустические границы, а не цифровые фильтры."
         ))
         self.rows = []
-        table = QTableWidget(0, 11)
+        table = QTableWidget(0, 12)
         table.setHorizontalHeaderLabels([
             "Динамик / вкл.", "Тип", "DSP 1", "DSP 2 (саб)", "HPF", "Частота",
             "Тип HPF", "Склон HPF", "LPF", "Частота LPF", "Тип LPF", "Склон LPF",
