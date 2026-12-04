@@ -198,3 +198,9 @@ rebuilt from the latest head before distribution.
 - This provides the acquisition primitive for the GDProjects-style background-noise margin check (30–40 dB above ambient noise across the working band). The baseline capture and margin analysis are implemented as application services; the interactive UI sequence and automatic gating of each MMM/Sweep run are still pending.
 
 - Acquired MMM can now accept a previously captured `NoiseCaptureResult`. It reconstructs active-capture provenance (USB microphone instance, channel, sample rate, analog gain, calibration-file SHA-256 and orientation), compares it against the baseline, and gates the MMM result on the configured bandwise noise margin (default 30 dB). The noise analysis uses the same segment/hop lengths as the selected MMM settings. If no baseline is supplied, the result explicitly has no noise-preflight result; it is not silently marked as passed.
+
+## Persisted acquisition provenance
+
+Every live MMM/Sweep capture is attached to the active project and stored in the .awavesq archive with its immutable numeric array. Measurement records retain the capture timestamp, USB microphone and playback endpoint IDs, selected input/output channel where applicable, calibration-file SHA-256, microphone orientation, known analog gain (or null when unavailable), peak/RMS/headroom, clipped and near-clipping sample counts, callback block count, first ADC frame index and stimulus SHA-256. Sweep source records additionally retain timing-reference and timing-session IDs. The Sweep impulse response retains the source device, level and stimulus provenance, but does not claim to be an independent timing-reference acquisition.
+
+The archive manifest remains backward-compatible with older version-1 records: newly added provenance fields have conservative defaults when absent. Missing provenance is represented as unknown, never inferred from the device label.
