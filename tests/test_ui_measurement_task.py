@@ -28,7 +28,6 @@ def _wait_for(spy: QSignalSpy, app: QCoreApplication) -> None:
 def test_measurement_task_runs_off_gui_thread_and_returns_result(app):
     gui_thread = get_ident()
     worker_threads: list[int] = []
-    completed = QSignalSpy(MeasurementTask.completed) if False else None
 
     def operation(cancel: Event) -> str:
         worker_threads.append(get_ident())
