@@ -201,8 +201,8 @@ def test_microphone_diagnostics_explain_unmatched_wasapi_endpoint(
     assert "PortAudio input endpoints: 2" in report
     assert "WASAPI USB PnP endpoints: 1" in report
     assert "PortAudio[0]: USB Measurement Mic" in report
-    assert "USB PnP name matches: 0" in report
-    assert "no unique PortAudio WASAPI-to-PnP name match" in report
+    assert "USB PnP identity matches: 0" in report
+    assert "no unique PortAudio-to-PnP identity match" in report
     assert "SERIAL" not in report
 
 
@@ -400,6 +400,24 @@ def test_backend_opens_streams_and_closes_on_start_failure(monkeypatch: pytest.M
     playback.close()
     assert audio.streams[1].closed
 
+
+
+def test_backend_uses_unique_mme_usb_input_when_wasapi_input_is_unavailable(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(platform, "system", lambda: "Windows")
+    audio = FakeAudioApi()
+    # Simulate the layout accepted by the original working discovery path:
+    # the microphone is exposed by MME, while WASAPI has no matching input.
+    audio.devices[0]["hostapi"] = 1
+    backend = WindowsAudioBackend(audio_api=audio, pnp_enumerator=FakePnp())
+
+    microphones = backend.list_microphones()
+
+    assert len(microphones) == 1
+    assert microphones[0].name == "USB Measurement Mic"
+    assert microphones[0].vendor_id == 0x1234
+    assert microphones[0].sample_rates_hz
 
 
 def test_backend_ignores_non_wasapi_duplicate_devices(monkeypatch: pytest.MonkeyPatch) -> None:
