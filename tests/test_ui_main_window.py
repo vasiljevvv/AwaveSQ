@@ -599,7 +599,7 @@ def test_sweep_analysis_is_rendered_in_analysis_workspace(application) -> None:
     result = SweepAnalysis(
         frequencies_hz=np.array([100.0, 1_000.0, 10_000.0]),
         magnitude_db=np.array([-2.0, 0.0, -3.0]),
-        phase_rad=np.zeros(3),
+        phase_rad=np.array([0.1, 0.2, 0.3]),
         group_delay_ms=np.zeros(3),
         impulse_response=np.array([0.0, 1.0, 0.0]),
         impulse_time_seconds=np.array([0.0, 1 / 48_000, 2 / 48_000]),
@@ -903,7 +903,11 @@ def test_mmm_analysis_dataset_is_saved_and_restored(application, tmp_path) -> No
 
 
 
-def test_system_configuration_dialog_builds_vehicle_topology_and_target(application):
+def test_system_configuration_dialog_builds_vehicle_topology_and_target(application, monkeypatch):
+    def reject_unexpected_warning(_parent, title, message):
+        raise AssertionError(f"Unexpected dialog warning: {title}: {message}")
+
+    monkeypatch.setattr(QMessageBox, "warning", staticmethod(reject_unexpected_warning))
     dialog = SystemConfigurationDialog()
     dialog._loaded_target_curve = ProjectTargetCurve(
         target_curve_id="f3a5a58b-5bb6-4b6d-b49a-9b48b2d8e09f",
