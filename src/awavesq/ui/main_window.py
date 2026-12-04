@@ -1133,7 +1133,7 @@ class AwaveSQMainWindow(QMainWindow):
             if analysis is not None:
                 summary += f"АЧХ рассчитана: {analysis.frequencies_hz.size} частотных точек."
             else:
-                summary += "Захват сохранён в оперативной сессии, но анализ отклонён: " + result.get("analysis_error", "неизвестная причина")
+                summary += "Исходная запись добавлена в проект, но анализ отклонён: " + result.get("analysis_error", "неизвестная причина")
         else:
             self._register_acquired_measurement(
                 name="Sweep — исходная запись",
@@ -1184,7 +1184,7 @@ class AwaveSQMainWindow(QMainWindow):
                     f"clock drift {analysis.clock_drift_ppm:.1f} ppm."
                 )
             else:
-                summary += "Захват сохранён в оперативной сессии, анализ отклонён: " + result.get("analysis_error", "неизвестная причина")
+                summary += "Исходная запись добавлена в проект, анализ отклонён: " + result.get("analysis_error", "неизвестная причина")
         self.measurement_preflight_label.setText(summary)
         QMessageBox.information(self, "Результат измерения", summary)
 
