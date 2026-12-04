@@ -59,8 +59,8 @@ def apply_channel_controls(
         raise ValueError("Frequency axis must remain within 0..Nyquist.")
     if not -60.0 <= gain <= 12.0:
         raise ValueError("Preamp must be in the range -60..12 dB.")
-    if not 0.0 <= delay <= 100.0:
-        raise ValueError("Delay must be in the range 0..100 ms.")
+    if not 0.0 <= delay <= 15.0:
+        raise ValueError("Awave A10D delay must be in the range 0..15 ms.")
     if not isinstance(polarity_inverted, bool):
         raise TypeError("Polarity inversion must be a boolean.")
     if not 0.0 <= rotation <= 360.0 or not math.isclose(
