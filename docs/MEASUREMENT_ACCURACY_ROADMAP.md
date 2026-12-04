@@ -188,3 +188,11 @@ rebuilt from the latest head before distribution.
 - Added `AnalyzeAcquiredSweep`, which verifies the exact played-stimulus digest, sample rate, frame count and post-roll before invoking marker-based clock correction, deconvolution, IR gating, magnitude/phase confidence and optional microphone magnitude calibration.
 - Synthetic application tests cover stereo channel routing, complete finite playback, extra post-roll, mono-output refusal, ADC-overflow refusal and rejection of a substituted stimulus.
 - Important distinction: host ADC/DAC callback timestamps remain diagnostics. Sweep's two acoustic markers are still the authority for acoustic sample-rate correction and relative time origin. The test suite does not establish physical speaker routing, DSP marker audibility, acoustic decay or absolute microphone-to-output latency.
+
+
+## Ambient-noise capture preflight — 2026-12-04
+
+- Added `CaptureAmbientNoise` to acquire a fixed-duration baseline directly from the selected USB microphone ADC without starting playback.
+- The capture is tied to microphone device ID, input channel, sample rate, analog gain, calibration-file SHA-256 and microphone orientation. Background/active comparisons already reject any mismatch in these settings.
+- The use case enforces fixed callback block size, contiguous ADC frame indices, increasing ADC timestamps, no callback loss and no clipped samples. The result is immutable and records exact sample count, actual duration, block count and clipping fraction.
+- This provides the acquisition primitive for the GDProjects-style background-noise margin check (30–40 dB above ambient noise across the working band). The baseline capture and margin analysis are implemented as application services; the interactive UI sequence and automatic gating of each MMM/Sweep run are still pending.
