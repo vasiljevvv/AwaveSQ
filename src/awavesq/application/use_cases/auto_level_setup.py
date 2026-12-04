@@ -30,7 +30,11 @@ class AutoLevelChannelResult:
     attempts: int
 
     def __post_init__(self) -> None:
-        if isinstance(self.output_channel, bool) or self.output_channel < 0:
+        if (
+            isinstance(self.output_channel, bool)
+            or not isinstance(self.output_channel, int)
+            or self.output_channel < 0
+        ):
             raise ValueError("Output channel must be a non-negative integer.")
         values = (
             self.playback_level_dbfs,
