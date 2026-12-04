@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from math import log10
-from typing import Callable
+from collections.abc import Callable
 
 import numpy as np
 
