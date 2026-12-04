@@ -6,6 +6,7 @@ not claim a common ADC/DAC time origin, latency calibration, or drift correction
 from __future__ import annotations
 
 from dataclasses import dataclass
+import hashlib
 
 import numpy as np
 
@@ -27,6 +28,13 @@ class PeriodicAcquisitionResult:
     measured_samples: np.ndarray
     pre_roll_samples: np.ndarray
     measured_first_frame_index: int
+    microphone_device_id: str
+    output_device_id: str
+    microphone_channel: int
+    active_output_channel: int
+    output_channels: int
+    periodic_stimulus_sha256: str
+    periodic_stimulus_samples: int
     capture_block_count: int
     playback_timing_block_count: int
     requested_duration_seconds: float
@@ -53,6 +61,28 @@ class PeriodicAcquisitionResult:
             raise ValueError("measured_first_frame_index must be a non-negative integer.")
         if self.sample_rate_hz < 8_000 or self.capture_block_count < 1:
             raise ValueError("Acquisition metadata is invalid.")
+        if not self.microphone_device_id.strip() or not self.output_device_id.strip():
+            raise ValueError("Acquisition device identities must not be empty.")
+        if (
+            isinstance(self.microphone_channel, bool)
+            or not isinstance(self.microphone_channel, int)
+            or self.microphone_channel < 0
+            or isinstance(self.active_output_channel, bool)
+            or not isinstance(self.active_output_channel, int)
+            or not 0 <= self.active_output_channel < self.output_channels
+            or isinstance(self.output_channels, bool)
+            or not isinstance(self.output_channels, int)
+            or self.output_channels < 1
+        ):
+            raise ValueError("Acquisition channel routing metadata is invalid.")
+        if (
+            isinstance(self.periodic_stimulus_samples, bool)
+            or not isinstance(self.periodic_stimulus_samples, int)
+            or self.periodic_stimulus_samples < 2
+            or len(self.periodic_stimulus_sha256) != 64
+            or any(character not in "0123456789abcdef" for character in self.periodic_stimulus_sha256)
+        ):
+            raise ValueError("Periodic stimulus identity metadata is invalid.")
 
 
 class RunPeriodicAcquisition:
@@ -82,6 +112,10 @@ class RunPeriodicAcquisition:
             raise ValueError("block_size_frames must be a positive integer.")
         if not np.isfinite(capture_timeout_seconds) or capture_timeout_seconds <= 0:
             raise ValueError("capture_timeout_seconds must be positive and finite.")
+        periodic_signal = np.array(periodic_samples, dtype=np.float32, copy=True)
+        if periodic_signal.ndim != 1 or periodic_signal.size < 2 or not np.isfinite(periodic_signal).all():
+            raise ValueError("Periodic stimulus must be a finite mono array with at least two samples.")
+        stimulus_digest = hashlib.sha256(periodic_signal.tobytes()).hexdigest()
         rate = session.sample_rate_hz
         target_frames = int(np.ceil(duration_seconds * rate))
         full_blocks = target_frames // block_size_frames
@@ -98,7 +132,7 @@ class RunPeriodicAcquisition:
             raise RuntimeError("USB microphone callback block size changed during pre-roll.")
 
         feeder = PeriodicStimulusFeeder(
-            periodic_samples,
+            periodic_signal,
             output_channels=session.output_channels,
             active_channel=active_output_channel,
         )
@@ -214,6 +248,13 @@ class RunPeriodicAcquisition:
             measured_samples=measured,
             pre_roll_samples=pre_roll.samples,
             measured_first_frame_index=measured_first_frame_index,
+            microphone_device_id=session.microphone.device_id,
+            output_device_id=session.output.device_id,
+            microphone_channel=session.microphone_channel,
+            active_output_channel=active_output_channel,
+            output_channels=session.output_channels,
+            periodic_stimulus_sha256=stimulus_digest,
+            periodic_stimulus_samples=periodic_signal.size,
             capture_block_count=capture_blocks,
             playback_timing_block_count=timing_blocks,
             requested_duration_seconds=duration_seconds,
