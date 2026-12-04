@@ -180,6 +180,10 @@ class AudioPlaybackStream(Protocol):
         """Return one DAC callback timing observation."""
         ...
 
+    def finish(self) -> None:
+        """Declare end-of-stimulus; subsequent callback silence is intentional."""
+        ...
+
     def close(self) -> None:
         """Stop and release the playback stream."""
         ...
