@@ -535,3 +535,62 @@ def test_sweep_analysis_is_rendered_in_analysis_workspace(application) -> None:
     assert "задержка прихода 2.500 ms" in window.analysis_quality_label.text()
     window.close()
 
+
+
+
+def test_sweep_analysis_dataset_is_saved_and_restored(application, tmp_path) -> None:
+    window = AwaveSQMainWindow(storage=ProjectArchiveStorage())
+    source_id = window._register_acquired_measurement(
+        name="Sweep source",
+        kind="sweep",
+        sample_rate_hz=48_000,
+        samples=np.zeros(128),
+        timing_reference_id="right-cdt",
+        timing_session_id="session-restore",
+    )
+    markers = TimingMarkers(
+        first_sample=100,
+        second_sample=1_100,
+        expected_separation_samples=1_000,
+        observed_separation_samples=1_000,
+        drift_ppm=0.0,
+        correlation_first=0.99,
+        correlation_second=0.98,
+    )
+    result = SweepAnalysis(
+        frequencies_hz=np.array([100.0, 1_000.0, 10_000.0]),
+        magnitude_db=np.array([-2.0, 0.0, -3.0]),
+        phase_rad=np.array([0.1, 0.2, 0.3]),
+        group_delay_ms=np.array([0.4, 0.5, 0.6]),
+        impulse_response=np.array([0.0, 1.0, 0.0]),
+        impulse_time_seconds=np.array([0.0, 1 / 48_000, 2 / 48_000]),
+        arrival_delay_ms=2.5,
+        clock_drift_ppm=3.0,
+        timing_markers=markers,
+        timing_reference_id="right-cdt",
+        timing_session_id="session-restore",
+        arrival_onset_confidence_db=18.0,
+        phase_valid_mask=np.array([True, True, False]),
+        magnitude_valid_mask=np.array([True, True, True]),
+    )
+    analysis_id = window._persist_sweep_analysis(source_id, 48_000, result)
+    stored = window._measurement_arrays[analysis_id]
+    assert stored.shape == (3, 6)
+    np.testing.assert_array_equal(stored[:, 2], result.phase_rad)
+    np.testing.assert_array_equal(stored[:, 3], result.group_delay_ms)
+
+    path = tmp_path / "sweep-analysis.awavesq"
+    assert window._save_to_path(path)
+    reopened = AwaveSQMainWindow(storage=ProjectArchiveStorage())
+    assert reopened._open_from_path(path)
+    assert len(reopened.analysis_plot.traces) == 1
+    trace = reopened.analysis_plot.traces[0]
+    assert trace.label == "Sweep — АЧХ, фаза и групповая задержка"
+    np.testing.assert_array_equal(trace.frequency_hz, result.frequencies_hz)
+    np.testing.assert_array_equal(trace.level_db, result.magnitude_db)
+    restored_record = next(item for item in reopened.active_project.measurements if item.measurement_id == analysis_id)
+    assert restored_record.source_measurement_id == source_id
+    assert restored_record.data_role == "sweep_analysis"
+    assert "дрейф 3.0 ppm" in reopened.analysis_quality_label.text()
+    window.close()
+    reopened.close()
