@@ -60,6 +60,7 @@ from awavesq.application.measurement_compatibility import (
 from awavesq.domain.measurement import MeasurementSettings, MmmSettings, SweepSettings
 from awavesq.infrastructure.microphone_calibration_store import MicrophoneCalibrationStore
 from awavesq.domain.project import Project, ProjectMeasurement
+from awavesq.ui.system_configuration_dialog import SystemConfigurationDialog
 from awavesq.ui.agent_status import AgentStatusWidget
 from awavesq.ui.measurement_preparation_panel import MeasurementPreparationPanel
 from awavesq.ui.measurement_task import MeasurementTask
@@ -1495,7 +1496,15 @@ class AwaveSQMainWindow(QMainWindow):
             return
         if not self._confirm_discard_changes():
             return
-        self._set_project(Project(name=name.strip()), {}, None, dirty=True)
+        configuration_dialog = SystemConfigurationDialog(self)
+        if configuration_dialog.exec() != configuration_dialog.DialogCode.Accepted:
+            return
+        project = Project(
+            name=name.strip(),
+            target_curves=(configuration_dialog.target_curve,),
+            system_configuration=configuration_dialog.configuration,
+        )
+        self._set_project(project, {}, None, dirty=True)
 
     def _open_dialog(self) -> None:
         filename, _ = QFileDialog.getOpenFileName(
