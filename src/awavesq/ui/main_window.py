@@ -1015,9 +1015,17 @@ class AwaveSQMainWindow(QMainWindow):
                         timing_reference_id=f"{output_device_id}:stereo-marker",
                         timing_session_id=session_id,
                     )
-                    return {"mode": "sweep", "acquisition": acquisition, "analysis": analysis}
+                    return {
+                        "mode": "sweep", "acquisition": acquisition, "analysis": analysis,
+                        "timing_reference_id": f"{output_device_id}:stereo-marker",
+                        "timing_session_id": session_id,
+                    }
                 except (ValueError, RuntimeError) as exc:
-                    return {"mode": "sweep", "acquisition": acquisition, "analysis_error": str(exc)}
+                    return {
+                        "mode": "sweep", "acquisition": acquisition, "analysis_error": str(exc),
+                        "timing_reference_id": f"{output_device_id}:stereo-marker",
+                        "timing_session_id": session_id,
+                    }
             finally:
                 session.close()
 
