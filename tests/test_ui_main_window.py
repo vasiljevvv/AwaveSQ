@@ -10,7 +10,7 @@ import pytest
 pytest.importorskip("PySide6")
 
 import numpy as np
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QLabel
 
 from awavesq.application.project_session import ActiveProjectSession
 from awavesq.domain.project import Project, ProjectMeasurement
@@ -107,9 +107,7 @@ def test_measurement_workspace_does_not_claim_hardware_is_connected(application)
     window.navigation.setCurrentRow(1)
 
     page_text = " ".join(
-        label.text() for label in window.pages.currentWidget().findChildren(__import__(
-            "PySide6.QtWidgets", fromlist=["QLabel"]
-        ).QLabel)
+        label.text() for label in window.pages.currentWidget().findChildren(QLabel)
     )
     assert "не подключены" in page_text
     assert window.measurements_table.rowCount() == 0
@@ -122,9 +120,7 @@ def test_analysis_workspace_starts_without_demo_measurements(application) -> Non
     window.navigation.setCurrentRow(2)
 
     page_text = " ".join(
-        label.text() for label in window.pages.currentWidget().findChildren(__import__(
-            "PySide6.QtWidgets", fromlist=["QLabel"]
-        ).QLabel)
+        label.text() for label in window.pages.currentWidget().findChildren(QLabel)
     )
     assert "Нет выбранного измерения" in page_text
     assert "Демонстрационные трассы не подставляются" in page_text
