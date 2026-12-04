@@ -584,6 +584,7 @@ class AwaveSQMainWindow(QMainWindow):
 
     def _update_calibration_status(self, *_args: object) -> None:
         self.measurement_preparation_panel.invalidate_acoustic_preflight()
+        self.measurement_preparation_panel.invalidate_format_compatibility()
         self._selected_calibration = None
         self._selected_microphone = self._selected_microphone_descriptor()
         if self._selected_microphone is None:
@@ -659,6 +660,7 @@ class AwaveSQMainWindow(QMainWindow):
 
     def _on_output_device_changed(self, *_args: object) -> None:
         self.measurement_preparation_panel.invalidate_acoustic_preflight()
+        self.measurement_preparation_panel.invalidate_format_compatibility()
         self._update_measurement_preparation_environment()
 
     def _run_acoustic_preflight(self) -> None:
@@ -828,6 +830,7 @@ class AwaveSQMainWindow(QMainWindow):
         output_id = self.audio_output_combo.currentData()
         output = next((item for item in self._known_outputs if item.device_id == output_id), None)
         if microphone is None or output is None:
+            self.measurement_preparation_panel.set_format_compatibility(False)
             self.measurement_preflight_label.setText(
                 "Выберите обнаруженный USB-микрофон и выход воспроизведения."
             )
@@ -858,6 +861,7 @@ class AwaveSQMainWindow(QMainWindow):
             headline = "Формат совместим, но есть предупреждения."
         else:
             headline = "Формат совместим."
+        self.measurement_preparation_panel.set_format_compatibility(not report.errors)
         self.measurement_preflight_label.setText(
             headline + (" " + " ".join(details) if details else "")
             + " Потоки ещё не открыты; уровни, синхронизация и фактический захват не проверены."
