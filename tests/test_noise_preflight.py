@@ -154,7 +154,7 @@ def test_usb_ambient_noise_capture_returns_exact_immutable_duration():
     microphone = UsbMicrophoneDescriptor(
         device_id="usb-em01", name="USB measurement mic",
         sample_rates_hz=(8_000,), input_channels=1,
-        usb_transport_id=r"USB\\VID_1234&PID_5678\\SERIAL",
+        usb_transport_id=r"USB\VID_1234&PID_5678\SERIAL",
     )
     output = AudioOutputDescriptor(
         device_id="dsp-out", name="DSP output",
@@ -206,7 +206,7 @@ def test_usb_ambient_noise_capture_rejects_clipping_and_frame_gaps():
 
     microphone = UsbMicrophoneDescriptor(
         device_id="usb-mic", name="USB mic", sample_rates_hz=(8_000,),
-        input_channels=1, usb_transport_id=r"USB\\VID_1234&PID_5678\\SERIAL",
+        input_channels=1, usb_transport_id=r"USB\VID_1234&PID_5678\SERIAL",
     )
     output = AudioOutputDescriptor(
         device_id="out", name="out", sample_rates_hz=(8_000,), output_channels=2,
@@ -229,14 +229,14 @@ def test_usb_ambient_noise_capture_rejects_clipping_and_frame_gaps():
             capture_stream=Capture(blocks), playback_stream=Playback(),
         )
 
-    gap_blocks = [block(i * 256, 1e-4) for i in range(4)]
+    gap_blocks = [block(i * 256, 1e-4) for i in range(32)]
     gap_blocks[2] = block(3 * 256, 1e-4)
     with pytest.raises(RuntimeError, match="frame-index discontinuity"):
         CaptureAmbientNoise().execute(
             session(gap_blocks), duration_seconds=1.0, block_size_frames=256
         )
 
-    clipped_blocks = [block(i * 256, 0.0) for i in range(4)]
+    clipped_blocks = [block(i * 256, 0.0) for i in range(32)]
     clipped_blocks[0] = block(0, 1.0)
     with pytest.raises(RuntimeError, match="clipped"):
         CaptureAmbientNoise().execute(
