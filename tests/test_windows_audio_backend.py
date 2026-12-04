@@ -232,14 +232,30 @@ def test_playback_stream_queues_interleaved_float32_and_starts_lazily() -> None:
     np.testing.assert_allclose(queued, [[0.1, -0.1], [0.2, -0.2]])
 
 
+def _make_playback_stream(channels: int) -> _PlaybackStream:
+    return _PlaybackStream(
+        FakeStream(),
+        channels,
+        queue.Queue(maxsize=128),
+        queue.Queue(maxsize=128),
+        {
+            "dropped_input_blocks": 0,
+            "dropped_input_frames": 0,
+            "underrun_blocks": 0,
+            "underrun_frames": 0,
+            "dropped_timing_blocks": 0,
+        },
+    )
+
+
 def test_playback_stream_rejects_wrong_channel_shape() -> None:
-    stream = _PlaybackStream(FakeStream(), 2)
+    stream = _make_playback_stream(2)
     with pytest.raises(ValueError, match="configured_channels"):
         stream.write(np.ones((10, 1), dtype=np.float32))
 
 
 def test_playback_stream_rejects_non_finite_samples() -> None:
-    stream = _PlaybackStream(FakeStream(), 1)
+    stream = _make_playback_stream(1)
     with pytest.raises(ValueError, match="finite"):
         stream.write(np.array([[np.nan]], dtype=np.float32))
 
