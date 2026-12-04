@@ -92,6 +92,33 @@ class XYPlot(QWidget):
     def y_range(self) -> tuple[float, float]:
         return self._y_min, self._y_max
 
+    def _build_x_ticks(self, minimum: float, maximum: float) -> tuple[tuple[float, str], ...]:
+        if self.x_scale == "linear":
+            values = [float(value) for value in __import__("numpy").linspace(minimum, maximum, 6)]
+        else:
+            values = []
+            first_decade = math.floor(math.log10(minimum))
+            last_decade = math.ceil(math.log10(maximum))
+            for decade in range(first_decade, last_decade + 1):
+                scale = 10.0 ** decade
+                values.extend(multiplier * scale for multiplier in (1.0, 2.0, 5.0))
+            values = [value for value in values if minimum <= value <= maximum]
+            if not values:
+                values = [minimum, maximum]
+        labels = []
+        for value in values:
+            label = f"{value / 1000:g}k" if self.x_scale == "log" and value >= 1000 else f"{value:g}"
+            labels.append((float(value), label))
+        return tuple(labels)
+
+    @staticmethod
+    def _build_y_ticks(minimum: float, maximum: float) -> tuple[tuple[float, str], ...]:
+        step = (maximum - minimum) / 4.0
+        return tuple(
+            (float(value), f"{value:.3g}")
+            for value in (minimum + index * step for index in range(5))
+        )
+
     def set_ranges(
         self,
         x_range: tuple[float, float],
@@ -109,10 +136,8 @@ class XYPlot(QWidget):
             raise ValueError("Plot ranges must be increasing and compatible with the x scale.")
         self._x_min, self._x_max = x_min, x_max
         self._y_min, self._y_max = y_min, y_max
-        if x_ticks is not None:
-            self.x_ticks = x_ticks
-        if y_ticks is not None:
-            self.y_ticks = y_ticks
+        self.x_ticks = x_ticks if x_ticks is not None else self._build_x_ticks(x_min, x_max)
+        self.y_ticks = y_ticks if y_ticks is not None else self._build_y_ticks(y_min, y_max)
         if remember:
             self._home_ranges = (x_range, y_range)
         self.update()
