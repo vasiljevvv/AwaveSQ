@@ -1058,6 +1058,9 @@ class AwaveSQMainWindow(QMainWindow):
             )
             metrics = acquisition.capture_level_metrics
             analysis = result.get("analysis")
+            if analysis is not None:
+                self.display_mmm_result(analysis)
+                self.navigation.setCurrentRow(2)
             summary = (
                 f"MMM: USB-захват завершён. {acquisition.sample_rate_hz} Hz, "
                 f"{acquisition.measured_samples.size} отсчётов, пик {metrics.peak_dbfs:.1f} dBFS, "
