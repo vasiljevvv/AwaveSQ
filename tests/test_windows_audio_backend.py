@@ -187,6 +187,34 @@ def test_backend_lists_only_uniquely_verified_usb_microphones(monkeypatch: pytes
     assert microphones[0].default_sample_rate_hz == 48_000
 
 
+def test_backend_matches_wasapi_and_pnp_names_with_windows_wrappers(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(platform, "system", lambda: "Windows")
+    audio = FakeAudioApi()
+    audio.devices[0]["name"] = "Microphone (Eversolo EM-01)"
+    pnp = type(
+        "EversoloPnp",
+        (),
+        {
+            "enumerate": lambda self: (
+                _PnpEndpoint(
+                    "Eversolo EM-01",
+                    r"SWD\\MMDEVAPI\\{EM01}",
+                    r"USB\\VID_1234&PID_5678\\EM01SERIAL",
+                    "Eversolo",
+                    "EM-01",
+                    "EM01SERIAL",
+                ),
+            )
+        },
+    )()
+    backend = WindowsAudioBackend(audio_api=audio, pnp_enumerator=pnp)
+    microphones = backend.list_microphones()
+    assert len(microphones) == 1
+    assert microphones[0].product == "EM-01"
+
+
 def test_backend_omits_ambiguous_pnp_name_matches(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(platform, "system", lambda: "Windows")
 
