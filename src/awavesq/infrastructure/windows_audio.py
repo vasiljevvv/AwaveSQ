@@ -7,6 +7,7 @@ matched to an ancestor USB VID/PID device.
 from __future__ import annotations
 
 import json
+import os
 import platform
 import queue
 import re
@@ -92,9 +93,17 @@ ConvertTo-Json -InputObject $items -Depth 4 -Compress
         if platform.system() != "Windows":
             raise AudioBackendError("Windows PnP enumeration is available only on Windows.")
         try:
+            system_root = os.environ.get("SystemRoot") or os.environ.get("WINDIR")
+            powershell = (
+                os.path.join(
+                    system_root, "System32", "WindowsPowerShell", "v1.0", "powershell.exe"
+                )
+                if system_root
+                else "powershell.exe"
+            )
             completed = subprocess.run(
                 [
-                    "powershell.exe",
+                    powershell,
                     "-NoProfile",
                     "-NonInteractive",
                     "-ExecutionPolicy",
