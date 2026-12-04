@@ -293,6 +293,17 @@ def design_auto_eq(
             "AutoEQ отклонён: после исключения узких акустических провалов "
             "осталось менее 16 пригодных частотных точек."
         )
+    cancellation_frequencies = grid[cancellation_mask]
+    cancellation_distance_octaves = np.full(grid.shape, np.inf, dtype=np.float64)
+    if cancellation_frequencies.size:
+        cancellation_log = np.log2(cancellation_frequencies)
+        grid_log = np.log2(grid)
+        right = np.clip(np.searchsorted(cancellation_log, grid_log), 0, cancellation_log.size - 1)
+        left = np.clip(right - 1, 0, cancellation_log.size - 1)
+        cancellation_distance_octaves = np.minimum(
+            np.abs(grid_log - cancellation_log[left]),
+            np.abs(grid_log - cancellation_log[right]),
+        )
 
     initial_error = target_grid - measured_grid
     initial_rms = _weighted_rms(initial_error[fit_mask], grid_weights[fit_mask])
@@ -319,15 +330,8 @@ def design_auto_eq(
 
     while len(accepted) < settings.max_filters and not converged:
         candidate_mask = fit_mask.copy()
-        if np.any(cancellation_mask):
-            cancellation_frequencies = grid[cancellation_mask]
-            distance_to_cancellation = np.min(
-                np.abs(np.log2(
-                    grid[:, np.newaxis] / cancellation_frequencies[np.newaxis, :]
-                )),
-                axis=1,
-            )
-            candidate_mask &= distance_to_cancellation > (1.0 / 6.0)
+        if cancellation_frequencies.size:
+            candidate_mask &= cancellation_distance_octaves > (1.0 / 6.0)
         for existing in accepted:
             candidate_mask &= (
                 np.abs(np.log2(grid / existing.frequency_hz))
