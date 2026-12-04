@@ -227,3 +227,11 @@ The earlier note above that the interactive acoustic-preflight sequence was stil
 - This is software integration and synthetic/fake-backend coverage only. No physical Eversolo EM-01 + Awave A10D validation has been completed. Operator confirmation of physical speaker routing and audible probe remains necessary.
 
 Remaining measurement limitations include the absence of a verified absolute ADC-to-DAC latency map, no automatic correction for independent hardware clock drift during a running capture, and incomplete physical validation across microphone, USB controller, operating system and DSP combinations. Persisted Sweep phase and impulse-response arrays are available for later inspection, but the current analysis workspace still plots magnitude only.
+
+
+## Phase and impulse-response analysis plots
+
+- The Analysis workspace presents Sweep magnitude, wrapped phase (degrees, ±180°) and the measured impulse response in separate tabs. Magnitude retains its logarithmic frequency / dB presentation; phase uses a separate degree axis; the impulse response uses its stored time axis in milliseconds and amplitude on a linear axis.
+- Invalid phase samples remain gaps; the plot does not interpolate, unwrap, smooth or synthesize missing phase values. The displayed phase is the wrapped phase supplied by Sweep analysis.
+- The impulse-response plot uses the persisted time/amplitude samples directly and scales its axes to the available data. Reopening a project restores phase and impulse plots from the derived datasets, independently of the raw Sweep recording.
+- These are presentation features only. They do not establish an absolute acoustic time reference or validate the microphone / ADC / DAC hardware path. Phase-sensitive alignment still requires matching timing-reference and measurement-session identities, and physical validation remains outstanding.
