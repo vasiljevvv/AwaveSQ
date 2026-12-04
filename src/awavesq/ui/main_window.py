@@ -989,7 +989,11 @@ class AwaveSQMainWindow(QMainWindow):
                         return {"mode": "mmm", "acquisition": acquisition, "analysis": analyzed.analysis}
                     except (ValueError, RuntimeError) as exc:
                         return {"mode": "mmm", "acquisition": acquisition, "analysis_error": str(exc)}
-                settings = SweepSettings(sample_rate_hz=preferred_rate)
+                settings = SweepSettings(
+                    sample_rate_hz=preferred_rate,
+                    end_frequency_hz=min(20_000.0, preferred_rate * 0.45),
+                    marker_end_hz=min(12_000.0, preferred_rate * 0.40),
+                )
                 stimulus = CreateSweepStimulus().execute(settings)
                 acquisition = RunSweepAcquisition().execute(
                     session, stimulus,
