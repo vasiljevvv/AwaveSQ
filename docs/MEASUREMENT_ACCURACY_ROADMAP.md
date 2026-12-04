@@ -254,3 +254,11 @@ Remaining measurement limitations include the absence of a verified absolute ADC
 - A frequency region cannot enter a complex sum merely because its magnitude and phase arrays contain finite placeholder values. If either endpoint supporting interpolation is marked invalid, the sum is rejected with a component-specific diagnostic.
 - Legacy analyses with no magnitude mask retain their previous behavior; newly measured analyses carry and enforce the explicit mask.
 - Regression tests cover invalid-band rejection and a fully valid magnitude mask. CI is pending; this software check does not replace physical validation.
+
+
+### Sweep phase unwrap across low-SNR regions
+
+- Sweep phase is now unwrapped independently within each contiguous region accepted by the phase-validity mask.
+- Invalid low-SNR bins no longer participate in selecting the 2π branch for later valid frequencies. This prevents arbitrary phase in a noise-dominated gap from shifting otherwise valid high-frequency phase.
+- Group-delay validity continues to require a complete valid derivative stencil, so bins adjacent to a masked gap remain excluded.
+- Regression tests cover branch reset after a masked region, strict boolean masks and immutable output. Hardware/physical validation remains pending.
