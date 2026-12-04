@@ -236,11 +236,22 @@ class WindowsAudioBackend:
 
         result: list[UsbMicrophoneDescriptor] = []
         self._microphone_indices.clear()
+        wasapi_input_names = [
+            _normalise_name(str(device.get("name", "")))
+            for device in devices
+            if int(device.get("max_input_channels", 0)) > 0
+            and self._is_wasapi_device(device, hostapis)
+        ]
         for index, device in enumerate(devices):
             channels = int(device.get("max_input_channels", 0))
-            if channels < 1 or not self._is_wasapi_device(device, hostapis):
+            normalised_name = _normalise_name(str(device.get("name", "")))
+            if (
+                channels < 1
+                or not self._is_wasapi_device(device, hostapis)
+                or wasapi_input_names.count(normalised_name) != 1
+            ):
                 continue
-            matches = by_name.get(_normalise_name(str(device.get("name", ""))), [])
+            matches = by_name.get(normalised_name, [])
             # Ambiguous endpoint names are intentionally excluded rather than guessed.
             if len(matches) != 1:
                 continue
