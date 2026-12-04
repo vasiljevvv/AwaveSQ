@@ -592,7 +592,9 @@ def _estimate_direct_arrival(
     """Estimate the first direct wave and its deconvolution threshold fraction.
 
     Search is centred on the known pre-roll position. The threshold is the
-    greater of 5% of the local peak and an 8-MAD pre-arrival noise bound.
+    greater of 1% of the local peak and an 8-MAD pre-arrival noise bound.
+    A separate 6 dB confidence gate limits the weakest accepted direct wave
+    to approximately 34 dB below the strongest event in a quiet recording.
     A short window after the first crossing estimates the first-wave peak,
     separately from any later, stronger reflection.
 
