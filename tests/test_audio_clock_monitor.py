@@ -23,7 +23,7 @@ def _playback(frame: int, timestamp_ns: int, *, underflowed: bool = False) -> Au
         first_frame_index=frame,
         frame_count=64,
         dac_time_ns=timestamp_ns,
-        stream_current_time_ns=timestamp_ns - 1_000_000,
+        stream_current_time_ns=timestamp_ns + 1_000_000,
         callback_monotonic_ns=timestamp_ns + 2_000_000,
         underflowed=underflowed,
     )
