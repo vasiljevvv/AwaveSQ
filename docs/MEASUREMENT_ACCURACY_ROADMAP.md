@@ -9,7 +9,8 @@ This roadmap is specific to the Awave A10D capability boundary: IIR PEQ, low/hig
 ## Work packages and completion gates
 
 ### A. Measurement acquisition and provenance
-- Implement duplex audio-device discovery and capability negotiation, stable input/output selection, channel routing, callback/xrun diagnostics, sample-rate negotiation, and safe start/stop.
+- **Partially implemented:** Windows WASAPI/PortAudio device discovery, strict USB PnP VID/PID verification, independent playback enumeration, supported-rate probing, channel selection, blocking capture/playback streams, overflow/underflow status, application session orchestration and UI device selection.
+- Remaining: stable device-change handling during an active session, callback/timestamp acquisition, common host-time correlation and clock-drift estimation, loopback/reference routing, calibration binding, level checks, safe synchronized start/stop, and connection to MMM/Sweep.
 - Record device IDs, driver/backend, sample rate, channel map, input/output gains, loopback/reference route, microphone ID, calibration-file hash and orientation, timing-reference speaker ID, session ID, and acquisition settings.
 - Verify actual loopback latency, clock drift, channel skew, clipping and dropped frames before accepting a capture.
 - Gate: deterministic simulated-device tests plus physical USB microphone/interface acceptance tests on Windows. Do not mark hardware acquisition complete from unit tests alone.
@@ -82,3 +83,15 @@ The measurement and equalization subsystem is complete only when all software ga
 - The application port contract now separates USB microphone capture from playback enumeration and streaming. Device descriptors carry stable identity and real advertised capabilities; unsupported sample rates/channels must be rejected rather than silently converted.
 - Infrastructure must prove USB transport from operating-system/device metadata before exposing an endpoint as a supported USB microphone. A generic PortAudio name or input-channel count is insufficient.
 - Software port-contract tests do not establish physical USB device support. Windows USB plug/unplug, clock drift, stream-overrun, playback-underrun and acoustic acceptance remain pending.
+
+
+### Windows USB audio adapter progress (hardware validation pending)
+
+- Implemented `infrastructure.windows_audio.WindowsAudioBackend` using the optional `sounddevice`/PortAudio desktop dependency.
+- The backend uses Windows AudioEndpoint PnP enumeration and walks parent links. A microphone is listed only when a unique WASAPI input endpoint name maps to a PnP endpoint with a USB VID/PID ancestor. Unknown, non-USB and ambiguous matches are omitted.
+- MME/DirectSound duplicate endpoints are excluded; only Windows WASAPI endpoints are used.
+- Input and playback devices are enumerated independently. Standard rates are actively checked with PortAudio; the backend does not silently resample.
+- Capture selects the requested USB microphone channel and reports PortAudio input overflow. Playback validates interleaved float32 frames and reports output underflow.
+- The measurement page now has separate USB microphone and DSP playback selectors plus explicit refresh and discovery status. Selecting devices does not start streams.
+- Windows installer collection includes the sounddevice package and its PortAudio runtime.
+- Current software tests use fake PortAudio/PnP providers. They validate filtering, rate probing, channel extraction, short reads, overflow/underflow and error handling. These tests do not prove that the Windows PnP mapping matches every USB microphone model. Physical testing with UMIK-1/EM-01 or equivalent USB measurement microphones remains required.
