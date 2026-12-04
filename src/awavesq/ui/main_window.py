@@ -1164,7 +1164,20 @@ class AwaveSQMainWindow(QMainWindow):
                     name="Sweep — импульсная характеристика",
                     kind="impulse",
                     sample_rate_hz=acquisition.sample_rate_hz,
-                    samples=analysis.impulse_response,
+                    samples=np.column_stack((analysis.impulse_time_seconds, analysis.impulse_response)),
+                    source_measurement_id=source_id,
+                    data_role="sweep_impulse",
+                    analysis_metadata={
+                        "format": "awavesq.sweep-impulse.v1",
+                        "arrival_delay_ms": float(analysis.arrival_delay_ms),
+                        "peak_arrival_delay_ms": (
+                            float(analysis.peak_arrival_delay_ms)
+                            if analysis.peak_arrival_delay_ms is not None else None
+                        ),
+                        "onset_confidence_db": float(analysis.arrival_onset_confidence_db),
+                        "time_column": "time_seconds",
+                        "amplitude_column": "impulse_response",
+                    },
                     microphone_device_id=acquisition.microphone_device_id,
                     output_device_id=acquisition.output_device_id,
                     microphone_channel=acquisition.microphone_channel,
@@ -1582,13 +1595,22 @@ class AwaveSQMainWindow(QMainWindow):
                     label=record.name, frequency_hz=tuple(values[:, 0]),
                     level_db=tuple(values[:, 1]), valid_mask=tuple(mask), color="#e3a34b",
                 ))
+                phase_count = int(np.count_nonzero(values[:, 5] > 0.5))
                 summaries.append(
                     f"Sweep из проекта: задержка {metadata['arrival_delay_ms']:.3f} ms; "
                     f"дрейф {metadata['clock_drift_ppm']:.1f} ppm; "
-                    f"onset confidence {metadata['arrival_onset_confidence_db']:.1f} dB."
+                    f"onset confidence {metadata['arrival_onset_confidence_db']:.1f} dB; "
+                    f"достоверная фаза {phase_count}/{values.shape[0]}."
+                )
+            elif record.data_role == "sweep_impulse" and values.shape[1] == 2:
+                summaries.append(
+                    f"IR из проекта: {values.shape[0]} отсчётов; "
+                    f"временной диапазон {values[0, 0] * 1000:.3f}…{values[-1, 0] * 1000:.3f} ms; "
+                    f"onset {metadata['arrival_delay_ms']:.3f} ms."
                 )
         if traces:
             self.analysis_plot.set_traces(tuple(traces))
+        if summaries:
             self.analysis_quality_label.setText("\n".join(summaries))
 
     def _confirm_discard_changes(self) -> bool:
