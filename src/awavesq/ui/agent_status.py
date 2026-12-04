@@ -100,7 +100,7 @@ class AgentStatusWidget(QWidget):
                 self._set_error("Не найдена отметка готовности агента")
         elif state == "error":
             self._set_error(str(message or "Не удалось установить AI-агент"))
-        elif state in {"checking", "installing_ollama", "starting_ollama", "downloading_model"}:
+        elif state in {"checking", "checking_network", "installing_ollama", "starting_ollama", "downloading_model"}:
             valid_progress = (
                 progress
                 if isinstance(progress, int) and not isinstance(progress, bool) and 0 <= progress <= 100
