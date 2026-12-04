@@ -10,6 +10,7 @@ from awavesq.core.channel_response import (
 from awavesq.core.filters import all_pass, frequency_response, high_shelf, peaking_eq
 from awavesq.domain.dsp import (
     DspAllPassBand,
+    DspCrossoverFilter,
     DspChannelConfig,
     DspEqBand,
     DspShelfBand,
