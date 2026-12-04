@@ -3179,6 +3179,7 @@ class SystemConfigurationDialog(QDialog):
             ]
             for column, widget in enumerate(widgets):
                 table.setCellWidget(index, column, widget)
+        self.vehicle.set_rows(self.rows)
         table.setMinimumHeight(300)
         table.resizeColumnsToContents()
         root.addWidget(table, 1)
