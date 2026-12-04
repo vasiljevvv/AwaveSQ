@@ -19,7 +19,7 @@ from awavesq.application.use_cases.mmm import MmmAnalysisResult
 from awavesq.application.ports.audio import AudioOutputDescriptor, UsbMicrophoneDescriptor
 from awavesq.infrastructure.project_storage import ProjectArchiveStorage
 from awavesq.infrastructure.microphone_calibration_store import MicrophoneCalibrationStore
-from awavesq.ui.main_window import AwaveSQMainWindow, SystemConfigurationDialog
+from awavesq.ui.main_window import AwaveSQMainWindow, SystemConfigurationDialog, _phase_plot_valid_mask
 from awavesq.ui.components.xy_plot import XYTrace
 
 
@@ -619,6 +619,16 @@ def test_sweep_analysis_is_rendered_in_analysis_workspace(application) -> None:
     window.close()
 
 
+
+
+def test_phase_plot_mask_breaks_wrapped_phase_without_mutating_source_mask() -> None:
+    phase = np.array([179.0, -179.0, -170.0, -160.0])
+    source_mask = np.array([True, True, True, False])
+
+    result = _phase_plot_valid_mask(phase, source_mask)
+
+    assert result.tolist() == [False, False, True, False]
+    assert source_mask.tolist() == [True, True, True, False]
 
 
 def test_sweep_phase_wrap_is_rendered_as_a_gap(application) -> None:
