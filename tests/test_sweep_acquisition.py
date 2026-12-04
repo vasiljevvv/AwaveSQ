@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from dataclasses import replace
+
 import numpy as np
 import pytest
 
@@ -10,7 +12,7 @@ from awavesq.application.ports.audio import (
     UsbMicrophoneDescriptor,
 )
 from awavesq.application.use_cases.audio_devices import MeasurementAudioSession
-from awavesq.application.use_cases.sweep_acquisition import RunSweepAcquisition
+from awavesq.application.use_cases.sweep_acquisition import AnalyzeAcquiredSweep, RunSweepAcquisition
 from awavesq.core.sweep import build_sweep_stimulus
 
 
@@ -199,3 +201,31 @@ def test_sweep_acquisition_rejects_adc_overflow():
             post_roll_seconds=0.1,
         )
     assert not playback.started
+
+
+
+def test_acquired_sweep_rejects_substituted_stimulus_before_analysis():
+    stimulus = make_stimulus()
+    block_size = 256
+    post_roll_frames = 800
+    capture_target = stimulus.audio.shape[0] + post_roll_frames
+    capture_blocks = int(np.ceil(capture_target / block_size))
+    capture = FakeCapture([make_block(i, block_size) for i in range(capture_blocks + 1)])
+    acquisition = RunSweepAcquisition().execute(
+        make_session(capture, FakePlayback()),
+        stimulus,
+        block_size_frames=block_size,
+        post_roll_seconds=0.1,
+        preload_blocks=3,
+    )
+    altered_audio = np.array(stimulus.audio, copy=True)
+    altered_audio[0, 0] += 0.01
+    substituted = replace(stimulus, audio=altered_audio)
+
+    with pytest.raises(ValueError, match="exact stereo signal played"):
+        AnalyzeAcquiredSweep().execute(
+            acquisition,
+            substituted,
+            timing_reference_id="right-cdt-es02a",
+            timing_session_id="session-001",
+        )
