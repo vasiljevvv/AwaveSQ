@@ -280,6 +280,8 @@ class AnalyzeAcquiredSweep:
         timing_session_id: str,
         calibration: CalibrationCurve | None = None,
     ) -> SweepAnalysis:
+        if acquisition.capture_overflowed or acquisition.playback_underflowed:
+            raise ValueError("Sweep acquisition contains an ADC overflow or DAC underflow.")
         if acquisition.sample_rate_hz != stimulus.sample_rate:
             raise ValueError("Sweep stimulus sample rate does not match the acquired recording.")
         if acquisition.stimulus_frames != stimulus.audio.shape[0]:
@@ -291,8 +293,13 @@ class AnalyzeAcquiredSweep:
             raise ValueError("Sweep stimulus does not match the exact stereo signal played during acquisition.")
         if acquisition.recording_samples.size < acquisition.stimulus_frames + acquisition.post_roll_frames:
             raise ValueError("Sweep recording is missing its requested acoustic post-roll.")
-        if not timing_reference_id.strip() or not timing_session_id.strip():
-            raise ValueError("Sweep timing reference and session IDs must be non-empty.")
+        if (
+            not isinstance(timing_reference_id, str)
+            or not timing_reference_id.strip()
+            or not isinstance(timing_session_id, str)
+            or not timing_session_id.strip()
+        ):
+            raise ValueError("Sweep timing reference and session IDs must be non-empty strings.")
         return AnalyzeSweep().execute(
             acquisition.recording_samples,
             stimulus,
