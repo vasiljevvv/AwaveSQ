@@ -859,9 +859,10 @@ def test_direct_arrival_accepts_six_db_confidence_boundary() -> None:
     onset, confidence_db, threshold_fraction = sweep._estimate_direct_arrival(
         impulse, 4_800, 48_000, search_window_ms=20.0
     )
+    expected_fraction = 10.0 ** (6.0 / 20.0) ** -1
     assert onset == pytest.approx(4_799.5, abs=0.1)
     assert confidence_db == pytest.approx(6.0, abs=0.1)
-    assert threshold_fraction == pytest.approx(0.5, abs=1e-6)
+    assert threshold_fraction == pytest.approx(expected_fraction, abs=1e-6)
 
 
 def test_direct_arrival_rejects_below_six_db_confidence_boundary() -> None:
