@@ -105,3 +105,14 @@ The measurement and equalization subsystem is complete only when all software ga
 - Added `docs/USB_MMM_SWEEP_COMPATIBILITY.md` describing the current periodic pink-noise implementation, seamless-loop requirements, sample-peak dBFS semantics, MMM FFT resolution and overlap caveats, acoustic timing-marker routing, EM-01 frequency band and phase-calibration limitations.
 - Added fake-backend tests for Eversolo model detection, unknown-device fallback, mono 48 kHz restrictions, MMM/Sweep rate compatibility, stereo Sweep routing and calibration warnings.
 - Remaining: wire the validators and device profile into the actual measurement session UI; bind the user's individual 0°/90° calibration files to the USB serial/model identity; implement synchronized playback/capture, level checks, and independent-clock handling; then perform physical tests with the user's EM-01. CI is pending for the latest commit.
+
+
+### Per-device calibration and pre-flight implementation
+
+- Windows PnP now prefers the explicit USB serial-number property. A conservative fallback accepts only serial-shaped instance suffixes and rejects Windows location-generated suffixes containing ampersands.
+- Calibration registry persists separate 0°/90° assignments keyed by model or USB VID/PID, verified serial, and orientation. It hashes the file and rejects changed/missing files. No cross-unit calibration reuse by model name.
+- The measurement UI exposes calibration assignment, orientation selection, frequency-range coverage and a format-only MMM/Sweep pre-flight check.
+- Unknown USB models can be assigned a calibration by explicit VID/PID + serial; the app warns that the model specification is unverified.
+- Sweep analysis now applies the microphone's magnitude correction only, masks frequencies outside the calibration file and preserves phase unchanged. MMM already accepts a calibration curve at its application boundary.
+- The measurement-session opening use case now enforces the EM-01 native mono 48 kHz profile even if the host driver advertises resampled modes.
+- Still pending: automatically pass the resolved calibration into the actual MMM/Sweep acquisition/analysis workflow; acquire with independent input/output clocks; implement safe level checks and overrun/underrun handling; validate the real EM-01 PnP metadata and physical calibration files. Format pre-flight does not mean acquisition-ready.
