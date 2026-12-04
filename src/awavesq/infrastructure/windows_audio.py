@@ -1,0 +1,345 @@
+"""Windows audio backend for USB measurement microphones and separate DSP playback.
+
+The backend intentionally fails closed: a PortAudio input is exposed as a
+measurement microphone only when its Windows PnP endpoint can be uniquely
+matched to an ancestor USB VID/PID device.
+"""
+from __future__ import annotations
+
+import json
+import platform
+import re
+import subprocess
+from dataclasses import dataclass
+from typing import Any
+
+import numpy as np
+
+from awavesq.application.ports.audio import (
+    AudioOutputDescriptor,
+    UsbMicrophoneDescriptor,
+)
+
+_PROBE_RATES = (44_100, 48_000, 88_200, 96_000, 176_400, 192_000)
+_USB_ID = re.compile(r"USB\\VID_([0-9A-F]{4})&PID_([0-9A-F]{4})", re.IGNORECASE)
+
+
+class AudioBackendError(RuntimeError):
+    """Raised when the Windows audio backend cannot safely open a device."""
+
+
+@dataclass(frozen=True, slots=True)
+class _PnpEndpoint:
+    friendly_name: str
+    endpoint_instance_id: str
+    usb_transport_id: str | None
+
+
+class _WindowsPnpEnumerator:
+    """Resolve Windows AudioEndpoint devices to their physical PnP parents."""
+
+    _SCRIPT = r"""
+$ErrorActionPreference = 'Stop'
+$items = @(
+  Get-PnpDevice -Class AudioEndpoint -PresentOnly | ForEach-Object {
+    $endpoint = $_
+    $parent = (Get-PnpDeviceProperty -InstanceId $endpoint.InstanceId -KeyName 'DEVPKEY_Device_Parent' -ErrorAction SilentlyContinue).Data
+    $chain = @()
+    $cursor = $parent
+    for ($i = 0; $i -lt 12 -and $cursor; $i++) {
+      $chain += [string]$cursor
+      $cursor = (Get-PnpDeviceProperty -InstanceId $cursor -KeyName 'DEVPKEY_Device_Parent' -ErrorAction SilentlyContinue).Data
+    }
+    [PSCustomObject]@{
+      FriendlyName = [string]$endpoint.FriendlyName
+      InstanceId = [string]$endpoint.InstanceId
+      ParentChain = @($chain)
+    }
+  }
+)
+ConvertTo-Json -InputObject $items -Depth 4 -Compress
+"""
+
+    def enumerate(self) -> tuple[_PnpEndpoint, ...]:
+        if platform.system() != "Windows":
+            raise AudioBackendError("Windows PnP enumeration is available only on Windows.")
+        try:
+            completed = subprocess.run(
+                [
+                    "powershell.exe",
+                    "-NoProfile",
+                    "-NonInteractive",
+                    "-ExecutionPolicy",
+                    "Bypass",
+                    "-Command",
+                    self._SCRIPT,
+                ],
+                check=True,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=15,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+            payload = json.loads(completed.stdout or "[]")
+        except (OSError, subprocess.SubprocessError, json.JSONDecodeError) as exc:
+            raise AudioBackendError(f"Unable to enumerate Windows audio PnP devices: {exc}") from exc
+
+        if isinstance(payload, dict):
+            payload = [payload]
+        endpoints: list[_PnpEndpoint] = []
+        for item in payload:
+            if not isinstance(item, dict):
+                continue
+            friendly = str(item.get("FriendlyName") or "").strip()
+            instance = str(item.get("InstanceId") or "").strip()
+            parents = item.get("ParentChain") or []
+            if isinstance(parents, str):
+                parents = [parents]
+            chain = [str(value) for value in parents]
+            usb_id = next(
+                (value for value in chain if _USB_ID.search(value)),
+                instance if _USB_ID.search(instance) else None,
+            )
+            if friendly and instance:
+                endpoints.append(_PnpEndpoint(friendly, instance, usb_id))
+        return tuple(endpoints)
+
+
+def _normalise_name(value: str) -> str:
+    return " ".join(value.casefold().split())
+
+
+class _CaptureStream:
+    def __init__(self, stream: Any, channel_count: int, selected_channel: int) -> None:
+        self._stream = stream
+        self._channel_count = channel_count
+        self._selected_channel = selected_channel
+        self._closed = False
+
+    def read(self, frame_count: int) -> tuple[np.ndarray, int]:
+        if self._closed:
+            raise AudioBackendError("USB microphone capture stream is closed.")
+        if isinstance(frame_count, bool) or not isinstance(frame_count, int) or frame_count < 1:
+            raise ValueError("Frame count must be a positive integer.")
+        raw, overflowed = self._stream.read(frame_count)
+        frames = np.frombuffer(raw, dtype=np.float32)
+        if frames.size % self._channel_count:
+            raise AudioBackendError("USB microphone returned an incomplete interleaved frame.")
+        frames = frames.reshape(-1, self._channel_count)[:, self._selected_channel].copy()
+        return frames, 1 if overflowed else 0
+
+    def close(self) -> None:
+        if not self._closed:
+            self._closed = True
+            self._stream.stop()
+            self._stream.close()
+
+
+class _PlaybackStream:
+    def __init__(self, stream: Any, channels: int) -> None:
+        self._stream = stream
+        self._channels = channels
+        self._closed = False
+
+    def write(self, frames: np.ndarray) -> int:
+        if self._closed:
+            raise AudioBackendError("Audio playback stream is closed.")
+        samples = np.asarray(frames, dtype=np.float32)
+        if samples.ndim == 1 and self._channels == 1:
+            samples = samples.reshape(-1, 1)
+        if samples.ndim != 2 or samples.shape[1] != self._channels:
+            raise ValueError("Playback frames must have shape (frames, configured_channels).")
+        if not np.isfinite(samples).all():
+            raise ValueError("Playback frames must contain only finite samples.")
+        underflowed = self._stream.write(np.ascontiguousarray(samples).tobytes())
+        return 1 if underflowed else 0
+
+    def close(self) -> None:
+        if not self._closed:
+            self._closed = True
+            self._stream.stop()
+            self._stream.close()
+
+
+class WindowsAudioBackend:
+    """Windows-only sounddevice/PortAudio adapter with strict USB PnP filtering."""
+
+    def __init__(self, audio_api: Any | None = None, pnp_enumerator: Any | None = None) -> None:
+        if platform.system() != "Windows":
+            raise AudioBackendError("WindowsAudioBackend can only run on Windows.")
+        if audio_api is None:
+            try:
+                import sounddevice as audio_api_module
+            except ImportError as exc:
+                raise AudioBackendError(
+                    "Install AwaveSQ desktop audio dependencies to enable Windows audio."
+                ) from exc
+            audio_api = audio_api_module
+        self._audio = audio_api
+        self._pnp = pnp_enumerator or _WindowsPnpEnumerator()
+        self._microphone_indices: dict[str, int] = {}
+        self._output_indices: dict[str, int] = {}
+
+    def _devices(self) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+        devices = self._audio.query_devices()
+        hostapis = self._audio.query_hostapis()
+        return list(devices), list(hostapis)
+
+    def _supports_input(self, index: int, channels: int) -> tuple[int, ...]:
+        supported: list[int] = []
+        for rate in _PROBE_RATES:
+            try:
+                self._audio.check_input_settings(
+                    device=index, channels=channels, dtype="float32", samplerate=rate
+                )
+            except Exception:
+                continue
+            supported.append(rate)
+        return tuple(supported)
+
+    def _supports_output(self, index: int, channels: int) -> tuple[int, ...]:
+        supported: list[int] = []
+        for rate in _PROBE_RATES:
+            try:
+                self._audio.check_output_settings(
+                    device=index, channels=channels, dtype="float32", samplerate=rate
+                )
+            except Exception:
+                continue
+            supported.append(rate)
+        return tuple(supported)
+
+    def list_microphones(self) -> tuple[UsbMicrophoneDescriptor, ...]:
+        devices, _ = self._devices()
+        endpoints = self._pnp.enumerate()
+        by_name: dict[str, list[_PnpEndpoint]] = {}
+        for endpoint in endpoints:
+            if endpoint.usb_transport_id:
+                by_name.setdefault(_normalise_name(endpoint.friendly_name), []).append(endpoint)
+
+        result: list[UsbMicrophoneDescriptor] = []
+        self._microphone_indices.clear()
+        for index, device in enumerate(devices):
+            channels = int(device.get("max_input_channels", 0))
+            if channels < 1:
+                continue
+            matches = by_name.get(_normalise_name(str(device.get("name", ""))), [])
+            # Ambiguous endpoint names are intentionally excluded rather than guessed.
+            if len(matches) != 1:
+                continue
+            endpoint = matches[0]
+            transport = endpoint.usb_transport_id or ""
+            ids = _USB_ID.search(transport)
+            if ids is None:
+                continue
+            rates = self._supports_input(index, 1)
+            if not rates:
+                continue
+            default_rate = int(float(device.get("default_samplerate", 0)) or 0)
+            descriptor = UsbMicrophoneDescriptor(
+                device_id=endpoint.endpoint_instance_id,
+                name=endpoint.friendly_name,
+                sample_rates_hz=rates,
+                input_channels=channels,
+                usb_transport_id=transport,
+                vendor_id=int(ids.group(1), 16),
+                product_id=int(ids.group(2), 16),
+                default_sample_rate_hz=default_rate if default_rate in rates else None,
+            )
+            result.append(descriptor)
+            self._microphone_indices[descriptor.device_id] = index
+        return tuple(result)
+
+    def list_outputs(self) -> tuple[AudioOutputDescriptor, ...]:
+        devices, _ = self._devices()
+        result: list[AudioOutputDescriptor] = []
+        self._output_indices.clear()
+        for index, device in enumerate(devices):
+            channels = int(device.get("max_output_channels", 0))
+            if channels < 1:
+                continue
+            probe_channels = min(channels, 2)
+            rates = self._supports_output(index, probe_channels)
+            if not rates:
+                continue
+            descriptor = AudioOutputDescriptor(
+                device_id=f"portaudio:{index}",
+                name=str(device.get("name", f"Audio output {index}")),
+                sample_rates_hz=rates,
+                output_channels=probe_channels,
+            )
+            result.append(descriptor)
+            self._output_indices[descriptor.device_id] = index
+        return tuple(result)
+
+    def open_capture(
+        self,
+        device_id: str,
+        *,
+        sample_rate_hz: int,
+        channel: int,
+        block_size_frames: int,
+    ) -> _CaptureStream:
+        devices, _ = self._devices()
+        microphones = {item.device_id: item for item in self.list_microphones()}
+        descriptor = microphones.get(device_id)
+        index = self._microphone_indices.get(device_id)
+        if descriptor is None or index is None:
+            raise AudioBackendError("USB measurement microphone is no longer present.")
+        if sample_rate_hz not in descriptor.sample_rates_hz:
+            raise AudioBackendError("Requested sample rate is not supported by this USB microphone.")
+        if channel < 0 or channel >= descriptor.input_channels:
+            raise AudioBackendError("Requested USB microphone channel is unavailable.")
+        channel_count = channel + 1
+        self._audio.check_input_settings(
+            device=index, channels=channel_count, dtype="float32", samplerate=sample_rate_hz
+        )
+        stream = self._audio.RawInputStream(
+            device=index,
+            samplerate=sample_rate_hz,
+            channels=channel_count,
+            dtype="float32",
+            blocksize=block_size_frames,
+        )
+        try:
+            stream.start()
+        except Exception:
+            stream.close()
+            raise
+        return _CaptureStream(stream, channel_count, channel)
+
+    def open_playback(
+        self,
+        device_id: str,
+        *,
+        sample_rate_hz: int,
+        channels: int,
+        block_size_frames: int,
+    ) -> _PlaybackStream:
+        outputs = {item.device_id: item for item in self.list_outputs()}
+        descriptor = outputs.get(device_id)
+        index = self._output_indices.get(device_id)
+        if descriptor is None or index is None:
+            raise AudioBackendError("Selected audio playback endpoint is no longer present.")
+        if sample_rate_hz not in descriptor.sample_rates_hz:
+            raise AudioBackendError("Requested sample rate is not supported by this output.")
+        if channels < 1 or channels > descriptor.output_channels:
+            raise AudioBackendError("Requested playback channel count is unavailable.")
+        self._audio.check_output_settings(
+            device=index, channels=channels, dtype="float32", samplerate=sample_rate_hz
+        )
+        stream = self._audio.RawOutputStream(
+            device=index,
+            samplerate=sample_rate_hz,
+            channels=channels,
+            dtype="float32",
+            blocksize=block_size_frames,
+        )
+        try:
+            stream.start()
+        except Exception:
+            stream.close()
+            raise
+        return _PlaybackStream(stream, channels)
