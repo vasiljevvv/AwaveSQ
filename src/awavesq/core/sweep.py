@@ -92,6 +92,8 @@ class SweepAnalysis:
     arrival_onset_confidence_db: float = 0.0
     peak_arrival_delay_ms: float | None = None
     phase_valid_mask: np.ndarray | None = None
+    magnitude_valid_mask: np.ndarray | None = None
+    calibration_source: str | None = None
 
     def __post_init__(self) -> None:
         # Preserve source dtypes and defer validation to the analysis
@@ -112,6 +114,19 @@ class SweepAnalysis:
             mask = np.array(raw_mask, dtype=bool, copy=True)
             mask.setflags(write=False)
             object.__setattr__(self, "phase_valid_mask", mask)
+        if self.magnitude_valid_mask is not None:
+            raw_magnitude_mask = np.asarray(self.magnitude_valid_mask)
+            if raw_magnitude_mask.dtype.kind != "b":
+                raise TypeError("Sweep magnitude validity mask must be boolean.")
+            magnitude_mask = np.array(raw_magnitude_mask, dtype=bool, copy=True)
+            if magnitude_mask.shape != self.frequencies_hz.shape:
+                raise ValueError("Sweep magnitude validity mask must match the frequency axis.")
+            magnitude_mask.setflags(write=False)
+            object.__setattr__(self, "magnitude_valid_mask", magnitude_mask)
+        if self.calibration_source is not None and (
+            not isinstance(self.calibration_source, str) or not self.calibration_source.strip()
+        ):
+            raise ValueError("Sweep calibration source must be a non-empty string when supplied.")
         if self.peak_arrival_delay_ms is not None:
             _finite_real(self.peak_arrival_delay_ms, "Задержка глобального пика импульсной характеристики")
         confidence = _finite_real(
