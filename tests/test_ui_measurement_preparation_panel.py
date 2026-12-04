@@ -35,8 +35,9 @@ def test_mmm_panel_requires_and_describes_spatial_microphone_motion(application)
 
     panel.physical_confirmation.setChecked(True)
     assert panel.preparation.checks.mmm_movement_procedure_confirmed
-    assert "Физическая подготовка подтверждена" in panel.readiness.text()
-    assert "общие проверки ещё не пройдены" in panel.readiness.text().casefold()
+    assert "Физическая подготовка: подтверждена" in panel.readiness.text()
+    assert "общих замечаний:" in panel.readiness.text().casefold()
+    assert "общие проверки ещё не пройдены" in panel.readiness.toolTip().casefold()
     panel.close()
 
 
