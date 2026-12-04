@@ -38,7 +38,5 @@ def test_audio_clock_invalidates_jittery_timestamps():
         jitter_ns = 0 if index % 2 == 0 else 2_000_000
         timestamp = index * 250_000_000 + jitter_ns
         frame = index * 12_000
-        if estimator._observations and timestamp <= estimator._observations[-1][1]:
-            timestamp = estimator._observations[-1][1] + 1
         estimator.add_observation(frame, timestamp)
     assert not estimator.estimate().valid
