@@ -105,3 +105,32 @@ def test_output_open_failure_releases_already_opened_usb_microphone() -> None:
             sample_rate_hz=48_000,
         )
     assert microphone.stream.closed
+
+
+
+def test_open_session_enforces_detected_em01_native_48khz_even_if_driver_lists_resampling() -> None:
+    microphone = FakeMicrophonePort()
+    microphone.device = UsbMicrophoneDescriptor(
+        device_id="usb:em01",
+        name="Eversolo EM-01",
+        sample_rates_hz=(48_000, 96_000),
+        input_channels=1,
+        usb_transport_id=r"USB\VID_1234&PID_5678\SERIAL",
+        manufacturer="Eversolo",
+        product="EM-01",
+        serial_number="SERIAL",
+    )
+    output = FakeOutputPort()
+    output.device = AudioOutputDescriptor(
+        device_id="out:dsp",
+        name="DSP output",
+        sample_rates_hz=(48_000, 96_000),
+        output_channels=2,
+    )
+    use_case = OpenMeasurementAudioSession(microphone, output)
+    with pytest.raises(ValueError, match="requires native 48000 Hz"):
+        use_case.execute(
+            microphone_id="usb:em01",
+            output_id="out:dsp",
+            sample_rate_hz=96_000,
+        )
