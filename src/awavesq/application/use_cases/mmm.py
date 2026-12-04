@@ -29,6 +29,7 @@ from awavesq.core.mmm import (
     generate_periodic_pink_noise,
     estimate_effective_averages,
     reference_band_for_speaker,
+    working_band_for_speaker,
 )
 from awavesq.domain.measurement import (
     MmmSettings,
@@ -434,11 +435,28 @@ class MmmMeasurementRunResult:
     acquisition: PeriodicAcquisitionResult
     analysis: MmmAnalysisResult | None
     noise_preflight_result: NoisePreflightResult | None
+    working_band_hz: tuple[float, float]
     analysis_error: str | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.acquisition, PeriodicAcquisitionResult):
             raise TypeError("MMM run acquisition must be a PeriodicAcquisitionResult.")
+        if (
+            not isinstance(self.working_band_hz, tuple)
+            or len(self.working_band_hz) != 2
+            or any(not np.isfinite(value) for value in self.working_band_hz)
+            or self.working_band_hz[0] <= 0.0
+            or self.working_band_hz[0] >= self.working_band_hz[1]
+            or self.working_band_hz[1] > self.acquisition.sample_rate_hz / 2.0
+        ):
+            raise ValueError("MMM run working band must be finite and within Nyquist.")
+        if self.noise_preflight_result is not None and not np.allclose(
+            self.noise_preflight_result.working_band_hz,
+            self.working_band_hz,
+            rtol=0.0,
+            atol=1e-9,
+        ):
+            raise ValueError("MMM run and noise-preflight working bands must match.")
         if self.analysis is None:
             if not isinstance(self.analysis_error, str) or not self.analysis_error.strip():
                 raise ValueError("A rejected MMM analysis must include its diagnostic.")
@@ -475,7 +493,27 @@ class RunMmmMeasurement:
         required_noise_margin_db: float = 30.0,
         working_band_hz: tuple[float, float] | None = None,
         reference_band_hz: tuple[float, float] | None = None,
+        speaker_acoustic_hpf_hz: float | None = None,
+        speaker_acoustic_lpf_hz: float | None = None,
     ) -> MmmMeasurementRunResult:
+        working_band = (
+            working_band_for_speaker(
+                speaker_class,
+                settings.acquisition.sample_rate_hz,
+                speaker_acoustic_hpf_hz,
+                speaker_acoustic_lpf_hz,
+            )
+            if working_band_hz is None else working_band_hz
+        )
+        if (
+            not isinstance(working_band, tuple)
+            or len(working_band) != 2
+            or any(not np.isfinite(value) for value in working_band)
+            or working_band[0] <= 0.0
+            or working_band[0] >= working_band[1]
+            or working_band[1] > settings.acquisition.sample_rate_hz / 2.0
+        ):
+            raise ValueError("MMM working band must be finite and within Nyquist.")
         if reference_band_hz is not None:
             reference_band = reference_band_hz
         elif (settings.reference_band_low_hz, settings.reference_band_high_hz) == (
@@ -489,10 +527,17 @@ class RunMmmMeasurement:
             )
         if not isinstance(reference_band, tuple) or len(reference_band) != 2:
             raise ValueError("MMM reference band must contain exactly two frequency limits.")
+        reference_low_hz = max(float(reference_band[0]), working_band[0])
+        reference_high_hz = min(float(reference_band[1]), working_band[1])
+        if reference_low_hz >= reference_high_hz:
+            raise ValueError(
+                "MMM normalization band does not overlap the selected speaker's working band; "
+                "set a valid custom reference band."
+            )
         settings = replace(
             settings,
-            reference_band_low_hz=reference_band[0],
-            reference_band_high_hz=reference_band[1],
+            reference_band_low_hz=reference_low_hz,
+            reference_band_high_hz=reference_high_hz,
         )
         stimulus = CreateMmmStimulus().execute(settings, speaker_class=speaker_class)
         background = CaptureAmbientNoise().execute(
@@ -521,7 +566,7 @@ class RunMmmMeasurement:
                 calibration,
                 background_noise=background,
                 required_noise_margin_db=required_noise_margin_db,
-                working_band_hz=working_band_hz,
+                working_band_hz=working_band,
             )
         except (ValueError, RuntimeError) as error:
             # Preserve the active raw capture even when clock, clipping or SNR
@@ -530,11 +575,13 @@ class RunMmmMeasurement:
                 acquisition=acquisition,
                 analysis=None,
                 noise_preflight_result=None,
+                working_band_hz=working_band,
                 analysis_error=str(error),
             )
         return MmmMeasurementRunResult(
             acquisition=acquisition,
             analysis=analyzed.analysis,
             noise_preflight_result=analyzed.noise_preflight_result,
+            working_band_hz=working_band,
         )
 
