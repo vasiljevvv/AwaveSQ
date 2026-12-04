@@ -10,7 +10,8 @@ from awavesq.core.filters import Biquad
 from awavesq.domain.dsp import DspEqBand
 from awavesq.infrastructure.dsp_eq_copy_paste import (
     format_dsp_eq_copy_paste,
-    format_dsp_eq_headroom_advisory,\n    format_dsp_manual_setup_checklist,
+    format_dsp_eq_headroom_advisory,
+    format_dsp_manual_setup_checklist,
 )
 
 
