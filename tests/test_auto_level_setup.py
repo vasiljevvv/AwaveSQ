@@ -23,15 +23,17 @@ def test_auto_level_increases_probe_until_snr_passes_and_preserves_headroom():
         calls.append((channel, level))
         if level == -30.0:
             return _measurement(amplitude=0.0001, passed=False)
-        return _measurement(amplitude=0.1, passed=True)
+        if level == -24.0:
+            return _measurement(amplitude=0.1, passed=True)
+        return _measurement(amplitude=0.2, passed=True)
 
     result = AutoLevelSetup().execute((0,), probe)
 
-    assert calls == [(0, -30.0), (0, -24.0)]
+    assert calls == [(0, -30.0), (0, -24.0), (0, -18.0)]
     assert result.passed
-    assert result.channels[0].playback_level_dbfs == -24.0
-    assert result.channels[0].headroom_db == pytest.approx(20.0)
-    assert result.channels[0].attempts == 2
+    assert result.channels[0].playback_level_dbfs == -18.0
+    assert result.channels[0].headroom_db == pytest.approx(13.9794, abs=1e-3)
+    assert result.channels[0].attempts == 3
     assert result.microphone_hardware_gain_status == "not_exposed"
     assert result.microphone_hardware_gain_db is None
 
