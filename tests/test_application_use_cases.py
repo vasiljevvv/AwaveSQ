@@ -153,3 +153,26 @@ def test_autoeq_from_mmm_uses_validity_and_rejects_clipping() -> None:
             clipped_result, target,
             AutoEqSettings(max_filters=2, smoothing_octaves=0.0),
         )
+
+
+def test_mmm_result_rejects_inconsistent_coherence_and_quality_metadata() -> None:
+    from dataclasses import replace
+
+    rng = np.random.default_rng(20261209)
+    reference = rng.normal(0.0, 0.1, 48_000)
+    settings = MmmSettings(
+        segment_length_samples=4_096,
+        hop_length_samples=2_048,
+    )
+    result = AnalyzeMmm().execute(0.5 * reference, reference, settings)
+
+    wrong_mask = np.zeros_like(result.coherence_valid_mask)
+    with pytest.raises(ValueError, match="coherence validity mask"):
+        replace(result, coherence_valid_mask=wrong_mask)
+
+    with pytest.raises(ValueError, match="clipping fractions"):
+        replace(result, input_clipped_fraction=1.5)
+
+    wrong_response_mask = np.zeros_like(result.valid_mask)
+    with pytest.raises(ValueError, match="validity mask"):
+        replace(result, valid_mask=wrong_response_mask)
