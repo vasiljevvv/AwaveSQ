@@ -419,7 +419,25 @@ def design_auto_eq(
             x_scale="jac",
         )
         total_evaluations += int(optimized.nfev)
-        sections, eq_db = decode(optimized.x)
+        accepted_parameters = np.array(optimized.x, dtype=np.float64, copy=True)
+        if cancellation_frequencies.size:
+            parameter_rows = accepted_parameters.reshape(-1, 3)
+            for row in parameter_rows:
+                if row[1] <= 0.0:
+                    continue
+                influence = float(np.interp(
+                    float(row[0]),
+                    np.log10(grid),
+                    cancellation_influence_grid,
+                ))
+                if influence > 0.0:
+                    # This is a hard safety boundary in addition to the
+                    # optimizer penalty: never retain positive gain centred
+                    # inside the exclusion halo around a detected null.
+                    row[1] = 0.0
+            keep = np.abs(parameter_rows[:, 1]) > 1e-6
+            accepted_parameters = parameter_rows[keep].reshape(-1).copy()
+        sections, eq_db = decode(accepted_parameters)
         trial_corrected = measured_grid + eq_db
         trial_error = target_grid - trial_corrected
         previous_rms = _weighted_rms(current_error[fit_mask], grid_weights[fit_mask])
@@ -427,7 +445,7 @@ def design_auto_eq(
         if previous_rms - trial_rms < settings.min_improvement_db:
             break
 
-        current_params = optimized.x
+        current_params = accepted_parameters
         current_corrected = trial_corrected
         current_error = trial_error
         accepted = [
