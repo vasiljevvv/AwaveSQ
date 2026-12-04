@@ -239,14 +239,6 @@ class _CaptureStream:
             )
         return frames, 1 if overflowed else 0
 
-    def finish(self) -> None:
-        """Mark queued stimulus complete; callback silence after drain is intentional."""
-        if self._closed:
-            raise AudioBackendError("Audio playback stream is closed.")
-        if not self._started:
-            raise AudioBackendError("Cannot finish playback before the stream is started.")
-        self._playback_state["finished"] = True
-
     def close(self) -> None:
         if not self._closed:
             self._closed = True
@@ -342,6 +334,14 @@ class _PlaybackStream:
             return self._timing_blocks.get(timeout=float(timeout_seconds))
         except queue.Empty as exc:
             raise AudioBackendError("Timed out waiting for a DAC callback timing block.") from exc
+
+    def finish(self) -> None:
+        """Mark queued stimulus complete; callback silence after drain is intentional."""
+        if self._closed:
+            raise AudioBackendError("Audio playback stream is closed.")
+        if not self._started:
+            raise AudioBackendError("Cannot finish playback before the stream is started.")
+        self._playback_state["finished"] = True
 
     def close(self) -> None:
         if not self._closed:
