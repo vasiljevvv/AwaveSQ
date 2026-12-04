@@ -460,6 +460,15 @@ class AwaveSQMainWindow(QMainWindow):
         self.group_delay_plot.reset_view()
         self.impulse_plot.reset_view()
 
+    def _unique_analysis_trace_label(self, requested: str) -> str:
+        existing = {trace.label for trace in self.analysis_plot.traces}
+        if requested not in existing:
+            return requested
+        suffix = 2
+        while f"{requested} ({suffix})" in existing:
+            suffix += 1
+        return f"{requested} ({suffix})"
+
     def display_mmm_result(
         self,
         result: MmmAnalysisResult,
@@ -470,6 +479,7 @@ class AwaveSQMainWindow(QMainWindow):
         """Render an application MMM result without recalculating acoustic data."""
         if not isinstance(result, MmmAnalysisResult):
             raise TypeError("result must be an MmmAnalysisResult.")
+        label = self._unique_analysis_trace_label(label)
         trace = FrequencyTrace(
             label=label,
             frequency_hz=tuple(result.frequencies_hz),
@@ -510,6 +520,7 @@ class AwaveSQMainWindow(QMainWindow):
         """Render the measured Sweep magnitude without recalculating the transfer function."""
         if not isinstance(result, SweepAnalysis):
             raise TypeError("result must be a SweepAnalysis.")
+        label = self._unique_analysis_trace_label(label)
         valid_mask = result.magnitude_valid_mask
         if valid_mask is None:
             valid_mask = np.isfinite(result.magnitude_db)
@@ -1746,6 +1757,7 @@ class AwaveSQMainWindow(QMainWindow):
         group_delay_traces = []
         impulse_traces = []
         summaries = []
+        display_name_counts: dict[str, int] = {}
         self.analysis_plot.set_traces(())
         self.phase_plot.set_traces(())
         self.group_delay_plot.set_traces(())
@@ -1757,10 +1769,13 @@ class AwaveSQMainWindow(QMainWindow):
             if values is None or values.ndim != 2 or not record.analysis_metadata_json:
                 continue
             metadata = json.loads(record.analysis_metadata_json)
+            occurrence = display_name_counts.get(record.name, 0) + 1
+            display_name_counts[record.name] = occurrence
+            display_name = record.name if occurrence == 1 else f"{record.name} ({occurrence})"
             if record.data_role == "mmm_analysis" and values.shape[1] == 7:
                 mask = values[:, 3] > 0.5
                 traces.append(FrequencyTrace(
-                    label=record.name, frequency_hz=tuple(values[:, 0]),
+                    label=display_name, frequency_hz=tuple(values[:, 0]),
                     level_db=tuple(values[:, 2]), valid_mask=tuple(mask), color="#55b6f6",
                 ))
                 summaries.append(
@@ -1775,7 +1790,7 @@ class AwaveSQMainWindow(QMainWindow):
                 phase_values = np.degrees(values[:, 2])
                 phase_plot_valid = _phase_plot_valid_mask(phase_values, phase_mask)
                 phase_traces.append(XYTrace(
-                    label=f"{record.name} — фаза",
+                    label=f"{display_name} — фаза",
                     x_values=tuple(values[:, 0]),
                     y_values=tuple(phase_values),
                     valid_mask=tuple(phase_plot_valid),
@@ -1793,7 +1808,7 @@ class AwaveSQMainWindow(QMainWindow):
                     candidate_mask=values[:, 6] > 0.5,
                 )
                 group_delay_traces.append(XYTrace(
-                    label=f"{record.name} — групповая задержка",
+                    label=f"{display_name} — групповая задержка",
                     x_values=tuple(values[:, 0]),
                     y_values=tuple(group_delay_values),
                     valid_mask=tuple(group_delay_mask),
@@ -1833,7 +1848,7 @@ class AwaveSQMainWindow(QMainWindow):
                         (x_min, x_max), (y_low, y_high), x_ticks=x_ticks, y_ticks=y_ticks
                     )
                     impulse_traces.append(XYTrace(
-                        label=record.name,
+                        label=display_name,
                         x_values=tuple(time_ms),
                         y_values=tuple(amplitude),
                         valid_mask=tuple(finite),
