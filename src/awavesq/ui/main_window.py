@@ -805,9 +805,17 @@ class AwaveSQMainWindow(QMainWindow):
 
         def discover(cancel_event):
             microphones = ()
+            raw_inputs = ()
             outputs = ()
             microphone_error = None
             output_error = None
+            if not cancel_event.is_set():
+                try:
+                    list_candidates = getattr(microphone_port, "list_input_candidates", None)
+                    if callable(list_candidates):
+                        raw_inputs = list_candidates()
+                except Exception as exc:
+                    microphone_error = f"Raw input enumeration: {type(exc).__name__}: {exc}"
             if not cancel_event.is_set():
                 try:
                     microphones = microphone_port.list_microphones()
@@ -826,7 +834,7 @@ class AwaveSQMainWindow(QMainWindow):
                         microphone_diagnostic = diagnose()
                     except Exception as exc:
                         microphone_diagnostic = f"{type(exc).__name__}: {exc}"
-            return microphones, outputs, microphone_error, output_error, microphone_diagnostic
+            return microphones, outputs, microphone_error, output_error, microphone_diagnostic, raw_inputs
 
         task = MeasurementTask(discover, parent=self)
         self._audio_discovery_task = task
@@ -847,11 +855,11 @@ class AwaveSQMainWindow(QMainWindow):
         self.audio_status_label.setText("Audio I/O: ошибка обнаружения")
 
     def _apply_audio_device_discovery(self, result: object) -> None:
-        microphones, outputs, microphone_error, output_error, microphone_diagnostic = result
+        microphones, outputs, microphone_error, output_error, microphone_diagnostic, raw_inputs = result
         self._known_microphones = microphones
         self._known_outputs = outputs
         self._render_audio_device_discovery(
-            microphone_error, output_error, microphone_diagnostic
+            microphone_error, output_error, microphone_diagnostic, raw_inputs
         )
 
     def _refresh_audio_devices(self) -> None:
@@ -869,6 +877,13 @@ class AwaveSQMainWindow(QMainWindow):
 
         microphone_error = None
         output_error = None
+        raw_inputs = ()
+        try:
+            list_candidates = getattr(self._usb_microphone_port, "list_input_candidates", None)
+            if callable(list_candidates):
+                raw_inputs = list_candidates()
+        except Exception as exc:
+            microphone_error = f"Raw input enumeration: {type(exc).__name__}: {exc}"
         try:
             self._known_microphones = self._usb_microphone_port.list_microphones()
         except Exception as exc:
@@ -886,11 +901,11 @@ class AwaveSQMainWindow(QMainWindow):
                 except Exception as exc:
                     microphone_diagnostic = f"{type(exc).__name__}: {exc}"
         self._render_audio_device_discovery(
-            microphone_error, output_error, microphone_diagnostic
+            microphone_error, output_error, microphone_diagnostic, raw_inputs
         )
 
     def _render_audio_device_discovery(
-        self, microphone_error, output_error, microphone_diagnostic=None
+        self, microphone_error, output_error, microphone_diagnostic=None, raw_inputs=()
     ) -> None:
         """Update widgets from completed discovery results; called only on GUI thread."""
         self.usb_microphone_combo.clear()
@@ -925,6 +940,25 @@ class AwaveSQMainWindow(QMainWindow):
                 device.usb_transport_id,
                 Qt.ItemDataRole.ToolTipRole,
             )
+        verified_ids = {device.device_id for device in microphones}
+        for candidate in raw_inputs:
+            # Raw PortAudio endpoints are shown so a real input is never hidden
+            # by PnP name-matching. They remain disabled until USB identity and
+            # capture-format validation succeed.
+            label = (
+                f"{candidate.name} · USB не подтверждён · {candidate.host_api} · "
+                f"{candidate.input_channels} ch · default {candidate.default_sample_rate_hz} Hz"
+            )
+            self.usb_microphone_combo.addItem(label, candidate.device_id)
+            item = self.usb_microphone_combo.model().item(
+                self.usb_microphone_combo.count() - 1
+            )
+            if item is not None:
+                item.setEnabled(False)
+                item.setToolTip(
+                    "PortAudio обнаружил вход, но AwaveSQ пока не подтвердил его USB PnP-идентичность. "
+                    "Для измерений этот endpoint не разрешён."
+                )
         for device in outputs:
             rates = ", ".join(f"{rate // 1000:g} kHz" for rate in device.sample_rates_hz)
             self.audio_output_combo.addItem(
@@ -939,6 +973,7 @@ class AwaveSQMainWindow(QMainWindow):
         )
         details = [
             f"USB-микрофонов: {len(microphones)} (Eversolo EM-01: {em01_count}).",
+            f"Входов PortAudio: {len(raw_inputs)} (включая неподтверждённые).",
             f"Выходов воспроизведения: {len(outputs)}.",
         ]
         if microphone_error:
@@ -963,7 +998,7 @@ class AwaveSQMainWindow(QMainWindow):
             visible_details += "\\n" + microphone_diagnostic
         self.audio_devices_detail_label.setText(visible_details)
         self.audio_status_label.setText(
-            f"USB mic: {len(microphones)} · Audio out: {len(outputs)}"
+            f"USB mic: {len(microphones)} · raw inputs: {len(raw_inputs)} · Audio out: {len(outputs)}"
             if not microphone_error and not output_error
             else "Audio I/O: частичная ошибка обнаружения"
         )
