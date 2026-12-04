@@ -40,7 +40,7 @@ class _WindowsPnpEnumerator:
 
     _SCRIPT = r"""
 $ErrorActionPreference = 'Stop'
-[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
+[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 $OutputEncoding = [Console]::OutputEncoding
 $items = @(
   Get-PnpDevice -Class AudioEndpoint -PresentOnly | ForEach-Object {
