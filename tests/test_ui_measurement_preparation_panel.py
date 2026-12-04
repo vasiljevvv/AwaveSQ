@@ -80,3 +80,34 @@ def test_environment_updates_do_not_fabricate_routing_or_noise_preflight(applica
     assert not checks.ambient_noise_preflight_passed
     assert not panel.preparation.checks.is_ready
     panel.close()
+
+
+
+def test_acoustic_preflight_must_pass_before_operator_can_confirm_routing(application):
+    panel = MeasurementPreparationPanel()
+    assert not panel.routing_confirmation.isEnabled()
+    assert not panel.preparation.checks.ambient_noise_preflight_passed
+    assert not panel.preparation.checks.output_routing_verified
+
+    panel.set_acoustic_preflight(True, "SNR test passed on L/R.")
+    assert panel.routing_confirmation.isEnabled()
+    assert panel.preparation.checks.ambient_noise_preflight_passed
+    assert not panel.preparation.checks.output_routing_verified
+
+    panel.routing_confirmation.setChecked(True)
+    assert panel.preparation.checks.output_routing_verified
+    panel.close()
+
+
+def test_invalidating_acoustic_preflight_clears_noise_and_route_confirmations(application):
+    panel = MeasurementPreparationPanel()
+    panel.set_acoustic_preflight(True, "SNR test passed.")
+    panel.routing_confirmation.setChecked(True)
+    assert panel.preparation.checks.is_ready is False
+
+    panel.invalidate_acoustic_preflight()
+    assert not panel.routing_confirmation.isEnabled()
+    assert not panel.routing_confirmation.isChecked()
+    assert not panel.preparation.checks.ambient_noise_preflight_passed
+    assert not panel.preparation.checks.output_routing_verified
+    panel.close()
