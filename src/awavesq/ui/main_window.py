@@ -486,7 +486,7 @@ class AwaveSQMainWindow(QMainWindow):
         device_layout.addWidget(self.refresh_audio_devices_button)
         layout.addWidget(device_panel)
         self.audio_devices_detail_label = QLabel(
-            "Обнаружение USB-микрофонов и выходов ещё не выполнено."
+            "Обнаружение USB-микрофонов и выходов ещё не выполнено; аудиопотоки не подключены до запуска MMM/Sweep."
         )
         self.audio_devices_detail_label.setObjectName("muted")
         self.audio_devices_detail_label.setWordWrap(True)
@@ -633,7 +633,7 @@ class AwaveSQMainWindow(QMainWindow):
             f"USB mic: {len(microphones)} · Audio out: {len(outputs)}"
         )
         self.audio_status_label.setToolTip(
-            "Обнаружение завершено. Потоки откроются при запуске MMM или Sweep; статус не подтверждает акустическую точность."
+            "Обнаружение завершено. Аудиопотоки не открыты; они запускаются только при старте MMM или Sweep. Статус не подтверждает акустическую точность."
         )
         self._update_calibration_status()
         self._update_measurement_preparation_environment()
