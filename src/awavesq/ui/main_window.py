@@ -239,6 +239,7 @@ class AwaveSQMainWindow(QMainWindow):
         self.audio_output_combo.currentIndexChanged.connect(self._update_measurement_preparation_environment)
         self.calibration_orientation_combo.currentIndexChanged.connect(self._update_calibration_status)
         self.select_calibration_button.clicked.connect(self._select_microphone_calibration)
+        self.measurement_mode_combo.currentIndexChanged.connect(self._on_measurement_mode_changed)
         self.measurement_preflight_button.clicked.connect(self._check_measurement_compatibility)
 
         apply_dark_theme(self)
