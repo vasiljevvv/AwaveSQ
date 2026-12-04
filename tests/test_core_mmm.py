@@ -274,3 +274,26 @@ def test_mmm_keeps_unexcited_frequency_bins_invalid() -> None:
     assert np.count_nonzero(unexcited) > 0
     assert np.isnan(response[unexcited]).all()
     assert np.isnan(normalized[unexcited]).all()
+
+
+def test_mmm_marks_microphone_energy_floor_invalid_even_with_reference_excitation() -> None:
+    rng = np.random.default_rng(20261210)
+    reference = rng.standard_normal(4_096)
+    spectrum = np.fft.rfft(reference)
+    frequencies = np.fft.rfftfreq(reference.size, 1.0 / 48_000)
+    spectrum[frequencies > 500.0] = 0.0
+    low_passed = np.fft.irfft(spectrum, n=reference.size)
+    reference_capture = np.tile(reference, 4)
+    measured_capture = np.tile(low_passed, 4)
+    axis, response, normalized, _ = analyze_mmm_recording(
+        measured_capture,
+        reference_capture,
+        48_000,
+        segment_length=4_096,
+        hop_length=4_096,
+        reference_band_hz=(100.0, 300.0),
+    )
+    microphone_silent = axis > 1_000.0
+    assert np.count_nonzero(microphone_silent) > 0
+    assert np.isnan(response[microphone_silent]).all()
+    assert np.isnan(normalized[microphone_silent]).all()
