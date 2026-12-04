@@ -21,6 +21,7 @@ class PreparationChecks:
     mode: MeasurementMode
     usb_microphone_selected: bool = False
     calibration_verified: bool = False
+    format_compatibility_verified: bool = False
     output_routing_verified: bool = False
     ambient_noise_preflight_passed: bool = False
     mmm_movement_procedure_confirmed: bool = False
@@ -32,6 +33,7 @@ class PreparationChecks:
         for name in (
             "usb_microphone_selected",
             "calibration_verified",
+            "format_compatibility_verified",
             "output_routing_verified",
             "ambient_noise_preflight_passed",
             "mmm_movement_procedure_confirmed",
@@ -50,6 +52,7 @@ class PreparationChecks:
         common = (
             ("usb_microphone_selected", "Выбран USB-микрофон"),
             ("calibration_verified", "Проверена калибровка и ориентация микрофона"),
+            ("format_compatibility_verified", "Проверены частота дискретизации и канальная конфигурация режима"),
             ("output_routing_verified", "Проверена маршрутизация выходного сигнала"),
             ("ambient_noise_preflight_passed", "Пройдена проверка фонового шума"),
         )
@@ -74,6 +77,7 @@ class PreparationChecks:
         common = {
             "usb_microphone_selected",
             "calibration_verified",
+            "format_compatibility_verified",
             "output_routing_verified",
             "ambient_noise_preflight_passed",
         }
