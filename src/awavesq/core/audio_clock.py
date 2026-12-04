@@ -287,6 +287,36 @@ def align_audio_clock_timelines(
     )
 
 
+def estimate_alignment_uncertainty_samples(
+    capture_first_frame_index: int,
+    capture_frame_count: int,
+    alignment: AudioClockAlignment,
+) -> float:
+    """Bound relative reference-position uncertainty through the capture interval."""
+    if not alignment.valid:
+        return float("inf")
+    if (
+        isinstance(capture_first_frame_index, bool)
+        or not isinstance(capture_first_frame_index, int)
+        or capture_first_frame_index < 0
+    ):
+        raise ValueError("capture_first_frame_index must be a non-negative integer.")
+    if (
+        isinstance(capture_frame_count, bool)
+        or not isinstance(capture_frame_count, int)
+        or capture_frame_count < 1
+    ):
+        raise ValueError("capture_frame_count must be a positive integer.")
+    frame_span = capture_first_frame_index + capture_frame_count
+    rate_uncertainty_samples = (
+        frame_span * alignment.relative_rate_uncertainty_ppm / 1e6
+    )
+    return float(np.hypot(
+        alignment.origin_uncertainty_samples,
+        rate_uncertainty_samples,
+    ))
+
+
 def build_periodic_reference_on_capture_timeline(
     periodic_samples: np.ndarray,
     *,
