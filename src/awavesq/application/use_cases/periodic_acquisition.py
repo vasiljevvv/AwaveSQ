@@ -112,6 +112,8 @@ class RunPeriodicAcquisition:
         playback_underflow = False
         captured_frames = 0
         queued_frames = prime.frames_queued
+        if queued_frames >= target_frames:
+            session.playback_stream.finish()
 
         try:
             while captured_frames < target_frames:
@@ -134,6 +136,8 @@ class RunPeriodicAcquisition:
                     if session.playback_stream.write(next_frames):
                         raise RuntimeError("DAC playback queue overflow; acquisition rejected.")
                     queued_frames += next_count
+                    if queued_frames >= target_frames:
+                        session.playback_stream.finish()
 
                 # Drain all currently available DAC timing observations without
                 # blocking the capture cadence. The timeout is intentionally tiny.
