@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import base64
 import platform
+import subprocess
 from types import SimpleNamespace
 from typing import Any
 
@@ -287,3 +289,26 @@ def test_backend_omits_duplicate_wasapi_input_names(monkeypatch: pytest.MonkeyPa
     audio.devices.append(duplicate)
     backend = WindowsAudioBackend(audio_api=audio, pnp_enumerator=FakePnp())
     assert backend.list_microphones() == ()
+
+
+
+@pytest.mark.skipif(platform.system() != "Windows", reason="Windows PowerShell parser is required")
+def test_windows_pnp_powershell_script_syntax() -> None:
+    from awavesq.infrastructure.windows_audio import _WindowsPnpEnumerator
+
+    encoded = base64.b64encode(_WindowsPnpEnumerator._SCRIPT.encode("utf-16le")).decode("ascii")
+    command = (
+        "$source = [Text.Encoding]::Unicode.GetString("
+        f"[Convert]::FromBase64String('{encoded}')); "
+        "$tokens = $null; $errors = $null; "
+        "[System.Management.Automation.Language.Parser]::ParseInput("
+        "$source, [ref]$tokens, [ref]$errors) | Out-Null; "
+        "if ($errors.Count -gt 0) { $errors | Format-List; exit 1 }"
+    )
+    subprocess.run(
+        ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", command],
+        check=True,
+        capture_output=True,
+        text=True,
+        timeout=15,
+    )
