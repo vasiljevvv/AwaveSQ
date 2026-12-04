@@ -152,6 +152,39 @@ class FrequencyResponsePlot(QWidget):
     def _plot_rect(self) -> QRectF:
         return QRectF(62.0, 18.0, max(1.0, self.width() - 82.0), max(1.0, self.height() - 62.0))
 
+    def _frequency_ticks(self) -> tuple[tuple[float, str], ...]:
+        values: list[float] = []
+        first_decade = math.floor(math.log10(self._frequency_min_hz))
+        last_decade = math.ceil(math.log10(self._frequency_max_hz))
+        for decade in range(first_decade, last_decade + 1):
+            scale = 10.0 ** decade
+            values.extend(multiplier * scale for multiplier in (1.0, 2.0, 5.0))
+        values = [
+            value for value in values
+            if self._frequency_min_hz <= value <= self._frequency_max_hz
+        ]
+        if not values:
+            values = [self._frequency_min_hz, self._frequency_max_hz]
+        return tuple(
+            (value, f"{value / 1000:g}k" if value >= 1000 else f"{value:g}")
+            for value in values
+        )
+
+    def _level_ticks(self) -> tuple[float, ...]:
+        span = self._level_max_db - self._level_min_db
+        raw_step = span / 6.0
+        magnitude = 10.0 ** math.floor(math.log10(raw_step))
+        normalized = raw_step / magnitude
+        nice = 1.0 if normalized <= 1.0 else 2.0 if normalized <= 2.0 else 5.0 if normalized <= 5.0 else 10.0
+        step = nice * magnitude
+        first = math.ceil(self._level_min_db / step) * step
+        values = []
+        current = first
+        while current <= self._level_max_db + step * 1e-9:
+            values.append(current)
+            current += step
+        return tuple(values)
+
     def _frequency_x(self, frequency_hz: float, rect: QRectF) -> float:
         low = math.log10(self._frequency_min_hz)
         high = math.log10(self._frequency_max_hz)
@@ -173,7 +206,7 @@ class FrequencyResponsePlot(QWidget):
 
         painter.setFont(self.font())
         painter.setPen(QPen(QColor("#26384f"), 1))
-        for frequency, label in self._FREQUENCY_TICKS:
+        for frequency, label in self._frequency_ticks():
             if self._frequency_min_hz <= frequency <= self._frequency_max_hz:
                 x = self._frequency_x(frequency, rect)
                 painter.drawLine(QPointF(x, rect.top()), QPointF(x, rect.bottom()))
@@ -185,7 +218,7 @@ class FrequencyResponsePlot(QWidget):
                 )
                 painter.setPen(QPen(QColor("#26384f"), 1))
 
-        for level in self._LEVEL_TICKS:
+        for level in self._level_ticks():
             if self._level_min_db <= level <= self._level_max_db:
                 y = self._level_y(float(level), rect)
                 grid_color = "#425a75" if level == 0 else "#26384f"
