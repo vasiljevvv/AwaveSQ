@@ -157,6 +157,16 @@ class DspDeviceCapabilities:
             )
 
     def validate_channel(self, channel: DspChannelConfig) -> None:
+        if channel.high_pass is None and channel.low_pass is None:
+            mode = "full"
+        elif channel.high_pass is not None and channel.low_pass is not None:
+            mode = "band_pass"
+        elif channel.high_pass is not None:
+            mode = "high_pass"
+        else:
+            mode = "low_pass"
+        if mode not in self.crossover_modes:
+            raise ValueError(f"{self.device_id} does not support {mode} crossover mode.")
         if channel.delay_ms > self.delay_max_ms:
             raise ValueError(
                 f"{self.device_id} delay must not exceed {self.delay_max_ms:g} ms."
@@ -165,6 +175,7 @@ class DspDeviceCapabilities:
             self.validate_filter(channel.high_pass)
         if channel.low_pass is not None:
             self.validate_filter(channel.low_pass)
+
 
 
 AWAVE_A10D_CAPABILITIES = DspDeviceCapabilities(
