@@ -334,3 +334,42 @@ def test_measurement_ui_does_not_enable_auto_calibration_without_serial(applicat
     assert not window.select_calibration_button.isEnabled()
     assert "не назначен" in window.microphone_calibration_detail_label.text()
     window.close()
+
+
+
+def test_measurement_ui_mmm_preflight_warns_when_calibration_is_missing(application) -> None:
+    window = AwaveSQMainWindow(
+        storage=ProjectArchiveStorage(),
+        usb_microphone_port=FakeUsbMicrophonePort(),
+        audio_output_port=FakeAudioOutputPort(),
+    )
+    window.measurement_mode_combo.setCurrentIndex(0)
+    window.measurement_preflight_button.click()
+    assert "Формат совместим, но есть предупреждения" in window.measurement_preflight_label.text()
+    assert "calibration is not loaded" in window.measurement_preflight_label.text()
+    assert "Потоки ещё не открыты" in window.measurement_preflight_label.text()
+    window.close()
+
+
+def test_measurement_ui_sweep_preflight_rejects_mono_playback(application) -> None:
+    class MonoOutputPort:
+        def list_outputs(self):
+            return (
+                AudioOutputDescriptor(
+                    device_id="mono",
+                    name="Mono output",
+                    sample_rates_hz=(48_000,),
+                    output_channels=1,
+                ),
+            )
+
+    window = AwaveSQMainWindow(
+        storage=ProjectArchiveStorage(),
+        usb_microphone_port=FakeUsbMicrophonePort(),
+        audio_output_port=MonoOutputPort(),
+    )
+    window.measurement_mode_combo.setCurrentIndex(1)
+    window.measurement_preflight_button.click()
+    assert "Формат несовместим" in window.measurement_preflight_label.text()
+    assert "requires stereo playback" in window.measurement_preflight_label.text()
+    window.close()
