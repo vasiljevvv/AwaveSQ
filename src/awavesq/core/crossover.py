@@ -10,7 +10,7 @@ import math
 
 import numpy as np
 from scipy.optimize import least_squares
-from scipy.signal import bessel, butter
+from scipy.signal import butter
 
 from awavesq.core.filters import Biquad, frequency_response, high_pass, low_pass, magnitude_db
 
