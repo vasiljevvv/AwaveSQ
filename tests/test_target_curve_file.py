@@ -21,17 +21,17 @@ def test_parse_target_curve_txt_accepts_comments_header_and_common_delimiters():
 def test_parse_rew_export_with_metadata_and_freq_spl_header():
     # Representative prefix from REW 5.40 BB_curve.txt export.
     frequencies, levels = parse_target_curve_txt(
-        "* Measurement data measured by REW V5.40 beta 134\\r\\n"
-        "* Format: Comma/Tab/Space delimited data\\r\\n"
-        "* Target level: -40.0 dB\\r\\n"
-        "* Measurement: BB_curve\\r\\n"
-        "* Smoothing: 1/48 octave\\r\\n"
-        "* Freq(Hz) SPL(dB)\\r\\n"
-        "*\\r\\n"
-        "20.000000 85.920\\r\\n"
-        "20.144928 85.905\\r\\n"
-        "20.290907 85.883\\r\\n"
-        "20.437943 85.857\\r\\n"
+        "* Measurement data measured by REW V5.40 beta 134\r\n"
+        "* Format: Comma/Tab/Space delimited data\r\n"
+        "* Target level: -40.0 dB\r\n"
+        "* Measurement: BB_curve\r\n"
+        "* Smoothing: 1/48 octave\r\n"
+        "* Freq(Hz) SPL(dB)\r\n"
+        "*\r\n"
+        "20.000000 85.920\r\n"
+        "20.144928 85.905\r\n"
+        "20.290907 85.883\r\n"
+        "20.437943 85.857\r\n"
     )
     assert frequencies == (20.0, 20.144928, 20.290907, 20.437943)
     assert levels == (85.920, 85.905, 85.883, 85.857)
