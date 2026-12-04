@@ -8,6 +8,7 @@ import pytest
 from awavesq.application.use_cases.audio_clock_monitor import AudioClockDiagnostics
 from awavesq.application.use_cases.mmm import AnalyzeAcquiredMmm, CreateMmmStimulus, MmmStimulus
 from awavesq.application.use_cases.periodic_acquisition import PeriodicAcquisitionResult
+from awavesq.application.use_cases.noise_preflight import NoiseCaptureMetadata, NoiseCaptureResult
 from awavesq.core.audio_clock import (
     AudioClockAlignment,
     ClockDriftEstimate,
@@ -143,3 +144,81 @@ def test_acquired_mmm_rejects_different_stimulus_than_played():
 
     with pytest.raises(ValueError, match="exact periodic signal played"):
         AnalyzeAcquiredMmm().execute(acquisition, substituted_stimulus, settings)
+
+
+
+def test_acquired_mmm_runs_noise_margin_gate_when_baseline_is_supplied():
+    settings = MmmSettings(
+        acquisition=MeasurementSettings(sample_rate_hz=48_000),
+        duration_seconds=mmm_capture_duration_seconds(48_000, 1024, 512, 3),
+        segment_length_samples=1024,
+        hop_length_samples=512,
+    )
+    stimulus = CreateMmmStimulus().execute(settings)
+    expected_reference = stimulus.periodic_samples[
+        (np.arange(2048, dtype=np.int64) + 512) % 1024
+    ]
+    acquisition = _acquisition(expected_reference.copy(), stimulus)
+    rng = np.random.default_rng(20261204)
+    background = rng.normal(0.0, 1e-4, 4096).astype(np.float32)
+    baseline = NoiseCaptureResult(
+        samples=background,
+        metadata=NoiseCaptureMetadata(
+            microphone_device_id="usb-em01",
+            input_channel=0,
+            sample_rate_hz=48_000,
+            analog_gain_db=0.0,
+        ),
+        first_frame_index=0,
+        sample_count=background.size,
+        block_count=4,
+        duration_seconds=background.size / 48_000,
+        clipped_fraction=0.0,
+    )
+
+    result = AnalyzeAcquiredMmm().execute(
+        acquisition,
+        stimulus,
+        settings,
+        background_noise=baseline,
+        working_band_hz=(1_000.0, 8_000.0),
+    )
+
+    assert result.noise_preflight_result is not None
+    assert result.noise_preflight_result.passed
+    assert result.noise_preflight_result.required_margin_db == 30.0
+
+
+def test_acquired_mmm_noise_gate_rejects_changed_calibration_or_orientation():
+    settings = MmmSettings(
+        acquisition=MeasurementSettings(sample_rate_hz=48_000),
+        duration_seconds=mmm_capture_duration_seconds(48_000, 1024, 512, 3),
+        segment_length_samples=1024,
+        hop_length_samples=512,
+    )
+    stimulus = CreateMmmStimulus().execute(settings)
+    acquisition = _acquisition(np.ones(2048, dtype=np.float32), stimulus)
+    baseline = NoiseCaptureResult(
+        samples=np.full(4096, 1e-4, dtype=np.float32),
+        metadata=NoiseCaptureMetadata(
+            microphone_device_id="usb-em01",
+            input_channel=0,
+            sample_rate_hz=48_000,
+            analog_gain_db=0.0,
+            orientation_degrees=90,
+        ),
+        first_frame_index=0,
+        sample_count=4096,
+        block_count=4,
+        duration_seconds=4096 / 48_000,
+        clipped_fraction=0.0,
+    )
+
+    with pytest.raises(ValueError, match="same USB microphone"):
+        AnalyzeAcquiredMmm().execute(
+            acquisition,
+            stimulus,
+            settings,
+            background_noise=baseline,
+            working_band_hz=(1_000.0, 8_000.0),
+        )
