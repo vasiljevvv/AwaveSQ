@@ -34,15 +34,24 @@ class CalibrationCurve:
     def frequency_range(self) -> tuple[float, float]:
         return float(self.frequencies_hz[0]), float(self.frequencies_hz[-1])
 
-    def correction_at(self, frequencies_hz: np.ndarray) -> np.ndarray:
+    def valid_mask_at(self, frequencies_hz: np.ndarray) -> np.ndarray:
+        """Return where calibration is defined; never treat out-of-range bins as calibrated."""
         frequencies = np.asarray(frequencies_hz, dtype=np.float64)
-        result = np.zeros_like(frequencies, dtype=np.float64)
-        valid = np.isfinite(frequencies) & (frequencies > 0)
+        low, high = self.frequency_range
+        return (
+            np.isfinite(frequencies)
+            & (frequencies >= low)
+            & (frequencies <= high)
+        )
+
+    def correction_at(self, frequencies_hz: np.ndarray) -> np.ndarray:
+        """Interpolate calibration in log-frequency; undefined bins are NaN."""
+        frequencies = np.asarray(frequencies_hz, dtype=np.float64)
+        result = np.full_like(frequencies, np.nan, dtype=np.float64)
+        valid = self.valid_mask_at(frequencies)
         result[valid] = np.interp(
             np.log(frequencies[valid]),
             np.log(self.frequencies_hz),
             self.correction_db,
-            left=0.0,
-            right=0.0,
         )
         return result
