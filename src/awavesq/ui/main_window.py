@@ -498,8 +498,17 @@ class AwaveSQMainWindow(QMainWindow):
             serial = f" · S/N {device.serial_number}" if device.serial_number else ""
             profile = detect_usb_microphone_profile(device)
             profile_label = f" · {profile.display_name}" if profile else " · модель не определена"
+            exclusive_label = ""
+            if profile is not None:
+                exclusive_label = (
+                    " · WASAPI Exclusive: OK"
+                    if device.exclusive_mode_supported is True
+                    else " · WASAPI Exclusive: недоступен"
+                    if device.exclusive_mode_supported is False
+                    else " · WASAPI Exclusive: не проверен"
+                )
             self.usb_microphone_combo.addItem(
-                f"{device.name}{profile_label} · {usb_id}{serial} · {device.input_channels} ch · {rates}",
+                f"{device.name}{profile_label}{exclusive_label} · {usb_id}{serial} · {device.input_channels} ch · {rates}",
                 device.device_id,
             )
             self.usb_microphone_combo.setItemData(
@@ -523,8 +532,8 @@ class AwaveSQMainWindow(QMainWindow):
         self.audio_devices_detail_label.setText(
             f"USB-микрофонов: {len(microphones)} (Eversolo EM-01: {em01_count}). "
             f"Выходов воспроизведения: {len(outputs)}. "
-            "Для EM-01 используется только моно 24 бит / 48 кГц; остальные USB-микрофоны "
-            "показывают проверенные драйвером режимы. Устройства не открыты."
+            "Для EM-01 требуется моно 24 бит / 48 кГц через WASAPI Exclusive; "
+            "остальные USB-микрофоны показывают проверенные драйвером режимы. Устройства не открыты."
         )
         self.audio_status_label.setText(
             f"USB mic: {len(microphones)} · Audio out: {len(outputs)}"
