@@ -44,7 +44,7 @@ def reference_band_for_speaker(speaker_id: str | None) -> tuple[float, float]:
 def generate_periodic_pink_noise(
     sample_rate: int,
     duration_seconds: float = 65536 / 48000,
-    level_dbfs: float = -3.0,
+    level_dbfs: float = -12.0,
     seed: int = 20261202,
 ) -> np.ndarray:
     """Create a periodic pink-noise loop of the requested duration and peak level."""
