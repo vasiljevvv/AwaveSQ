@@ -28,7 +28,7 @@ Any accidental movement invalidates the affected Sweep take for phase, impulse, 
 
 ## Shared preflight
 
-Each mode independently requires the selected USB microphone, verified calibration/orientation, verified output routing, and a passing ambient-noise preflight with matching microphone/calibration provenance.
+Each mode independently requires the selected USB microphone, verified calibration/orientation, successful mode-specific sample-rate/channel compatibility, verified output routing, and a passing ambient-noise preflight with matching microphone/calibration provenance.
 
 Changing mode resets all preparation confirmations. The software cannot infer physical microphone movement from ordinary USB audio samples; the fixed/moving setup is an explicit operator attestation, not an automated motion sensor.
 
@@ -54,6 +54,7 @@ The Measurement workspace now presents a mode-specific preparation panel tied to
 The panel does not claim that physical conditions are sensor-verified. It records explicit operator confirmations only. USB microphone presence and loaded calibration are reflected from the current device/calibration state.
 
 The shared acoustic preflight is now wired to the Windows USB audio backend:
+- A separate compatibility check must pass for the selected mode's sample rate, input/output channel counts and microphone profile. Any device, calibration/orientation or mode change invalidates this result.
 - It opens the selected USB microphone and the independent playback endpoint at one common supported sample rate.
 - For each measurement output channel (L and R; mono if the endpoint exposes only one channel), it captures a 5-second quiet baseline, then plays an exact periodic pink-noise probe at -30 dBFS peak and captures 8 seconds of active response.
 - Baseline and active recordings must match microphone identity, input channel, sample rate, analog-gain metadata, calibration-file SHA-256 and orientation.
