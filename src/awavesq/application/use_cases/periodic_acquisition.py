@@ -11,7 +11,11 @@ from numbers import Real
 
 import numpy as np
 
-from awavesq.application.use_cases.capture_level_monitor import (\n    CaptureLevelMetrics,\n    CaptureLevelMonitor,\n)\nfrom awavesq.application.use_cases.audio_clock_monitor import (
+from awavesq.application.use_cases.capture_level_monitor import (
+    CaptureLevelMetrics,
+    CaptureLevelMonitor,
+)
+from awavesq.application.use_cases.audio_clock_monitor import (
     AudioClockDiagnostics,
     AudioClockMonitor,
 )
