@@ -61,8 +61,11 @@ from awavesq.application.measurement_compatibility import (
 )
 from awavesq.domain.measurement import MeasurementSettings, MmmSettings, SweepSettings
 from awavesq.infrastructure.microphone_calibration_store import MicrophoneCalibrationStore
-from awavesq.domain.project import Project, ProjectMeasurement
-from awavesq.ui.system_configuration_dialog import SystemConfigurationDialog
+from awavesq.domain.project import Project, ProjectMeasurement, ProjectTargetCurve
+from awavesq.domain.system_configuration import (
+    AcousticCrossover, CrossoverAlignment, CrossoverKind, SpeakerPosition,
+    SpeakerSide, SpeakerType, SystemConfiguration, VehicleSpeaker,
+)
 from awavesq.ui.agent_status import AgentStatusWidget
 from awavesq.ui.measurement_preparation_panel import MeasurementPreparationPanel
 from awavesq.ui.measurement_task import MeasurementTask
