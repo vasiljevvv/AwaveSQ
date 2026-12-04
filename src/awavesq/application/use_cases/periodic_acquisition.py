@@ -26,6 +26,7 @@ class PeriodicAcquisitionResult:
 
     measured_samples: np.ndarray
     pre_roll_samples: np.ndarray
+    measured_first_frame_index: int
     capture_block_count: int
     playback_timing_block_count: int
     requested_duration_seconds: float
@@ -44,6 +45,12 @@ class PeriodicAcquisitionResult:
             object.__setattr__(self, name, values)
         if self.measured_samples.size < 1 or self.pre_roll_samples.size < 1:
             raise ValueError("Acquisition must contain measured data and a pre-roll block.")
+        if (
+            isinstance(self.measured_first_frame_index, bool)
+            or not isinstance(self.measured_first_frame_index, int)
+            or self.measured_first_frame_index < 0
+        ):
+            raise ValueError("measured_first_frame_index must be a non-negative integer.")
         if self.sample_rate_hz < 8_000 or self.capture_block_count < 1:
             raise ValueError("Acquisition metadata is invalid.")
 
@@ -109,6 +116,7 @@ class RunPeriodicAcquisition:
         capture_blocks = 0
         timing_blocks = 0
         expected_capture_frame = pre_roll.first_frame_index + pre_roll.samples.size
+        measured_first_frame_index = expected_capture_frame
         previous_capture_time_ns = pre_roll.adc_time_ns
         expected_playback_frame = 0
         capture_overflow = False
@@ -205,6 +213,7 @@ class RunPeriodicAcquisition:
         return PeriodicAcquisitionResult(
             measured_samples=measured,
             pre_roll_samples=pre_roll.samples,
+            measured_first_frame_index=measured_first_frame_index,
             capture_block_count=capture_blocks,
             playback_timing_block_count=timing_blocks,
             requested_duration_seconds=duration_seconds,
