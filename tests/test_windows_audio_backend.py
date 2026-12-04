@@ -35,6 +35,7 @@ class FakeStream:
         self.callback = callback
         self.channels = channels
         self.callback_repeats = 1
+        self.output_callback_repeats = 2
         self.callback_output: bytes | None = None
         self.callback_outputs: list[bytes] = []
 
@@ -143,7 +144,7 @@ class FakeAudioApi:
             callback=kwargs.get("callback"),
             channels=channels,
         )
-        stream.callback_repeats = self.callback_repeats
+        stream.callback_repeats = self.output_callback_repeats
         self.streams.append(stream)
         return stream
 
@@ -591,7 +592,7 @@ def test_playback_declared_end_treats_callback_silence_as_intentional(
 ) -> None:
     monkeypatch.setattr(platform, "system", lambda: "Windows")
     audio = FakeAudioApi()
-    audio.callback_repeats = 1
+    audio.output_callback_repeats = 1
     backend = WindowsAudioBackend(audio_api=audio, pnp_enumerator=FakePnp())
     output = backend.list_outputs()[0]
     playback = backend.open_playback(
