@@ -116,8 +116,14 @@ def derive_group_delay_valid_mask(
     candidate_mask: np.ndarray | None = None,
 ) -> np.ndarray:
     """Return bins with finite group delay and a fully valid phase derivative stencil."""
-    frequencies = np.asarray(frequencies_hz, dtype=np.float64)
-    group_delay = np.asarray(group_delay_ms, dtype=np.float64)
+    raw_frequencies = np.asarray(frequencies_hz)
+    raw_group_delay = np.asarray(group_delay_ms)
+    if raw_frequencies.dtype.kind not in "iuf":
+        raise TypeError("Frequency values must be real numeric values.")
+    if raw_group_delay.dtype.kind not in "iuf":
+        raise TypeError("Group-delay values must be real numeric values.")
+    frequencies = np.asarray(raw_frequencies, dtype=np.float64)
+    group_delay = np.asarray(raw_group_delay, dtype=np.float64)
     if frequencies.ndim != 1 or group_delay.shape != frequencies.shape:
         raise ValueError("Group delay and frequency arrays must be matching 1D arrays.")
 
@@ -126,9 +132,9 @@ def derive_group_delay_valid_mask(
     else:
         raw_candidate = np.asarray(candidate_mask)
         if raw_candidate.dtype.kind != "b":
-            raise TypeError("Group-delay candidate mask must be boolean.")
+            raise TypeError("Group-delay validity mask must be boolean.")
         if raw_candidate.shape != frequencies.shape:
-            raise ValueError("Group-delay candidate mask must match the frequency axis.")
+            raise ValueError("Group-delay validity mask must match the frequency axis.")
         valid = np.array(raw_candidate, dtype=bool, copy=True)
 
     if phase_valid_mask is not None:
