@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import base64
-import os
 import platform
 import queue
 import subprocess
@@ -516,8 +515,8 @@ def test_pnp_enumerator_uses_system_powershell_path(monkeypatch: pytest.MonkeyPa
     _WindowsPnpEnumerator().enumerate()
 
     assert calls
-    assert calls[0][0].endswith("System32/WindowsPowerShell/v1.0/powershell.exe") or (
-        calls[0][0].endswith(r"System32\\WindowsPowerShell\\v1.0\\powershell.exe")
+    assert calls[0][0].replace("\\", "/").endswith(
+        "System32/WindowsPowerShell/v1.0/powershell.exe"
     )
 
 
