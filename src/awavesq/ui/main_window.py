@@ -1241,7 +1241,8 @@ class AwaveSQMainWindow(QMainWindow):
                         calibration_file_sha256=calibration_hash,
                         orientation_degrees=orientation,
                         required_noise_margin_db=30.0,
-                        working_band_hz=(20.0, min(20_000.0, preferred_rate / 2.0)),
+                        speaker_acoustic_hpf_hz=speaker_hpf_hz,
+                        speaker_acoustic_lpf_hz=speaker_lpf_hz,
                     )
                     return {
                         "mode": "mmm",
@@ -1249,6 +1250,7 @@ class AwaveSQMainWindow(QMainWindow):
                         "analysis": measured.analysis,
                         "analysis_error": measured.analysis_error,
                         "noise_preflight_result": measured.noise_preflight_result,
+                        "working_band_hz": measured.working_band_hz,
                         "speaker_id": speaker_id,
                         "speaker_class": speaker_class,
                         "speaker_name": speaker_name,
@@ -1342,6 +1344,7 @@ class AwaveSQMainWindow(QMainWindow):
                     "speaker_name": speaker_name,
                     "analysis_status": "accepted" if analysis is not None else "rejected",
                     "analysis_error": result.get("analysis_error"),
+                    "working_band_hz": [float(x) for x in result["working_band_hz"]],
                     "normalization_band_hz": (
                         [float(x) for x in analysis.normalization_band_hz]
                         if analysis is not None else None
