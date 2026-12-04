@@ -996,9 +996,10 @@ class AwaveSQMainWindow(QMainWindow):
         microphone_port, output_port = self._usb_microphone_port, self._audio_output_port
         microphone_id, output_device_id = microphone.device_id, output.device_id
         orientation = {"0deg": 0, "90deg": 90}.get(self.calibration_orientation_combo.currentData())
+        selected_calibration = self._selected_calibration
+        calibration_curve = selected_calibration.curve if selected_calibration is not None else None
         calibration_hash = (
-            self._selected_calibration.assignment.sha256
-            if self._selected_calibration is not None else None
+            selected_calibration.assignment.sha256 if selected_calibration is not None else None
         )
 
         def operation(cancel_event):
@@ -1036,8 +1037,7 @@ class AwaveSQMainWindow(QMainWindow):
                             stimulus,
                             settings,
                             calibration=(
-                                self._selected_calibration.curve
-                                if self._selected_calibration is not None else None
+                                calibration_curve
                             ),
                         )
                         return {"mode": "mmm", "acquisition": acquisition, "analysis": analyzed.analysis}
@@ -1061,8 +1061,7 @@ class AwaveSQMainWindow(QMainWindow):
                         timing_reference_id=f"{output_device_id}:stereo-marker",
                         timing_session_id=session_id,
                         calibration=(
-                            self._selected_calibration.curve
-                            if self._selected_calibration is not None else None
+                            calibration_curve
                         ),
                     )
                     return {
@@ -1275,10 +1274,12 @@ class AwaveSQMainWindow(QMainWindow):
         coherence_valid = np.asarray(result.coherence_valid_mask, dtype=bool)
         values = np.column_stack((
             result.frequencies_hz,
+            np.nan_to_num(result.raw_response_db, nan=0.0, posinf=0.0, neginf=0.0),
             np.nan_to_num(result.normalized_response_db, nan=0.0, posinf=0.0, neginf=0.0),
             valid.astype(np.float64),
-            np.nan_to_num(result.coherence, nan=0.0, posinf=0.0, neginf=0.0),
+            np.nan_to_num(result.temporal_coherence, nan=0.0, posinf=0.0, neginf=0.0),
             coherence_valid.astype(np.float64),
+            np.asarray(result.resolution_confidence, dtype=np.float64),
         ))
         diagnostics = {
             "format": "awavesq.mmm-analysis.v1",
@@ -1287,7 +1288,13 @@ class AwaveSQMainWindow(QMainWindow):
             "input_clipped_fraction": float(result.input_clipped_fraction),
             "reference_clipped_fraction": float(result.reference_clipped_fraction),
             "response_fft_bin_spacing_hz": float(result.response_fft_bin_spacing_hz),
-            "frequency_columns": ["frequency_hz", "response_db", "valid", "coherence", "coherence_valid"],
+            "normalization_band_hz": [float(x) for x in result.normalization_band_hz],
+            "quality_fft_bin_spacing_hz": float(result.quality_fft_bin_spacing_hz),
+            "resolution_limited_below_hz": float(result.resolution_limited_below_hz),
+            "frequency_columns": [
+                "frequency_hz", "raw_response_db", "normalized_response_db", "valid",
+                "temporal_coherence", "coherence_valid", "resolution_confidence",
+            ],
         }
         return self._register_acquired_measurement(
             name="MMM — рассчитанная АЧХ и качество",
@@ -1542,6 +1549,47 @@ class AwaveSQMainWindow(QMainWindow):
         self._project_path = path
         self._dirty = dirty
         self._refresh()
+        self._restore_saved_analysis_view()
+
+    def _restore_saved_analysis_view(self) -> None:
+        """Rebuild analysis plots and diagnostics solely from persisted project arrays."""
+        if self._project is None:
+            return
+        traces = []
+        summaries = []
+        for record in self._project.measurements:
+            if record.data_role not in {"mmm_analysis", "sweep_analysis"}:
+                continue
+            values = self._measurement_arrays.get(record.measurement_id)
+            if values is None or values.ndim != 2 or not record.analysis_metadata_json:
+                continue
+            metadata = json.loads(record.analysis_metadata_json)
+            if record.data_role == "mmm_analysis" and values.shape[1] == 7:
+                mask = values[:, 3] > 0.5
+                traces.append(FrequencyTrace(
+                    label=record.name, frequency_hz=tuple(values[:, 0]),
+                    level_db=tuple(values[:, 2]), valid_mask=tuple(mask), color="#55b6f6",
+                ))
+                summaries.append(
+                    f"MMM из проекта: сегментов {metadata['segments_averaged']}; "
+                    f"эффективных усреднений {metadata['effective_averages']:.1f}; "
+                    f"клиппинг {metadata['input_clipped_fraction'] * 100:.4f}% / "
+                    f"{metadata['reference_clipped_fraction'] * 100:.4f}%."
+                )
+            elif record.data_role == "sweep_analysis" and values.shape[1] == 6:
+                mask = values[:, 4] > 0.5
+                traces.append(FrequencyTrace(
+                    label=record.name, frequency_hz=tuple(values[:, 0]),
+                    level_db=tuple(values[:, 1]), valid_mask=tuple(mask), color="#e3a34b",
+                ))
+                summaries.append(
+                    f"Sweep из проекта: задержка {metadata['arrival_delay_ms']:.3f} ms; "
+                    f"дрейф {metadata['clock_drift_ppm']:.1f} ppm; "
+                    f"onset confidence {metadata['arrival_onset_confidence_db']:.1f} dB."
+                )
+        if traces:
+            self.analysis_plot.set_traces(tuple(traces))
+            self.analysis_quality_label.setText("\\n".join(summaries))
 
     def _confirm_discard_changes(self) -> bool:
         if not self._dirty:
