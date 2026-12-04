@@ -6,7 +6,6 @@ import pytest
 from awavesq.application.ports.audio import (
     AudioCaptureBlock,
     AudioOutputDescriptor,
-    AudioPlaybackTimingBlock,
     UsbMicrophoneDescriptor,
 )
 from awavesq.application.use_cases.audio_devices import MeasurementAudioSession
