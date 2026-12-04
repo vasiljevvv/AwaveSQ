@@ -284,6 +284,6 @@ Remaining measurement limitations include the absence of a verified absolute ADC
 
 ### Weak direct-wave detection before stronger reflections — 2026-12-04
 
-- Reduced the relative onset threshold from 5% to 1% of the strongest event in the bounded arrival-search window. This allows a first direct wave roughly 28–40 dB below a later reflection to be detected instead of silently shifting the arrival estimate to that reflection.
+- Reduced the relative onset threshold from 5% to 1% of the strongest event in the bounded arrival-search window. This allows a first direct wave substantially weaker than a later reflection to be detected; at the 6 dB onset-confidence boundary, the direct wave can be about 34 dB below the strongest event. Actual detection remains limited by the measured pre-arrival noise bound.
 - The robust pre-arrival 8-MAD noise threshold remains authoritative whenever it is higher than the relative floor; the threshold fraction is still passed through the inverse-kernel onset-bias calibration.
 - Added a synthetic regression with a direct impulse 28 dB below a later reflection. This is a software regression only; acoustic onset performance still needs validation in a vehicle cabin with the USB microphone and timing-reference speaker.
