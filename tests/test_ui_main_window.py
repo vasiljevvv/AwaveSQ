@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import time
 import uuid
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -13,6 +14,7 @@ pytest.importorskip("PySide6")
 
 import numpy as np
 from PySide6.QtWidgets import QApplication, QFileDialog, QLabel, QMessageBox
+from PySide6.QtTest import QTest
 
 from awavesq.application.project_session import ActiveProjectSession
 from awavesq.domain.project import Project, ProjectMeasurement, ProjectTargetCurve
@@ -89,6 +91,32 @@ def test_microphone_discovery_failure_does_not_hide_playback_outputs(application
     assert window.audio_output_combo.count() == 1
     assert window.audio_output_combo.itemText(0).startswith("Laptop Speakers")
     assert "PnP enumeration failed" in window.audio_devices_detail_label.text()
+    window.close()
+
+
+def test_audio_device_discovery_runs_without_blocking_gui(application) -> None:
+    class SlowMicrophonePort(FakeUsbMicrophonePort):
+        def list_microphones(self):
+            time.sleep(0.15)
+            return super().list_microphones()
+
+    window = AwaveSQMainWindow(
+        storage=ProjectArchiveStorage(),
+        usb_microphone_port=SlowMicrophonePort(),
+        audio_output_port=FakeAudioOutputPort(),
+    )
+
+    window._refresh_audio_devices_async()
+    assert window.audio_status_label.text() == "Audio I/O: поиск устройств…"
+    assert window.usb_microphone_combo.count() == 0
+    assert not window.refresh_audio_devices_button.isEnabled()
+
+    QTest.qWait(300)
+
+    assert window.usb_microphone_combo.count() == 1
+    assert window.audio_output_combo.count() == 1
+    assert window.audio_status_label.text().startswith("USB mic: 1")
+    assert window.refresh_audio_devices_button.isEnabled()
     window.close()
 
 
