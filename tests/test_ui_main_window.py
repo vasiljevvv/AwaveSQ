@@ -82,6 +82,55 @@ def test_navigation_switches_project_pages(application) -> None:
     window.close()
 
 
+
+def test_navigation_exposes_all_primary_workspaces(application) -> None:
+    window = AwaveSQMainWindow(storage=ProjectArchiveStorage())
+
+    assert window.navigation.count() == 8
+    assert window.pages.count() == 8
+    assert [window.navigation.item(index).text() for index in range(8)] == [
+        "Обзор",
+        "Измерения",
+        "Анализ",
+        "Эквализация",
+        "Сведение полос",
+        "DSP",
+        "Данные проекта",
+        "AI-ассистент",
+    ]
+
+    window.close()
+
+
+def test_measurement_workspace_does_not_claim_hardware_is_connected(application) -> None:
+    window = AwaveSQMainWindow(storage=ProjectArchiveStorage())
+    window.navigation.setCurrentRow(1)
+
+    page_text = " ".join(
+        label.text() for label in window.pages.currentWidget().findChildren(__import__(
+            "PySide6.QtWidgets", fromlist=["QLabel"]
+        ).QLabel)
+    )
+    assert "не подключены" in page_text
+    assert window.measurements_table.rowCount() == 0
+
+    window.close()
+
+
+def test_analysis_workspace_starts_without_demo_measurements(application) -> None:
+    window = AwaveSQMainWindow(storage=ProjectArchiveStorage())
+    window.navigation.setCurrentRow(2)
+
+    page_text = " ".join(
+        label.text() for label in window.pages.currentWidget().findChildren(__import__(
+            "PySide6.QtWidgets", fromlist=["QLabel"]
+        ).QLabel)
+    )
+    assert "Нет выбранного измерения" in page_text
+    assert "Демонстрационные трассы не подставляются" in page_text
+
+    window.close()
+
 def test_main_window_publishes_active_project_to_shared_session(application) -> None:
     session = ActiveProjectSession()
     window = AwaveSQMainWindow(storage=ProjectArchiveStorage(), project_session=session)
