@@ -41,10 +41,8 @@ from PySide6.QtWidgets import (
 from awavesq.application.project_session import ActiveProjectSession
 from awavesq.application.use_cases.mmm import (
     MmmAnalysisResult,
-    AnalyzeAcquiredMmm,
-    CreateMmmStimulus,
+    RunMmmMeasurement,
 )
-from awavesq.application.use_cases.periodic_acquisition import RunPeriodicAcquisition
 from awavesq.application.use_cases.sweep import CreateSweepStimulus
 from awavesq.application.use_cases.sweep_acquisition import RunSweepAcquisition, AnalyzeAcquiredSweep
 from awavesq.core.sweep import SweepAnalysis, derive_group_delay_valid_mask
@@ -1198,27 +1196,26 @@ class AwaveSQMainWindow(QMainWindow):
                         hop_length_samples=4_096,
                         window_type="rectangular",
                     )
-                    stimulus = CreateMmmStimulus().execute(settings, speaker_class="wideband")
-                    acquisition = RunPeriodicAcquisition().execute(
-                        session, stimulus.periodic_samples,
-                        duration_seconds=stimulus.measurement_duration_seconds,
-                        block_size_frames=1_024,
+                    measured = RunMmmMeasurement().execute(
+                        session,
+                        settings,
+                        calibration=calibration_curve,
+                        speaker_class="wideband",
                         active_output_channel=0,
+                        block_size_frames=1_024,
+                        analog_gain_db=None,
                         calibration_file_sha256=calibration_hash,
                         orientation_degrees=orientation,
+                        required_noise_margin_db=30.0,
+                        working_band_hz=(20.0, min(20_000.0, preferred_rate / 2.0)),
                     )
-                    try:
-                        analyzed = AnalyzeAcquiredMmm().execute(
-                            acquisition,
-                            stimulus,
-                            settings,
-                            calibration=(
-                                calibration_curve
-                            ),
-                        )
-                        return {"mode": "mmm", "acquisition": acquisition, "analysis": analyzed.analysis}
-                    except (ValueError, RuntimeError) as exc:
-                        return {"mode": "mmm", "acquisition": acquisition, "analysis_error": str(exc)}
+                    return {
+                        "mode": "mmm",
+                        "acquisition": measured.acquisition,
+                        "analysis": measured.analysis,
+                        "analysis_error": measured.analysis_error,
+                        "noise_preflight_result": measured.noise_preflight_result,
+                    }
                 settings = SweepSettings(
                     sample_rate_hz=preferred_rate,
                     end_frequency_hz=min(20_000.0, preferred_rate * 0.45),
