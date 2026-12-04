@@ -192,3 +192,49 @@ def test_single_edge_synthesis_rejects_fractional_order() -> None:
             frequencies, np.zeros_like(frequencies), 48_000, 1_000.0,
             acoustic_order=4.5,
         )
+
+def test_single_edge_solution_trace_arrays_are_immutable() -> None:
+    frequencies = np.geomspace(100.0, 18_000.0, 200)
+    measured = np.zeros_like(frequencies)
+    result = synthesize_acoustic_crossover(
+        frequencies,
+        measured,
+        48_000,
+        1_000.0,
+        4,
+        alignment="highpass",
+        reference_band_hz=(3_000.0, 8_000.0),
+    )
+
+    for values in (result.frequencies_hz, result.target_db, result.predicted_db):
+        assert not values.flags.writeable
+        with pytest.raises(ValueError):
+            values[0] = 0.0
+
+
+def test_bandpass_solution_trace_arrays_are_immutable() -> None:
+    sample_rate = 48_000
+    frequencies = np.geomspace(100.0, 18_000.0, 300)
+    source = (
+        high_pass(sample_rate, 500.0),
+        high_pass(sample_rate, 500.0),
+        low_pass(sample_rate, 4_000.0),
+        low_pass(sample_rate, 4_000.0),
+    )
+    measured = magnitude_db(frequency_response(source, frequencies, sample_rate))
+    result = synthesize_acoustic_bandpass(
+        frequencies,
+        measured,
+        sample_rate,
+        500.0,
+        4,
+        4_000.0,
+        4,
+        reference_band_hz=(1_000.0, 2_500.0),
+    )
+
+    for values in (result.frequencies_hz, result.target_db, result.predicted_db):
+        assert not values.flags.writeable
+        with pytest.raises(ValueError):
+            values[0] = 0.0
+
