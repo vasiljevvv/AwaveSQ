@@ -1092,7 +1092,7 @@ class AwaveSQMainWindow(QMainWindow):
                 microphone_device_id=acquisition.microphone_device_id,
                 output_device_id=acquisition.output_device_id,
                 microphone_channel=acquisition.microphone_channel,
-                output_channel=0,
+                output_channel=None,
                 capture_metrics=acquisition.capture_level_metrics,
                 capture_block_count=acquisition.capture_block_count,
                 first_adc_frame_index=acquisition.measured_first_frame_index,
@@ -1106,6 +1106,13 @@ class AwaveSQMainWindow(QMainWindow):
                     kind="impulse",
                     sample_rate_hz=acquisition.sample_rate_hz,
                     samples=analysis.impulse_response,
+                    microphone_device_id=acquisition.microphone_device_id,
+                    output_device_id=acquisition.output_device_id,
+                    microphone_channel=acquisition.microphone_channel,
+                    capture_metrics=acquisition.capture_level_metrics,
+                    capture_block_count=acquisition.capture_block_count,
+                    first_adc_frame_index=acquisition.measured_first_frame_index,
+                    stimulus_sha256=acquisition.stimulus_sha256,
                 )
             summary = (
                 f"Sweep: USB-захват завершён. {acquisition.sample_rate_hz} Hz, "
