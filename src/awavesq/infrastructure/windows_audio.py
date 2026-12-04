@@ -423,6 +423,7 @@ class WindowsAudioBackend:
         self._audio = audio_api
         self._pnp = pnp_enumerator or _WindowsPnpEnumerator()
         self._microphone_indices: dict[str, int] = {}
+        self._microphone_is_wasapi: dict[str, bool] = {}
         self._output_indices: dict[str, int] = {}
 
     def _devices(self) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
@@ -478,7 +479,7 @@ class WindowsAudioBackend:
         usb_endpoints = tuple(endpoint for endpoint in endpoints if endpoint.usb_transport_id)
         lines = [
             f"PortAudio input endpoints: {sum(int(item.get('max_input_channels', 0)) > 0 for item in devices)}",
-            f"WASAPI USB PnP endpoints: {len(usb_endpoints)}",
+            f"USB PnP endpoints: {len(usb_endpoints)}",
         ]
         for endpoint in endpoints:
             ids = _USB_ID.search(endpoint.usb_transport_id or "")
@@ -519,6 +520,7 @@ class WindowsAudioBackend:
 
         result: list[UsbMicrophoneDescriptor] = []
         self._microphone_indices.clear()
+        self._microphone_is_wasapi.clear()
         wasapi_input_names = [
             _normalise_name(str(device.get("name", "")))
             for device in devices
@@ -622,6 +624,7 @@ class WindowsAudioBackend:
             )
             result.append(descriptor)
             self._microphone_indices[descriptor.device_id] = index
+            self._microphone_is_wasapi[descriptor.device_id] = is_wasapi
         return tuple(result)
 
     def list_outputs(self) -> tuple[AudioOutputDescriptor, ...]:
@@ -666,13 +669,16 @@ class WindowsAudioBackend:
         channel_count = descriptor.input_channels
         profile = detect_usb_microphone_profile(descriptor)
         extra_settings = None
-        if profile is not None:
+        if profile is not None and self._microphone_is_wasapi.get(device_id, True):
             if descriptor.exclusive_mode_supported is not True:
                 raise AudioBackendError(
                     f"{profile.display_name} requires WASAPI exclusive mode at "
                     f"{profile.native_sample_rate_hz} Hz; exclusive mode is unavailable."
                 )
             extra_settings = self._audio.WasapiSettings(exclusive=True)
+        # MME/DirectSound fallback devices do not support WASAPI exclusive
+        # settings. Their 48 kHz capability is still probed explicitly, but
+        # Windows shared-mixer behavior is not represented as bit-perfect.
         settings_kwargs = {"extra_settings": extra_settings} if extra_settings is not None else {}
         self._audio.check_input_settings(
             device=index, channels=channel_count, dtype="float32",
