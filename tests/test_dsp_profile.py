@@ -164,3 +164,15 @@ def test_dsp_profile_reader_rejects_off_grid_phase_rotation() -> None:
 def test_dsp_profile_rejects_filter_frequencies_at_or_above_nyquist(channel) -> None:
     with pytest.raises(ValueError, match="below Nyquist"):
         DspProfile("invalid", 48_000, (channel,))
+
+
+
+def test_awave_a10d_delay_accepts_exact_15_ms_limit() -> None:
+    channel = DspChannelConfig("left", delay_ms=15.0)
+    assert channel.delay_ms == 15.0
+
+
+@pytest.mark.parametrize("delay_ms", [-0.001, 15.000001, 100.0])
+def test_awave_a10d_delay_rejects_values_outside_0_to_15_ms(delay_ms: float) -> None:
+    with pytest.raises(ValueError, match="0..15 ms"):
+        DspChannelConfig("left", delay_ms=delay_ms)
