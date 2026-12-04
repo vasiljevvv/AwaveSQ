@@ -162,11 +162,7 @@ def _normalise_name(value: str) -> str:
 
 
 def _audio_endpoint_names_match(portaudio_name: str, pnp_name: str) -> bool:
-    """Match endpoint labels despite Windows' optional generic name wrappers.
-
-    Keep matching conservative: generic labels such as 'USB Audio Device' do
-    not establish identity, and the caller still rejects multiple candidates.
-    """
+    """Match endpoint labels despite Windows' optional generic name wrappers."""
     def compact(value: str) -> str:
         value = re.sub(r"[^a-z0-9]", "", value.casefold())
         for prefix in ("microphone", "mic", "input", "usb", "audio", "device", "endpoint"):
@@ -181,6 +177,40 @@ def _audio_endpoint_names_match(portaudio_name: str, pnp_name: str) -> bool:
     return left == right or (
         min(len(left), len(right)) >= 8
         and (left in right or right in left)
+    )
+
+
+def _pnp_endpoint_matches_audio_name(
+    portaudio_name: str, endpoint: _PnpEndpoint
+) -> bool:
+    """Match against endpoint, manufacturer and bus-reported product identities.
+
+    Some Windows drivers expose a generic AudioEndpoint friendly name while
+    the physical USB device's manufacturer/product properties contain the
+    actual microphone model. Use all available identity fields, but keep the
+    caller's uniqueness check so no endpoint is guessed when ambiguous.
+    """
+    identities = (
+        endpoint.friendly_name,
+        endpoint.usb_manufacturer or "",
+        endpoint.usb_product or "",
+        " ".join(
+            value for value in (endpoint.usb_manufacturer, endpoint.usb_product)
+            if value
+        ),
+    )
+    if any(_audio_endpoint_names_match(portaudio_name, identity) for identity in identities):
+        return True
+
+    audio = re.sub(r"[^a-z0-9]", "", portaudio_name.casefold())
+    manufacturer = re.sub(
+        r"[^a-z0-9]", "", (endpoint.usb_manufacturer or "").casefold()
+    )
+    product = re.sub(r"[^a-z0-9]", "", (endpoint.usb_product or "").casefold())
+    # A short model token is accepted only when paired with its manufacturer.
+    return bool(
+        manufacturer and product and len(product) >= 3
+        and manufacturer in audio and product in audio
     )
 
 
@@ -508,8 +538,8 @@ class WindowsAudioBackend:
                 continue
             matches = [
                 endpoint for endpoint in usb_endpoints
-                if _audio_endpoint_names_match(
-                    str(device.get("name", "")), endpoint.friendly_name
+                if _pnp_endpoint_matches_audio_name(
+                    str(device.get("name", "")), endpoint
                 )
             ]
             # Ambiguous endpoint labels are intentionally excluded rather than guessed.
