@@ -1,0 +1,1386 @@
+"""Main PySide6 application shell for project-level AwaveSQ workflows.
+
+The shell exposes only operations backed by existing application services. Audio
+capture, measurement analysis and device writes are deliberately not simulated.
+"""
+from __future__ import annotations
+
+from collections.abc import Callable
+from pathlib import Path
+import sys
+from uuid import uuid4
+
+import numpy as np
+
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import (
+    QAbstractItemView,
+    QComboBox,
+    QFileDialog,
+    QHBoxLayout,
+    QLabel,
+    QListWidget,
+    QMainWindow,
+    QMessageBox,
+    QPushButton,
+    QStackedWidget,
+    QTableWidget,
+    QTableWidgetItem,
+    QVBoxLayout,
+    QWidget,
+    QInputDialog,
+    QDockWidget,
+)
+
+from awavesq.application.project_session import ActiveProjectSession
+from awavesq.application.use_cases.mmm import (
+    MmmAnalysisResult,
+    AnalyzeAcquiredMmm,
+    CreateMmmStimulus,
+)
+from awavesq.application.use_cases.periodic_acquisition import RunPeriodicAcquisition
+from awavesq.application.use_cases.sweep import CreateSweepStimulus
+from awavesq.application.use_cases.sweep_acquisition import RunSweepAcquisition, AnalyzeAcquiredSweep
+from awavesq.application.use_cases.acoustic_preflight import RunAcousticPreflight
+from awavesq.application.use_cases.auto_level_setup import AutoLevelSetup, AutoLevelSetupResult
+from awavesq.application.use_cases.audio_devices import OpenMeasurementAudioSession
+from awavesq.application.ports.assistant_conversation import AssistantConversationPort
+from awavesq.application.ports.cloud_provider_settings import CloudProviderSettingsPort
+from awavesq.application.ports.project_storage import ProjectStoragePort
+from awavesq.application.ports.audio import AudioOutputPort, UsbMicrophonePort
+from awavesq.application.microphone_profiles import detect_usb_microphone_profile
+from awavesq.application.measurement_compatibility import (
+    validate_mmm_compatibility,
+    validate_sweep_compatibility,
+)
+from awavesq.domain.measurement import MeasurementSettings, MmmSettings, SweepSettings
+from awavesq.infrastructure.microphone_calibration_store import MicrophoneCalibrationStore
+from awavesq.domain.project import Project
+from awavesq.ui.agent_status import AgentStatusWidget
+from awavesq.ui.measurement_preparation_panel import MeasurementPreparationPanel
+from awavesq.ui.measurement_task import MeasurementTask
+from awavesq.ui.components.frequency_response_plot import FrequencyResponsePlot, FrequencyTrace
+from awavesq.ui.theme import apply_dark_theme
+from awavesq.ui.workspace_pages import build_workspace_page
+
+
+class AwaveSQMainWindow(QMainWindow):
+    """Project shell with explicit create/open/save and honest feature status."""
+
+    def __init__(
+        self,
+        storage: ProjectStoragePort,
+        project_session: ActiveProjectSession | None = None,
+        provider_settings_factory: Callable[[], CloudProviderSettingsPort] | None = None,
+        assistant_service_factory: Callable[[], AssistantConversationPort] | None = None,
+        usb_microphone_port: UsbMicrophonePort | None = None,
+        audio_output_port: AudioOutputPort | None = None,
+        calibration_store: MicrophoneCalibrationStore | None = None,
+    ) -> None:
+        super().__init__()
+        self._storage = storage
+        self._provider_settings_factory = provider_settings_factory
+        self._assistant_service_factory = assistant_service_factory
+        self._usb_microphone_port = usb_microphone_port
+        self._audio_output_port = audio_output_port
+        self._calibration_store = calibration_store
+        self._selected_calibration = None
+        self._selected_microphone = None
+        self._known_microphones = ()
+        self._known_outputs = ()
+        self._project_session = project_session or ActiveProjectSession()
+        self._project: Project | None = None
+        self._measurement_arrays: dict[str, np.ndarray] = {}
+        self._project_path: Path | None = None
+        self._dirty = False
+        self._provider_window: QWidget | None = None
+        self._acoustic_preflight_task: MeasurementTask | None = None
+        self._measurement_task: MeasurementTask | None = None
+
+        self.setWindowTitle("AwaveSQ")
+        self.setMinimumSize(1080, 700)
+        self.resize(1280, 820)
+
+        central = QWidget()
+        self.setCentralWidget(central)
+        root = QVBoxLayout(central)
+        root.setContentsMargins(18, 16, 18, 18)
+        root.setSpacing(14)
+
+        header = QHBoxLayout()
+        brand = QVBoxLayout()
+        title = QLabel("AwaveSQ")
+        title.setObjectName("appTitle")
+        subtitle = QLabel("Измерения и настройка автомобильной аудиосистемы")
+        subtitle.setObjectName("muted")
+        brand.addWidget(title)
+        brand.addWidget(subtitle)
+        header.addLayout(brand)
+        header.addStretch(1)
+        self.audio_status_label = QLabel("Audio I/O: не подключено")
+        self.audio_status_label.setObjectName("muted")
+        self.audio_status_label.setToolTip(
+            "USB-устройства обнаруживаются. Программные сценарии MMM/Sweep реализованы; запуск измерительной сессии из UI ещё не подключён."
+        )
+        self.calibration_status_label = QLabel("Калибровка: не выбрана")
+        self.calibration_status_label.setObjectName("muted")
+        self.dsp_status_label = QLabel("DSP: не подключён")
+        self.dsp_status_label.setObjectName("muted")
+        header.addWidget(self.audio_status_label)
+        header.addWidget(self.calibration_status_label)
+        header.addWidget(self.dsp_status_label)
+        self.agent_status_widget: AgentStatusWidget | None = None
+        if sys.platform == "win32":
+            self.agent_status_widget = AgentStatusWidget(self)
+            header.addWidget(self.agent_status_widget)
+
+        self.new_button = QPushButton("Новый проект")
+        self.open_button = QPushButton("Открыть")
+        self.save_button = QPushButton("Сохранить")
+        self.providers_button = QPushButton("AI-провайдеры")
+        header.addWidget(self.new_button)
+        header.addWidget(self.open_button)
+        header.addWidget(self.save_button)
+        header.addWidget(self.providers_button)
+        root.addLayout(header)
+
+        body = QHBoxLayout()
+        body.setSpacing(14)
+        self.navigation = QListWidget()
+        self.navigation.setObjectName("navigation")
+        self.navigation.setFixedWidth(190)
+        self.navigation.addItems(
+            [
+                "Обзор",
+                "Измерения",
+                "Анализ",
+                "Эквализация",
+                "Сведение полос",
+                "DSP",
+                "Данные проекта",
+                "AI-ассистент",
+            ]
+        )
+        self.navigation.setCurrentRow(0)
+        body.addWidget(self.navigation)
+
+        self.pages = QStackedWidget()
+        self.pages.addWidget(self._build_overview_page())
+        self.pages.addWidget(self._build_measurements_page())
+        self.pages.addWidget(self._build_analysis_page())
+        self.pages.addWidget(
+            build_workspace_page(
+                "Эквализация",
+                "Ручная коррекция и AutoEQ с контролем качества измерения и запаса по уровню.",
+                (
+                    ("AutoEQ", "Расчёт до 31 PEQ с ограничениями частоты, Q и усиления.", "Сценарий ещё не подключён к UI"),
+                    ("Ручной редактор", "Редактирование фильтров с графическим просмотром их вклада.", "Редактор фильтров не реализован"),
+                    ("Целевая кривая", "Выбор и сравнение целевой и измеренной характеристики.", "Хранилище целей доступно в проекте"),
+                    ("Запас по уровню", "Учёт усиления канала, фильтров и доступного headroom.", "Полная модель цепочки ещё не подключена"),
+                ),
+                empty_title="Выберите измерение и целевую кривую",
+                empty_description="До подключения сценария AutoEQ экран остаётся обзорным. Никакие фильтры не рассчитываются и не применяются из этого раздела.",
+            )
+        )
+        self.pages.addWidget(
+            build_workspace_page(
+                "Сведение полос",
+                "Согласование соседних полос по комплексной сумме, фазе и времени.",
+                (
+                    ("Кроссоверы", "HPF/LPF и акустические склоны измеренных полос.", "Редактор кроссоверов не подключён"),
+                    ("Временное выравнивание", "Задержка 0–15 мс и проверка общей временной опоры.", "Оптимизатор ещё не подключён"),
+                    ("Фазовая коррекция", "Полярность, All-Pass и фазовая ротация 0–360° с шагом 6°.", "Кандидаты не рассчитываются в UI"),
+                    ("Сумма полос", "Комплексная сумма и оценка результата в области перекрытия.", "Нужны совместимые Sweep-измерения"),
+                ),
+                empty_title="Нет совместимой пары измерений",
+                empty_description="Для фазового сведения нужны достоверные фазовые данные и совпадающие идентификаторы временной опоры и сессии.",
+            )
+        )
+        self.pages.addWidget(
+            self._build_table_page(
+                "DSP-профили",
+                ("Профиль", "Частота дискретизации", "Каналы", "PEQ", "Shelves", "All-Pass"),
+            )
+        )
+        self.pages.addWidget(
+            self._build_table_page("Целевые кривые", ("Название", "Точек", "Диапазон частот", "Диапазон уровня"))
+        )
+        self.pages.addWidget(self._build_assistant_page())
+        body.addWidget(self.pages, 1)
+        root.addLayout(body, 1)
+
+        self.inspector_dock = QDockWidget("Инспектор", self)
+        self.inspector_dock.setObjectName("inspectorDock")
+        self.inspector_dock.setAllowedAreas(
+            Qt.DockWidgetArea.LeftDockWidgetArea | Qt.DockWidgetArea.RightDockWidgetArea
+        )
+        self.inspector_dock.setFeatures(
+            QDockWidget.DockWidgetFeature.DockWidgetMovable
+            | QDockWidget.DockWidgetFeature.DockWidgetFloatable
+            | QDockWidget.DockWidgetFeature.DockWidgetClosable
+        )
+        inspector_content = QWidget()
+        inspector_layout = QVBoxLayout(inspector_content)
+        inspector_layout.setContentsMargins(14, 14, 14, 14)
+        self.inspector_heading = QLabel("Обзор проекта")
+        self.inspector_heading.setStyleSheet("font-size: 11pt; font-weight: 650;")
+        self.inspector_description = QLabel(
+            "Здесь отображаются свойства выбранного измерения, фильтра, канала или проекта."
+        )
+        self.inspector_description.setObjectName("muted")
+        self.inspector_description.setWordWrap(True)
+        inspector_layout.addWidget(self.inspector_heading)
+        inspector_layout.addWidget(self.inspector_description)
+        inspector_layout.addStretch(1)
+        self.inspector_dock.setWidget(inspector_content)
+        self.inspector_dock.setMinimumWidth(220)
+        self.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, self.inspector_dock)
+        view_menu = self.menuBar().addMenu("Вид")
+        view_menu.addAction(self.inspector_dock.toggleViewAction())
+
+        self.status = QLabel("Проект не открыт")
+        self.status.setObjectName("statusBarText")
+        root.addWidget(self.status)
+
+        self.new_button.clicked.connect(self._new_project_dialog)
+        self.open_button.clicked.connect(self._open_dialog)
+        self.save_button.clicked.connect(self._save_dialog)
+        self.navigation.currentRowChanged.connect(self.pages.setCurrentIndex)
+        self.navigation.currentRowChanged.connect(self._update_inspector)
+        self.providers_button.clicked.connect(self._open_provider_settings)
+        self.refresh_audio_devices_button.clicked.connect(self._refresh_audio_devices)
+        self.usb_microphone_combo.currentIndexChanged.connect(self._update_calibration_status)
+        self.audio_output_combo.currentIndexChanged.connect(self._on_output_device_changed)
+        self.calibration_orientation_combo.currentIndexChanged.connect(self._update_calibration_status)
+        self.select_calibration_button.clicked.connect(self._select_microphone_calibration)
+        self.measurement_mode_combo.currentIndexChanged.connect(self._on_measurement_mode_changed)
+        self.measurement_preflight_button.clicked.connect(self._check_measurement_compatibility)
+        self.run_acoustic_preflight_button.clicked.connect(self._run_acoustic_preflight)
+        self.run_mmm_button.clicked.connect(lambda: self._start_measurement_run("mmm"))
+        self.run_sweep_button.clicked.connect(lambda: self._start_measurement_run("sweep"))
+
+        apply_dark_theme(self)
+        self._refresh()
+        if self._usb_microphone_port is not None and self._audio_output_port is not None:
+            self._refresh_audio_devices()
+
+    def closeEvent(self, event) -> None:
+        """Do not destroy a live audio worker or its device streams."""
+        if (
+            (self._acoustic_preflight_task is not None and self._acoustic_preflight_task.is_running)
+            or (self._measurement_task is not None and self._measurement_task.is_running)
+        ):
+            QMessageBox.information(
+                self,
+                "Акустический preflight выполняется",
+                "Дождитесь завершения теста. Аудиопотоки будут закрыты автоматически.",
+            )
+            event.ignore()
+            return
+        event.accept()
+
+    def _update_inspector(self, page_index: int) -> None:
+        """Update contextual help without owning workspace or measurement state."""
+        summaries = {
+            0: ("Обзор проекта", "Состояние проекта, количество данных и общие предупреждения."),
+            1: ("Измерительное оборудование", "Выбранные устройства, маршрутизация, уровни и калибровка появятся здесь после подключения audio I/O."),
+            2: ("Анализ измерения", "Выберите трассу, чтобы просмотреть её происхождение, качество и параметры отображения."),
+            3: ("Параметры эквализации", "Выбранные фильтры, ограничения AutoEQ и расчёт запаса по уровню будут показаны здесь."),
+            4: ("Сведение полос", "Параметры пары полос, общая временная опора и оценка комплексной суммы."),
+            5: ("DSP-профиль", "Свойства каналов и фильтров профиля. Нативная связь с A10D пока не подключена."),
+            6: ("Данные проекта", "Выберите целевую кривую или другой объект проекта для просмотра подробностей."),
+            7: ("AI-ассистент", "Контекст запроса и предлагаемые изменения должны быть видны до отправки или применения."),
+        }
+        heading, description = summaries.get(
+            page_index, ("Инспектор", "Нет доступного контекстного объекта.")
+        )
+        self.inspector_heading.setText(heading)
+        self.inspector_description.setText(description)
+
+    def _build_overview_page(self) -> QWidget:
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(20, 18, 20, 18)
+        self.project_heading = QLabel("Проект не открыт")
+        self.project_heading.setObjectName("appTitle")
+        layout.addWidget(self.project_heading)
+        self.project_description = QLabel(
+            "Создайте новый проект или откройте существующий файл .awavesq."
+        )
+        self.project_description.setWordWrap(True)
+        self.project_description.setObjectName("muted")
+        layout.addWidget(self.project_description)
+
+        self.summary_labels: dict[str, QLabel] = {}
+        cards = QHBoxLayout()
+        for key, caption in (
+            ("measurements", "Измерения"),
+            ("profiles", "DSP-профили"),
+            ("targets", "Целевые кривые"),
+            ("autoeq", "Результаты AutoEQ"),
+        ):
+            card = QWidget()
+            card.setStyleSheet(
+                "background:#142238;border:1px solid #253b58;border-radius:10px;"
+            )
+            card_layout = QVBoxLayout(card)
+            value = QLabel("—")
+            value.setStyleSheet("font-size:26px;font-weight:700;color:#f8fafc;border:0;")
+            label = QLabel(caption)
+            label.setObjectName("muted")
+            label.setStyleSheet("border:0;")
+            card_layout.addWidget(value)
+            card_layout.addWidget(label)
+            cards.addWidget(card)
+            self.summary_labels[key] = value
+        layout.addLayout(cards)
+
+        self.project_details = QLabel(
+            "Проектные данные будут показаны здесь. Измерения и настройки хранятся "
+            "внутри файла проекта; ключи AI-провайдеров — отдельно в системном хранилище."
+        )
+        self.project_details.setWordWrap(True)
+        self.project_details.setAlignment(Qt.AlignmentFlag.AlignTop)
+        self.project_details.setStyleSheet(
+            "background:#111c2e;border:1px solid #253247;border-radius:9px;padding:16px;"
+        )
+        layout.addWidget(self.project_details, 1)
+        return page
+
+    def _build_analysis_page(self) -> QWidget:
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(20, 18, 20, 20)
+        layout.setSpacing(10)
+
+        heading = QLabel("Анализ")
+        heading.setObjectName("pageTitle")
+        description = QLabel(
+            "Сравнение измерений, фазы, импульсной характеристики и достоверности данных."
+        )
+        description.setObjectName("muted")
+        description.setWordWrap(True)
+        layout.addWidget(heading)
+        layout.addWidget(description)
+
+        self.analysis_quality_label = QLabel(
+            "Нет результата MMM. График отображает только переданные результаты анализа."
+        )
+        self.analysis_quality_label.setObjectName("muted")
+        self.analysis_quality_label.setWordWrap(True)
+        layout.addWidget(self.analysis_quality_label)
+        self.analysis_plot = FrequencyResponsePlot()
+        layout.addWidget(self.analysis_plot, 1)
+        return page
+
+    def display_mmm_result(
+        self,
+        result: MmmAnalysisResult,
+        *,
+        label: str = "MMM",
+        color: str = "#55b6f6",
+    ) -> None:
+        """Render an application MMM result without recalculating acoustic data."""
+        if not isinstance(result, MmmAnalysisResult):
+            raise TypeError("result must be an MmmAnalysisResult.")
+        trace = FrequencyTrace(
+            label=label,
+            frequency_hz=tuple(result.frequencies_hz),
+            level_db=tuple(result.normalized_response_db),
+            valid_mask=tuple(result.valid_mask),
+            color=color,
+        )
+        self.analysis_plot.set_traces((*self.analysis_plot.traces, trace))
+        valid_count = int(np.count_nonzero(result.valid_mask))
+        total_count = int(result.valid_mask.size)
+        coherence_count = int(np.count_nonzero(result.coherence_valid_mask))
+        clipping = max(result.input_clipped_fraction, result.reference_clipped_fraction)
+        if clipping > 0.0:
+            summary = (
+                f"ВНИМАНИЕ: обнаружен клиппинг. Сегментов: {result.segments_averaged}; "
+                f"эквивалентных усреднений по модели Welch ≈ {result.effective_averages:.1f}; "
+                f"достоверные точки АЧХ: {valid_count}/{total_count}; "
+                f"вход/опора: {result.input_clipped_fraction * 100:.4f}% / "
+                f"{result.reference_clipped_fraction * 100:.4f}%."
+            )
+        else:
+            summary = (
+                f"{result.segments_averaged} сегм. (эквивалентных усреднений по модели Welch ≈ {result.effective_averages:.1f}); "
+                f"достоверные точки АЧХ: "
+                f"{valid_count}/{total_count}; когерентность доступна: "
+                f"{coherence_count}/{total_count}; клиппинг входа/опоры: 0%; "
+                f"частотный шаг FFT: {result.response_fft_bin_spacing_hz:.2f} Hz."
+            )
+        self.analysis_quality_label.setText(summary)
+
+    def _build_measurements_page(self) -> QWidget:
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(20, 18, 20, 20)
+        layout.setSpacing(12)
+        overview = build_workspace_page(
+            "Измерения",
+            "Подключение USB-измерительного микрофона и отдельного выхода воспроизведения для MMM и Sweep.",
+            (
+                ("USB-микрофон", "Только USB-измерительные микрофоны: идентификация устройства, частоты дискретизации, каналы и калибровка.", "USB-обнаружение работает; потоки измерения не подключены из UI"),
+                ("MMM", "Периодический розовый шум, уровни, позиции и контроль качества.", "Запуск USB-захвата доступен; анализ зависит от качества и синхронизации"),
+                ("Sweep", "Свип, акустическая временная опора, clock drift и IR gate.", "Запуск USB-захвата и анализа доступен для аппаратного тестирования"),
+            ),
+        )
+        device_panel = QWidget()
+        device_layout = QHBoxLayout(device_panel)
+        device_layout.setContentsMargins(0, 0, 0, 0)
+        device_layout.addWidget(QLabel("USB-микрофон:"))
+        self.usb_microphone_combo = QComboBox()
+        self.usb_microphone_combo.setObjectName("usbMicrophoneCombo")
+        self.usb_microphone_combo.setMinimumWidth(250)
+        device_layout.addWidget(self.usb_microphone_combo, 1)
+        device_layout.addWidget(QLabel("Выход на DSP:"))
+        self.audio_output_combo = QComboBox()
+        self.audio_output_combo.setObjectName("audioOutputCombo")
+        self.audio_output_combo.setMinimumWidth(250)
+        device_layout.addWidget(self.audio_output_combo, 1)
+        self.refresh_audio_devices_button = QPushButton("Обновить устройства")
+        self.refresh_audio_devices_button.setObjectName("refreshAudioDevicesButton")
+        device_layout.addWidget(self.refresh_audio_devices_button)
+        layout.addWidget(device_panel)
+        self.audio_devices_detail_label = QLabel(
+            "Обнаружение USB-микрофонов и выходов ещё не выполнено."
+        )
+        self.audio_devices_detail_label.setObjectName("muted")
+        self.audio_devices_detail_label.setWordWrap(True)
+        layout.addWidget(self.audio_devices_detail_label)
+        calibration_panel = QWidget()
+        calibration_layout = QHBoxLayout(calibration_panel)
+        calibration_layout.setContentsMargins(0, 0, 0, 0)
+        calibration_layout.addWidget(QLabel("Ориентация микрофона:"))
+        self.calibration_orientation_combo = QComboBox()
+        self.calibration_orientation_combo.setObjectName("microphoneCalibrationOrientation")
+        self.calibration_orientation_combo.addItem("0° (по оси)", "0deg")
+        self.calibration_orientation_combo.addItem("90° (под углом)", "90deg")
+        calibration_layout.addWidget(self.calibration_orientation_combo)
+        self.select_calibration_button = QPushButton("Назначить файл калибровки…")
+        self.select_calibration_button.setObjectName("selectMicrophoneCalibrationButton")
+        self.select_calibration_button.setEnabled(self._calibration_store is not None)
+        calibration_layout.addWidget(self.select_calibration_button)
+        self.microphone_calibration_detail_label = QLabel("Калибровка не назначена для выбранного USB-микрофона.")
+        self.microphone_calibration_detail_label.setObjectName("muted")
+        self.microphone_calibration_detail_label.setWordWrap(True)
+        calibration_layout.addWidget(self.microphone_calibration_detail_label, 1)
+        layout.addWidget(calibration_panel)
+        preflight_panel = QWidget()
+        preflight_layout = QHBoxLayout(preflight_panel)
+        preflight_layout.setContentsMargins(0, 0, 0, 0)
+        preflight_layout.addWidget(QLabel("Режим:"))
+        self.measurement_mode_combo = QComboBox()
+        self.measurement_mode_combo.setObjectName("measurementModeCombo")
+        self.measurement_mode_combo.addItem("MMM · периодический розовый шум", "mmm")
+        self.measurement_mode_combo.addItem("Sweep · логарифмический свип", "sweep")
+        preflight_layout.addWidget(self.measurement_mode_combo)
+        self.measurement_preflight_button = QPushButton("Проверить совместимость")
+        self.measurement_preflight_button.setObjectName("measurementPreflightButton")
+        preflight_layout.addWidget(self.measurement_preflight_button)
+        self.run_acoustic_preflight_button = QPushButton("Автонастройка уровней и проверка тракта")
+        self.run_acoustic_preflight_button.setObjectName("runAcousticPreflightButton")
+        preflight_layout.addWidget(self.run_acoustic_preflight_button)
+        self.measurement_preflight_label = QLabel("MMM и Sweep можно запускать напрямую для проверки оборудования; предварительные проверки носят диагностический характер.")
+        self.measurement_preflight_label.setObjectName("muted")
+        self.measurement_preflight_label.setWordWrap(True)
+        preflight_layout.addWidget(self.measurement_preflight_label, 1)
+        layout.addWidget(preflight_panel)
+        run_panel = QWidget()
+        run_layout = QHBoxLayout(run_panel)
+        run_layout.setContentsMargins(0, 0, 0, 0)
+        self.run_mmm_button = QPushButton("Запустить MMM")
+        self.run_mmm_button.setObjectName("runMmmButton")
+        self.run_sweep_button = QPushButton("Запустить Sweep")
+        self.run_sweep_button.setObjectName("runSweepButton")
+        run_layout.addWidget(self.run_mmm_button)
+        run_layout.addWidget(self.run_sweep_button)
+        run_layout.addStretch(1)
+        layout.addWidget(run_panel)
+        self.measurement_preparation_panel = MeasurementPreparationPanel()
+        layout.addWidget(self.measurement_preparation_panel)
+        overview.setMaximumHeight(270)
+        layout.addWidget(overview)
+        table_title = QLabel("Измерения в текущем проекте")
+        table_title.setStyleSheet("font-size: 12pt; font-weight: 650;")
+        layout.addWidget(table_title)
+        table = QTableWidget(0, 5)
+        table.setHorizontalHeaderLabels(
+            ["Название", "Тип", "Частота дискретизации", "Отсчёты", "Каналы"]
+        )
+        table.setAlternatingRowColors(True)
+        table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        table.horizontalHeader().setStretchLastSection(True)
+        layout.addWidget(table, 1)
+        self.measurements_table = table
+        return page
+
+    def _refresh_audio_devices(self) -> None:
+        """Refresh real device lists through injected application ports."""
+        self.usb_microphone_combo.clear()
+        self.audio_output_combo.clear()
+        if self._usb_microphone_port is None or self._audio_output_port is None:
+            self.audio_devices_detail_label.setText(
+                "Windows audio backend недоступен. Требуется USB-микрофон; встроенные и аналоговые входы не поддерживаются."
+            )
+            return
+        try:
+            microphones = self._usb_microphone_port.list_microphones()
+            outputs = self._audio_output_port.list_outputs()
+            self._known_microphones = microphones
+            self._known_outputs = outputs
+        except Exception as exc:
+            self._known_microphones = ()
+            self._known_outputs = ()
+            self.audio_devices_detail_label.setText(
+                f"Не удалось обновить устройства: {type(exc).__name__}: {exc}"
+            )
+            self.audio_status_label.setText("Audio I/O: ошибка обнаружения")
+            return
+
+        for device in microphones:
+            rates = ", ".join(f"{rate // 1000:g} kHz" for rate in device.sample_rates_hz)
+            usb_id = (
+                f"USB {device.vendor_id:04X}:{device.product_id:04X}"
+                if device.vendor_id is not None and device.product_id is not None
+                else "USB device"
+            )
+            serial = f" · S/N {device.serial_number}" if device.serial_number else ""
+            profile = detect_usb_microphone_profile(device)
+            profile_label = f" · {profile.display_name}" if profile else " · модель не определена"
+            exclusive_label = ""
+            if profile is not None:
+                exclusive_label = (
+                    " · WASAPI Exclusive: OK"
+                    if device.exclusive_mode_supported is True
+                    else " · WASAPI Exclusive: недоступен"
+                    if device.exclusive_mode_supported is False
+                    else " · WASAPI Exclusive: не проверен"
+                )
+            self.usb_microphone_combo.addItem(
+                f"{device.name}{profile_label}{exclusive_label} · {usb_id}{serial} · {device.input_channels} ch · {rates}",
+                device.device_id,
+            )
+            self.usb_microphone_combo.setItemData(
+                self.usb_microphone_combo.count() - 1,
+                device.usb_transport_id,
+                Qt.ItemDataRole.ToolTipRole,
+            )
+        for device in outputs:
+            rates = ", ".join(f"{rate // 1000:g} kHz" for rate in device.sample_rates_hz)
+            self.audio_output_combo.addItem(
+                f"{device.name} · {device.output_channels} ch · {rates}",
+                device.device_id,
+            )
+
+        detected_profiles = [
+            detect_usb_microphone_profile(device)
+            for device in microphones
+        ]
+        em01_count = sum(profile is not None and profile.profile_id == "eversolo-em-01"
+                         for profile in detected_profiles)
+        self.audio_devices_detail_label.setText(
+            f"USB-микрофонов: {len(microphones)} (Eversolo EM-01: {em01_count}). "
+            f"Выходов воспроизведения: {len(outputs)}. "
+            "Для EM-01 требуется моно 24 бит / 48 кГц через WASAPI Exclusive; "
+            "остальные USB-микрофоны показывают проверенные драйвером режимы. Устройства не открыты."
+        )
+        self.audio_status_label.setText(
+            f"USB mic: {len(microphones)} · Audio out: {len(outputs)}"
+        )
+        self.audio_status_label.setToolTip(
+            "Обнаружение завершено. Потоки не открыты; запуск измерительной сессии из UI пока не подключён."
+        )
+        self._update_calibration_status()
+        self._update_measurement_preparation_environment()
+
+    def _selected_microphone_descriptor(self):
+        if self._usb_microphone_port is None:
+            return None
+        selected_id = self.usb_microphone_combo.currentData()
+        if not selected_id:
+            return None
+        return next(
+            (item for item in self._known_microphones if item.device_id == selected_id),
+            None,
+        )
+
+    def _update_calibration_status(self, *_args: object) -> None:
+        self.measurement_preparation_panel.invalidate_acoustic_preflight()
+        self.measurement_preparation_panel.invalidate_format_compatibility()
+        self._selected_calibration = None
+        self._selected_microphone = self._selected_microphone_descriptor()
+        if self._selected_microphone is None:
+            message = "Выберите USB-микрофон."
+        elif self._calibration_store is None:
+            message = "Хранилище калибровок не подключено."
+        elif not self._selected_microphone.serial_number:
+            message = (
+                "Калибровка не назначена: Windows не предоставила проверенный USB-серийный номер; "
+                "автоматическая привязка к этому устройству заблокирована."
+            )
+        else:
+            orientation = self.calibration_orientation_combo.currentData()
+            try:
+                resolved = self._calibration_store.resolve(
+                    self._selected_microphone, orientation
+                )
+            except (OSError, ValueError) as exc:
+                message = f"Ошибка назначенной калибровки: {exc}"
+                self.calibration_status_label.setText("Калибровка: ошибка")
+                self.microphone_calibration_detail_label.setText(message)
+                self.select_calibration_button.setEnabled(
+                    bool(self._selected_microphone.serial_number)
+                )
+                return
+            if resolved is None:
+                message = (
+                    f"Для {orientation} файл не назначен. Автоматическое применение по одной лишь модели запрещено."
+                )
+            else:
+                self._selected_calibration = resolved
+                assignment = resolved.assignment
+                profile = detect_usb_microphone_profile(self._selected_microphone)
+                expected_low = profile.frequency_low_hz if profile else assignment.minimum_frequency_hz
+                expected_high = profile.frequency_high_hz if profile else assignment.maximum_frequency_hz
+                coverage = (
+                    "полный диапазон профиля"
+                    if assignment.minimum_frequency_hz <= expected_low
+                    and assignment.maximum_frequency_hz >= expected_high
+                    else "неполный диапазон — вне файла коррекция не применяется"
+                )
+                message = (
+                    f"{Path(assignment.file_path).name} · SHA-256 проверен · "
+                    f"{assignment.minimum_frequency_hz:g}–{assignment.maximum_frequency_hz:g} Hz · {coverage}. "
+                    "Назначение сохранено; подключение к измерительному конвейеру ещё выполняется."
+                )
+        self.microphone_calibration_detail_label.setText(message)
+        if self._selected_calibration is None:
+            self.calibration_status_label.setText("Калибровка: не назначена")
+        else:
+            self.calibration_status_label.setText("Калибровка: назначена")
+        self.select_calibration_button.setEnabled(
+            self._calibration_store is not None
+            and self._selected_microphone is not None
+            and bool(self._selected_microphone.serial_number)
+        )
+        self._update_measurement_preparation_environment()
+
+    def _on_measurement_mode_changed(self, *_args: object) -> None:
+        mode = self.measurement_mode_combo.currentData()
+        self.measurement_preparation_panel.set_mode(mode)
+        self._update_measurement_preparation_environment()
+        self.measurement_preflight_label.setText(
+            "Режим изменён. Подтверждения предыдущего режима сброшены; выполните новую подготовку."
+        )
+
+    def _update_measurement_preparation_environment(self) -> None:
+        microphone = self._selected_microphone_descriptor()
+        self.measurement_preparation_panel.set_environment(
+            usb_microphone_selected=microphone is not None,
+            calibration_verified=self._selected_calibration is not None,
+        )
+
+    def _on_output_device_changed(self, *_args: object) -> None:
+        self.measurement_preparation_panel.invalidate_acoustic_preflight()
+        self.measurement_preparation_panel.invalidate_format_compatibility()
+        self._update_measurement_preparation_environment()
+
+    def _run_acoustic_preflight(self) -> None:
+        if self._acoustic_preflight_task is not None and self._acoustic_preflight_task.is_running:
+            return
+        microphone = self._selected_microphone_descriptor()
+        output_id = self.audio_output_combo.currentData()
+        output = next((item for item in self._known_outputs if item.device_id == output_id), None)
+        if microphone is None or output is None:
+            QMessageBox.warning(
+                self, "Акустический preflight",
+                "Сначала выберите обнаруженный USB-микрофон и выход, подключённый к DSP.",
+            )
+            return
+        if self._selected_calibration is None:
+            QMessageBox.warning(
+                self, "Акустический preflight",
+                "Сначала назначьте калибровочный файл выбранному USB-микрофону и ориентации.",
+            )
+            return
+        profile = detect_usb_microphone_profile(microphone)
+        common_rates = sorted(
+            set(microphone.sample_rates_hz).intersection(output.sample_rates_hz)
+        )
+        preferred_rate = profile.native_sample_rate_hz if profile is not None else 48_000
+        if preferred_rate not in common_rates:
+            preferred_rate = next(
+                (rate for rate in (48_000, 44_100, 96_000, 88_200) if rate in common_rates),
+                common_rates[-1] if common_rates else 0,
+            )
+        if preferred_rate < 8_000:
+            QMessageBox.warning(
+                self, "Акустический preflight",
+                "У выбранного USB-микрофона и выхода нет общей поддерживаемой частоты дискретизации.",
+            )
+            return
+        output_channels = min(2, output.output_channels)
+        orientation_key = self.calibration_orientation_combo.currentData()
+        orientation_degrees = {"0deg": 0, "90deg": 90}.get(orientation_key)
+        if orientation_degrees is None:
+            QMessageBox.warning(
+                self, "Акустический preflight",
+                "Неизвестная ориентация калибровки USB-микрофона.",
+            )
+            return
+        calibration_hash = self._selected_calibration.assignment.sha256
+        accepted = QMessageBox.question(
+            self,
+            "Проверка акустического тракта",
+            "Будет выполнена запись фонового шума, затем по очереди воспроизведётся "
+            "Программа запишет фон, затем автоматически подберёт уровень периодического розового шума "
+            "для каждого выходного канала (старт −30 dBFS, безопасный диапазон −48…−12 dBFS). "
+            "Меняется только цифровой уровень тестового сигнала. Громкость Windows, DSP и усилителя "
+            "не изменяется; аппаратное усиление USB-микрофона не меняется. Установите заранее "
+            "безопасную громкость, остановите музыку и не трогайте регуляторы до завершения. Продолжить?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
+            QMessageBox.StandardButton.Cancel,
+        )
+        if accepted is not QMessageBox.StandardButton.Yes:
+            return
+
+        self.measurement_preparation_panel.invalidate_acoustic_preflight()
+        microphone_port = self._usb_microphone_port
+        output_port = self._audio_output_port
+
+        def operation(cancel_event):
+            def run_probe(channel: int, level_dbfs: float):
+                if cancel_event.is_set():
+                    raise RuntimeError("Автонастройка уровня отменена.")
+                session = OpenMeasurementAudioSession(
+                    microphone_port, output_port
+                ).execute(
+                    microphone_id=microphone.device_id,
+                    output_id=output.device_id,
+                    sample_rate_hz=preferred_rate,
+                    microphone_channel=0,
+                    output_channels=output_channels,
+                    block_size_frames=1_024,
+                )
+                try:
+                    return RunAcousticPreflight().execute(
+                        session,
+                        active_output_channel=channel,
+                        analog_gain_db=None,
+                        calibration_file_sha256=calibration_hash,
+                        orientation_degrees=orientation_degrees,
+                        background_duration_seconds=5.0,
+                        active_duration_seconds=8.0,
+                        probe_level_dbfs=level_dbfs,
+                        required_margin_db=30.0,
+                        working_band_hz=(20.0, min(20_000.0, preferred_rate / 2.0)),
+                        block_size_frames=1_024,
+                        segment_length_samples=65_536,
+                        hop_length_samples=32_768,
+                        reject_clipping=False,
+                    )
+                finally:
+                    session.close()
+
+            return AutoLevelSetup().execute(tuple(range(output_channels)), run_probe)
+
+        self.run_acoustic_preflight_button.setEnabled(False)
+        self.run_acoustic_preflight_button.setText("Выполняется акустический тест…")
+        self.usb_microphone_combo.setEnabled(False)
+        self.audio_output_combo.setEnabled(False)
+        self.measurement_preflight_button.setEnabled(False)
+        self.measurement_mode_combo.setEnabled(False)
+        self.calibration_orientation_combo.setEnabled(False)
+        self.select_calibration_button.setEnabled(False)
+        self.refresh_audio_devices_button.setEnabled(False)
+        self._acoustic_preflight_task = MeasurementTask(operation, parent=self)
+        self._acoustic_preflight_task.completed.connect(self._on_acoustic_preflight_completed)
+        self._acoustic_preflight_task.failed.connect(self._on_acoustic_preflight_failed)
+        self._acoustic_preflight_task.finished.connect(self._on_acoustic_preflight_finished)
+        self._acoustic_preflight_task.start()
+
+    def _on_acoustic_preflight_completed(self, results: object) -> None:
+        if not isinstance(results, AutoLevelSetupResult):
+            self._on_acoustic_preflight_failed("Получен неизвестный формат результата Auto Level Setup.")
+            return
+        passed = results.passed
+        details = [
+            (
+                f"канал {item.output_channel + 1}: PASS, тест {item.playback_level_dbfs:g} dBFS, "
+                f"пик записи {item.recording_peak_dbfs:g} dBFS, RMS {item.recording_rms_dbfs:g} dBFS, "
+                f"запас {item.headroom_db:.1f} dB, SNR-полосы "
+                f"{item.valid_snr_bands}/{item.total_snr_bands}, попыток {item.attempts}"
+            )
+            for item in results.channels
+        ]
+        summary = (
+            "Auto Level Setup пройден. Уровень тестового сигнала подобран отдельно для каждого "
+            "выходного канала. Аппаратное усиление микрофона не обнаружено/не изменялось. "
+            "Подтвердите ниже, что сигнал слышен из нужных динамиков. "
+            + " ".join(details)
+            if passed
+            else "Auto Level Setup не пройден. " + " ".join(details)
+        )
+        self.measurement_preparation_panel.set_acoustic_preflight(passed, summary)
+        self._update_measurement_preparation_environment()
+        self.measurement_preflight_label.setText(summary)
+
+    def _on_acoustic_preflight_failed(self, message: str) -> None:
+        self.measurement_preparation_panel.set_acoustic_preflight(
+            False, f"Акустический preflight завершился ошибкой: {message}"
+        )
+        self.measurement_preflight_label.setText(
+            f"Акустический preflight не пройден: {message}"
+        )
+
+    def _on_acoustic_preflight_finished(self) -> None:
+        self.run_acoustic_preflight_button.setEnabled(True)
+        self.run_acoustic_preflight_button.setText("Повторить Auto Level Setup")
+        self.usb_microphone_combo.setEnabled(True)
+        self.audio_output_combo.setEnabled(True)
+        self.measurement_preflight_button.setEnabled(True)
+        self.measurement_mode_combo.setEnabled(True)
+        self.calibration_orientation_combo.setEnabled(True)
+        self.select_calibration_button.setEnabled(
+            self._calibration_store is not None
+            and self._selected_microphone is not None
+            and bool(self._selected_microphone.serial_number)
+        )
+        self.refresh_audio_devices_button.setEnabled(True)
+
+    def _check_measurement_compatibility(self) -> None:
+        microphone = self._selected_microphone_descriptor()
+        output_id = self.audio_output_combo.currentData()
+        output = next((item for item in self._known_outputs if item.device_id == output_id), None)
+        if microphone is None or output is None:
+            self.measurement_preparation_panel.set_format_compatibility(False)
+            self.measurement_preflight_label.setText(
+                "Выберите обнаруженный USB-микрофон и выход воспроизведения."
+            )
+            return
+        mode = self.measurement_mode_combo.currentData()
+        calibration_range = (
+            (
+                self._selected_calibration.assignment.minimum_frequency_hz,
+                self._selected_calibration.assignment.maximum_frequency_hz,
+            )
+            if self._selected_calibration is not None else None
+        )
+        if mode == "mmm":
+            report = validate_mmm_compatibility(
+                microphone, output, MmmSettings(),
+                calibration_loaded=self._selected_calibration is not None,
+                calibration_range_hz=calibration_range,
+            )
+        else:
+            report = validate_sweep_compatibility(
+                microphone, output, SweepSettings(),
+                calibration_loaded=self._selected_calibration is not None,
+                calibration_range_hz=calibration_range,
+            )
+        details = list(report.errors) + list(report.warnings)
+        if report.errors:
+            headline = "Формат несовместим — измерение запускать нельзя."
+        elif report.warnings:
+            headline = "Формат совместим, но есть предупреждения."
+        else:
+            headline = "Формат совместим."
+        self.measurement_preparation_panel.set_format_compatibility(not report.errors)
+        self.measurement_preflight_label.setText(
+            headline + (" " + " ".join(details) if details else "")
+            + " Потоки ещё не открыты; уровни, синхронизация и фактический захват не проверены."
+        )
+        self.audio_devices_detail_label.setToolTip(
+            "Предварительная проверка формата не заменяет проверку уровней и аппаратный тест."
+        )
+
+    def _start_measurement_run(self, mode: str) -> None:
+        """Run the real USB acquisition path; readiness checklists are advisory only."""
+        if (
+            (self._measurement_task is not None and self._measurement_task.is_running)
+            or (self._acoustic_preflight_task is not None and self._acoustic_preflight_task.is_running)
+        ):
+            return
+        microphone = self._selected_microphone_descriptor()
+        output_id = self.audio_output_combo.currentData()
+        output = next((item for item in self._known_outputs if item.device_id == output_id), None)
+        if microphone is None or output is None:
+            QMessageBox.warning(
+                self, "Измерение",
+                "Для аппаратного теста выберите обнаруженный USB-микрофон и выход воспроизведения. "
+                "Если микрофон не появился в списке, обновите устройства и проверьте USB-подключение/драйвер.",
+            )
+            return
+        profile = detect_usb_microphone_profile(microphone)
+        common_rates = sorted(set(microphone.sample_rates_hz).intersection(output.sample_rates_hz))
+        preferred_rate = profile.native_sample_rate_hz if profile is not None else 48_000
+        if preferred_rate not in common_rates:
+            preferred_rate = next((rate for rate in (48_000, 44_100, 96_000, 88_200) if rate in common_rates), 0)
+        required_outputs = 2 if mode == "sweep" else min(2, output.output_channels)
+        if preferred_rate < 8_000 or output.output_channels < required_outputs:
+            QMessageBox.warning(
+                self, "Измерение",
+                f"Невозможно открыть тракт: нет общей частоты дискретизации или недостаточно выходных каналов. "
+                f"Микрофон: {microphone.sample_rates_hz}; выход: {output.sample_rates_hz}, "
+                f"каналов: {output.output_channels}.",
+            )
+            return
+        if mode == "sweep":
+            accepted = QMessageBox.question(
+                self, "Запуск Sweep",
+                "Sweep воспроизводит тестовый свип через оба выходных канала. "
+                "Жёстко закрепите микрофон в одной точке и не перемещайте его до завершения. "
+                "Убедитесь, что громкость безопасна. Калибровка и предварительная проверка маршрутизации "
+                "не обязательны для запуска, но их отсутствие будет отмечено в результате. Продолжить?",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
+                QMessageBox.StandardButton.Cancel,
+            )
+        else:
+            accepted = QMessageBox.question(
+                self, "Запуск MMM",
+                "MMM воспроизводит периодический розовый шум. Во время записи плавно перемещайте USB-микрофон "
+                "в зоне головы слушателя, проходя область обоих ушей. Убедитесь, что громкость безопасна. "
+                "Калибровка и предварительная проверка маршрутизации не обязательны для запуска, "
+                "но их отсутствие будет отмечено в результате. Продолжить?",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
+                QMessageBox.StandardButton.Cancel,
+            )
+        if accepted is not QMessageBox.StandardButton.Yes:
+            return
+
+        microphone_port, output_port = self._usb_microphone_port, self._audio_output_port
+        microphone_id, output_device_id = microphone.device_id, output.device_id
+        orientation = {"0deg": 0, "90deg": 90}.get(self.calibration_orientation_combo.currentData())
+        calibration_hash = (
+            self._selected_calibration.assignment.sha256
+            if self._selected_calibration is not None else None
+        )
+
+        def operation(cancel_event):
+            if cancel_event.is_set():
+                raise RuntimeError("Измерение отменено до открытия аудиопотоков.")
+            session = OpenMeasurementAudioSession(microphone_port, output_port).execute(
+                microphone_id=microphone_id,
+                output_id=output_device_id,
+                sample_rate_hz=preferred_rate,
+                microphone_channel=0,
+                output_channels=required_outputs,
+                block_size_frames=1_024,
+            )
+            try:
+                if mode == "mmm":
+                    settings = MmmSettings(
+                        acquisition=MeasurementSettings(sample_rate_hz=preferred_rate, output_channel=0),
+                        duration_seconds=10.0,
+                        segment_length_samples=65_536,
+                        hop_length_samples=4_096,
+                        window_type="rectangular",
+                    )
+                    stimulus = CreateMmmStimulus().execute(settings, speaker_class="wideband")
+                    acquisition = RunPeriodicAcquisition().execute(
+                        session, stimulus.periodic_samples,
+                        duration_seconds=stimulus.measurement_duration_seconds,
+                        block_size_frames=1_024,
+                        active_output_channel=0,
+                        calibration_file_sha256=calibration_hash,
+                        orientation_degrees=orientation,
+                    )
+                    try:
+                        analyzed = AnalyzeAcquiredMmm().execute(acquisition, stimulus, settings)
+                        return {"mode": "mmm", "acquisition": acquisition, "analysis": analyzed.analysis}
+                    except (ValueError, RuntimeError) as exc:
+                        return {"mode": "mmm", "acquisition": acquisition, "analysis_error": str(exc)}
+                settings = SweepSettings(
+                    sample_rate_hz=preferred_rate,
+                    end_frequency_hz=min(20_000.0, preferred_rate * 0.45),
+                    marker_end_hz=min(12_000.0, preferred_rate * 0.40),
+                )
+                stimulus = CreateSweepStimulus().execute(settings)
+                acquisition = RunSweepAcquisition().execute(
+                    session, stimulus,
+                    block_size_frames=1_024,
+                    active_output_channels=(0, 1),
+                )
+                session_id = str(uuid4())
+                try:
+                    analysis = AnalyzeAcquiredSweep().execute(
+                        acquisition, stimulus,
+                        timing_reference_id=f"{output_device_id}:stereo-marker",
+                        timing_session_id=session_id,
+                    )
+                    return {"mode": "sweep", "acquisition": acquisition, "analysis": analysis}
+                except (ValueError, RuntimeError) as exc:
+                    return {"mode": "sweep", "acquisition": acquisition, "analysis_error": str(exc)}
+            finally:
+                session.close()
+
+        for control in (
+            self.run_mmm_button, self.run_sweep_button, self.run_acoustic_preflight_button,
+            self.usb_microphone_combo, self.audio_output_combo, self.refresh_audio_devices_button,
+            self.measurement_mode_combo, self.calibration_orientation_combo,
+            self.select_calibration_button, self.measurement_preflight_button,
+        ):
+            control.setEnabled(False)
+        self.measurement_preflight_label.setText(f"Выполняется реальный USB-захват {mode.upper()}…")
+        self._measurement_task = MeasurementTask(operation, parent=self)
+        self._measurement_task.completed.connect(self._on_measurement_run_completed)
+        self._measurement_task.failed.connect(self._on_measurement_run_failed)
+        self._measurement_task.finished.connect(self._on_measurement_run_finished)
+        self._measurement_task.start()
+
+    def _on_measurement_run_completed(self, result: object) -> None:
+        if not isinstance(result, dict) or "acquisition" not in result:
+            self._on_measurement_run_failed("Получен неизвестный формат результата измерения.")
+            return
+        acquisition = result["acquisition"]
+        mode = result.get("mode", "unknown")
+        if mode == "mmm":
+            self._measurement_arrays["last_mmm_capture"] = acquisition.measured_samples
+            metrics = acquisition.capture_level_metrics
+            analysis = result.get("analysis")
+            summary = (
+                f"MMM: USB-захват завершён. {acquisition.sample_rate_hz} Hz, "
+                f"{acquisition.measured_samples.size} отсчётов, пик {metrics.peak_dbfs:.1f} dBFS, "
+                f"RMS {metrics.rms_dbfs:.1f} dBFS, запас {metrics.headroom_db:.1f} dB. "
+            )
+            if analysis is not None:
+                summary += f"АЧХ рассчитана: {analysis.frequencies_hz.size} частотных точек."
+            else:
+                summary += "Захват сохранён в оперативной сессии, но анализ отклонён: " + result.get("analysis_error", "неизвестная причина")
+        else:
+            self._measurement_arrays["last_sweep_capture"] = acquisition.recording_samples
+            analysis = result.get("analysis")
+            metrics = acquisition.capture_level_metrics
+            summary = (
+                f"Sweep: USB-захват завершён. {acquisition.sample_rate_hz} Hz, "
+                f"{acquisition.recording_samples.size} отсчётов, пик {metrics.peak_dbfs:.1f} dBFS, "
+                f"RMS {metrics.rms_dbfs:.1f} dBFS, запас {metrics.headroom_db:.1f} dB. "
+            )
+            if analysis is not None:
+                summary += (
+                    f"IR рассчитана: {analysis.impulse_response.size} отсчётов; "
+                    f"clock drift {analysis.clock_drift_ppm:.1f} ppm."
+                )
+            else:
+                summary += "Захват сохранён в оперативной сессии, анализ отклонён: " + result.get("analysis_error", "неизвестная причина")
+        self.measurement_preflight_label.setText(summary)
+        QMessageBox.information(self, "Результат измерения", summary)
+
+    def _on_measurement_run_failed(self, message: str) -> None:
+        self.measurement_preflight_label.setText(f"Измерение завершилось ошибкой: {message}")
+        QMessageBox.warning(self, "Ошибка измерения", message)
+
+    def _on_measurement_run_finished(self) -> None:
+        for control in (
+            self.run_mmm_button, self.run_sweep_button, self.run_acoustic_preflight_button,
+            self.usb_microphone_combo, self.audio_output_combo, self.refresh_audio_devices_button,
+            self.measurement_mode_combo, self.calibration_orientation_combo,
+            self.measurement_preflight_button,
+        ):
+            control.setEnabled(True)
+        self.select_calibration_button.setEnabled(
+            self._calibration_store is not None
+            and self._selected_microphone is not None
+            and bool(self._selected_microphone.serial_number)
+        )
+
+    def _select_microphone_calibration(self) -> None:
+        microphone = self._selected_microphone_descriptor()
+        if microphone is None or self._calibration_store is None:
+            return
+        if not microphone.serial_number:
+            QMessageBox.warning(
+                self, "Калибровка микрофона",
+                "Windows не предоставила проверенный серийный номер USB-устройства. "
+                "Автоматическая привязка файла небезопасна."
+            )
+            return
+        filename, _ = QFileDialog.getOpenFileName(
+            self, "Выбрать файл калибровки микрофона", "",
+            "Файлы калибровки (*.txt *.csv *.frd);;Все файлы (*.*)",
+        )
+        if not filename:
+            return
+        orientation = self.calibration_orientation_combo.currentData()
+        try:
+            assignment = self._calibration_store.register(
+                microphone, orientation, filename
+            )
+        except Exception as exc:
+            QMessageBox.critical(
+                self, "Не удалось назначить калибровку",
+                f"{type(exc).__name__}: {exc}",
+            )
+            return
+        QMessageBox.information(
+            self, "Калибровка назначена",
+            f"Файл привязан к {microphone.name}, S/N {microphone.serial_number}, "
+            f"ориентация {orientation}. SHA-256: {assignment.sha256[:16]}…",
+        )
+        self._update_calibration_status()
+
+    def selected_audio_device_ids(self) -> tuple[str | None, str | None]:
+        """Return currently selected device IDs without opening audio streams."""
+        return (
+            self.usb_microphone_combo.currentData(),
+            self.audio_output_combo.currentData(),
+        )
+
+    def _build_table_page(self, heading: str, columns: tuple[str, ...]) -> QWidget:
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        title = QLabel(heading)
+        title.setObjectName("pageTitle")
+        layout.addWidget(title)
+        table = QTableWidget(0, len(columns))
+        table.setHorizontalHeaderLabels(list(columns))
+        table.setAlternatingRowColors(True)
+        table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        table.horizontalHeader().setStretchLastSection(True)
+        layout.addWidget(table, 1)
+        if heading == "Измерения":
+            self.measurements_table = table
+        elif heading == "DSP-профили":
+            self.profiles_table = table
+        else:
+            self.targets_table = table
+        return page
+
+    def _build_assistant_page(self) -> QWidget:
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        if self._assistant_service_factory is None:
+            title = QLabel("AI-ассистент")
+            title.setObjectName("appTitle")
+            layout.addWidget(title)
+            message = QLabel(
+                "Сервис AI-диалога не подключён в этой сборке. На Windows он использует "
+                "выбранного облачного провайдера и требует отдельного согласия перед отправкой."
+            )
+            message.setWordWrap(True)
+            message.setAlignment(Qt.AlignmentFlag.AlignTop)
+            layout.addWidget(message)
+            layout.addStretch(1)
+            return page
+        try:
+            from awavesq.ui.assistant_conversation import AssistantConversationWidget
+
+            self.assistant_widget = AssistantConversationWidget(
+                self._assistant_service_factory()
+            )
+        except Exception as exc:
+            title = QLabel("AI-ассистент недоступен")
+            title.setObjectName("appTitle")
+            message = QLabel(f"Не удалось создать сервис: {type(exc).__name__}")
+            message.setWordWrap(True)
+            layout.addWidget(title)
+            layout.addWidget(message)
+            layout.addStretch(1)
+            self.assistant_widget = None
+            return page
+        layout.addWidget(self.assistant_widget)
+        return page
+
+    @property
+    def active_project(self) -> Project | None:
+        return self._project
+
+    @property
+    def project_path(self) -> Path | None:
+        return self._project_path
+
+    def _new_project_dialog(self) -> None:
+        name, accepted = QInputDialog.getText(self, "Новый проект", "Название проекта:")
+        if not accepted:
+            return
+        if not name.strip():
+            QMessageBox.warning(self, "AwaveSQ", "Название проекта не может быть пустым.")
+            return
+        if not self._confirm_discard_changes():
+            return
+        self._set_project(Project(name=name.strip()), {}, None, dirty=True)
+
+    def _open_dialog(self) -> None:
+        filename, _ = QFileDialog.getOpenFileName(
+            self, "Открыть проект", "", "AwaveSQ project (*.awavesq)"
+        )
+        if filename and self._confirm_discard_changes():
+            self._open_from_path(Path(filename))
+
+    def _open_from_path(self, path: Path) -> bool:
+        try:
+            project, arrays = self._storage.load(path)
+        except Exception as exc:
+            QMessageBox.critical(self, "Не удалось открыть проект", str(exc))
+            return False
+        self._set_project(project, arrays, path, dirty=False)
+        return True
+
+    def _save_dialog(self) -> None:
+        if self._project is None:
+            QMessageBox.information(self, "AwaveSQ", "Сначала создайте или откройте проект.")
+            return
+        path = self._project_path
+        if path is None:
+            filename, _ = QFileDialog.getSaveFileName(
+                self,
+                "Сохранить проект",
+                f"{self._project.name}.awavesq",
+                "AwaveSQ project (*.awavesq)",
+            )
+            if not filename:
+                return
+            path = Path(filename)
+            if path.suffix.lower() != ".awavesq":
+                path = path.with_suffix(".awavesq")
+        if self._save_to_path(path):
+            self.status.setText(f"Сохранено: {path}")
+
+    def _save_to_path(self, path: Path) -> bool:
+        if self._project is None:
+            return False
+        try:
+            self._storage.save(self._project, self._measurement_arrays, path)
+        except Exception as exc:
+            QMessageBox.critical(self, "Не удалось сохранить проект", str(exc))
+            return False
+        self._project_path = path
+        self._dirty = False
+        self._refresh()
+        return True
+
+    def _set_project(
+        self,
+        project: Project,
+        arrays: dict[str, np.ndarray],
+        path: Path | None,
+        *,
+        dirty: bool = False,
+    ) -> None:
+        self._project = project
+        self._project_session.set_active_project(project)
+        self._measurement_arrays = arrays
+        self._project_path = path
+        self._dirty = dirty
+        self._refresh()
+
+    def _confirm_discard_changes(self) -> bool:
+        if not self._dirty:
+            return True
+        answer = QMessageBox.question(
+            self,
+            "Несохранённый проект",
+            "Текущий проект ещё не сохранён. Продолжить без сохранения?",
+            QMessageBox.StandardButton.Discard | QMessageBox.StandardButton.Cancel,
+            QMessageBox.StandardButton.Cancel,
+        )
+        return answer is QMessageBox.StandardButton.Discard
+
+    def _refresh(self) -> None:
+        project = self._project
+        has_project = project is not None
+        self.save_button.setEnabled(has_project)
+        if not has_project:
+            self.project_heading.setText("Проект не открыт")
+            self.project_description.setText(
+                "Создайте новый проект или откройте существующий файл .awavesq."
+            )
+            for label in self.summary_labels.values():
+                label.setText("—")
+            self.project_details.setText("Нет активного проекта.")
+            for table in (self.measurements_table, self.profiles_table, self.targets_table):
+                table.setRowCount(0)
+            self.status.setText("Проект не открыт")
+            return
+
+        assert project is not None
+        self.project_heading.setText(project.name)
+        self.project_description.setText(
+            f"Создан: {project.created_at}    Изменён: {project.modified_at}"
+        )
+        self.summary_labels["measurements"].setText(str(len(project.measurements)))
+        self.summary_labels["profiles"].setText(str(len(project.dsp_profiles)))
+        self.summary_labels["targets"].setText(str(len(project.target_curves)))
+        self.summary_labels["autoeq"].setText(str(len(project.autoeq_results)))
+        self.project_details.setText(
+            f"ID проекта: {project.project_id}\n"
+            f"Версия схемы: {project.schema_version}\n"
+            f"Массивов измерений загружено: {len(self._measurement_arrays)}\n"
+            f"Путь: {self._project_path or 'ещё не сохранён'}\n\n"
+            "Пока нет подключённого аудиозахвата. Открытие и сохранение архивов "
+            ".awavesq работают через существующий слой хранения."
+        )
+
+        self.measurements_table.setRowCount(len(project.measurements))
+        for row, item in enumerate(project.measurements):
+            values = (
+                item.name,
+                item.kind,
+                f"{item.sample_rate_hz:,} Hz".replace(",", " "),
+                str(item.sample_count),
+                str(item.channel_count),
+            )
+            self._set_table_row(self.measurements_table, row, values)
+
+        self.profiles_table.setRowCount(len(project.dsp_profiles))
+        for row, profile in enumerate(project.dsp_profiles):
+            values = (
+                profile.name,
+                f"{profile.sample_rate_hz:,} Hz".replace(",", " "),
+                str(len(profile.channels)),
+                str(sum(len(ch.eq_bands) for ch in profile.channels)),
+                str(sum(len(ch.shelf_bands) for ch in profile.channels)),
+                str(sum(len(ch.all_pass_bands) for ch in profile.channels)),
+            )
+            self._set_table_row(self.profiles_table, row, values)
+
+        self.targets_table.setRowCount(len(project.target_curves))
+        for row, curve in enumerate(project.target_curves):
+            values = (
+                curve.name,
+                str(len(curve.frequencies_hz)),
+                f"{curve.frequencies_hz[0]:g}–{curve.frequencies_hz[-1]:g} Hz",
+                f"{min(curve.levels_db):g}–{max(curve.levels_db):g} dB",
+            )
+            self._set_table_row(self.targets_table, row, values)
+        state = " — есть несохранённые изменения" if self._dirty else ""
+        self.status.setText(
+            f"Открыт проект «{project.name}»"
+            + (f" — {self._project_path}" if self._project_path else " — не сохранён")
+            + state
+        )
+
+    @staticmethod
+    def _set_table_row(table: QTableWidget, row: int, values: tuple[str, ...]) -> None:
+        for column, value in enumerate(values):
+            table.setItem(row, column, QTableWidgetItem(value))
+
+    def _open_provider_settings(self) -> None:
+        if self._provider_settings_factory is None:
+            QMessageBox.information(
+                self,
+                "Настройки AI-провайдеров",
+                "Сервис настроек AI-провайдеров не подключён в этой сборке.",
+            )
+            return
+        try:
+            from awavesq.ui.ai_provider_settings import CloudProviderSettingsWidget
+
+            service = self._provider_settings_factory()
+        except Exception as exc:
+            QMessageBox.warning(
+                self,
+                "Настройки AI-провайдеров",
+                f"Окно настроек недоступно: {exc}",
+            )
+            return
+        if self._provider_window is not None:
+            self._provider_window.close()
+        self._provider_window = CloudProviderSettingsWidget(service)
+        self._provider_window.setWindowTitle("AwaveSQ — AI-провайдеры")
+        self._provider_window.show()
