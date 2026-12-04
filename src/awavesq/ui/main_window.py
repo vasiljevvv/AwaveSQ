@@ -2176,9 +2176,82 @@ class AwaveSQMainWindow(QMainWindow):
         combo.setCurrentIndex(selected_index if selected_index >= 0 else 0)
         combo.blockSignals(blocked)
         task_running = self._measurement_task is not None and self._measurement_task.is_running
-        enabled = self.measurement_mode_combo.currentData() == "mmm" and not task_running
+        enabled = self.measurement_mode_combo.currentData() in ("mmm", "sweep") and not task_running
         self.measurement_speaker_label.setEnabled(enabled)
         combo.setEnabled(enabled)
+        self._refresh_sweep_reference_speaker_options()
+
+    def _refresh_sweep_reference_speaker_options(self) -> None:
+        combo = self.sweep_reference_speaker_combo
+        previous = combo.currentData()
+        blocked = combo.blockSignals(True)
+        combo.clear()
+        self._sweep_reference_speaker_options.clear()
+        project = self._project
+        configuration = project.system_configuration if project is not None else None
+        speakers = (
+            [
+                speaker for speaker in configuration.speakers
+                if speaker.enabled and speaker.side.value in ("left", "right")
+            ]
+            if configuration is not None else []
+        )
+        preferred_key: str | None = None
+        if speakers:
+            position_labels = {
+                "front_pillar": "стойка",
+                "front_door": "передняя дверь",
+                "rear_door": "задняя дверь",
+                "trunk": "багажник",
+            }
+            type_labels = {
+                "fullrange": "широкополосный",
+                "tweeter": "твитер",
+                "midbass": "мидбас",
+                "coaxial": "коаксиал",
+                "subwoofer": "сабвуфер",
+            }
+            for speaker in speakers:
+                channels = "/".join(str(channel) for channel in speaker.dsp_channel_ids)
+                side_label = "R" if speaker.side.value == "right" else "L"
+                label = (
+                    f"{speaker.name} · {position_labels[speaker.position.value]} "
+                    f"{side_label} · {type_labels[speaker.speaker_type.value]} · DSP {channels}"
+                )
+                key = f"reference:{speaker.speaker_id}"
+                self._sweep_reference_speaker_options[key] = (
+                    speaker.speaker_id, speaker.name, speaker.side.value
+                )
+                combo.addItem(label, key)
+                if (
+                    speaker.side.value == "right"
+                    and speaker.position.value == "front_pillar"
+                    and speaker.speaker_type.value == "fullrange"
+                ):
+                    preferred_key = key
+            if preferred_key is None:
+                preferred_key = next(
+                    (
+                        key for key, value in self._sweep_reference_speaker_options.items()
+                        if value[2] == "right"
+                    ),
+                    combo.itemData(0),
+                )
+        else:
+            for label, side in (("Правый выход", "right"), ("Левый выход", "left")):
+                key = f"channel:{side}"
+                self._sweep_reference_speaker_options[key] = (None, label, side)
+                combo.addItem(f"{label} · без конфигурации", key)
+            preferred_key = "channel:right"
+        selected_key = previous if combo.findData(previous) >= 0 else preferred_key
+        selected_index = combo.findData(selected_key) if selected_key is not None else 0
+        combo.setCurrentIndex(selected_index if selected_index >= 0 else 0)
+        combo.blockSignals(blocked)
+        task_running = self._measurement_task is not None and self._measurement_task.is_running
+        enabled = self.measurement_mode_combo.currentData() == "sweep" and not task_running
+        self.sweep_reference_speaker_label.setEnabled(enabled)
+        combo.setEnabled(enabled)
+        self.new_sweep_session_button.setEnabled(enabled)
 
     def _refresh(self) -> None:
         self._refresh_measurement_speaker_options()
