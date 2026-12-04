@@ -52,7 +52,6 @@ class DspEqExportPanel(QWidget):
         self.confirm_mapping_checkbox = QCheckBox(
             "Подтверждаю, что выбранный динамик соответствует исходному измерению"
         )
-        self.confirm_mapping_checkbox.setWordWrap(True)
         layout.addWidget(self.confirm_mapping_checkbox)
         self.status_label = QLabel("Откройте проект с сохранённым результатом AutoEQ.")
         self.status_label.setWordWrap(True)
