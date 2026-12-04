@@ -10,8 +10,8 @@ from dataclasses import dataclass
 import math
 from typing import Iterable
 
-from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QMouseEvent, QPainter, QPainterPath, QPen, QWheelEvent
+from PySide6.QtCore import QEvent, QPointF, QRectF, Qt
+from PySide6.QtGui import QColor, QMouseEvent, QPaintEvent, QPainter, QPainterPath, QPen, QWheelEvent
 from PySide6.QtWidgets import QSizePolicy, QWidget
 
 
@@ -26,13 +26,18 @@ class FrequencyTrace:
     color: str = "#55b6f6"
 
     def __post_init__(self) -> None:
-        count = len(self.frequency_hz)
-        if count < 2 or len(self.level_db) != count or len(self.valid_mask) != count:
+        frequencies = tuple(float(value) for value in self.frequency_hz)
+        levels = tuple(float(value) for value in self.level_db)
+        validity = tuple(bool(value) for value in self.valid_mask)
+        object.__setattr__(self, "frequency_hz", frequencies)
+        object.__setattr__(self, "level_db", levels)
+        object.__setattr__(self, "valid_mask", validity)
+
+        count = len(frequencies)
+        if count < 2 or len(levels) != count or len(validity) != count:
             raise ValueError("Trace arrays must have equal lengths of at least two points.")
         previous = 0.0
-        for frequency, level, valid in zip(
-            self.frequency_hz, self.level_db, self.valid_mask, strict=True
-        ):
+        for frequency, level, valid in zip(frequencies, levels, validity, strict=True):
             if not math.isfinite(frequency) or frequency <= previous:
                 raise ValueError("Trace frequencies must be finite, positive and increasing.")
             if valid and not math.isfinite(level):
@@ -40,7 +45,8 @@ class FrequencyTrace:
             previous = frequency
         if not self.label.strip():
             raise ValueError("Trace label must not be empty.")
-        QColor(self.color)
+        if not QColor(self.color).isValid():
+            raise ValueError("Trace color must be a valid Qt color.")
 
 
 class FrequencyResponsePlot(QWidget):
@@ -129,7 +135,7 @@ class FrequencyResponsePlot(QWidget):
             * rect.height()
         )
 
-    def paintEvent(self, event: object) -> None:
+    def paintEvent(self, event: QPaintEvent) -> None:
         del event
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
@@ -251,7 +257,7 @@ class FrequencyResponsePlot(QWidget):
         self.update()
         super().mouseMoveEvent(event)
 
-    def leaveEvent(self, event: object) -> None:
+    def leaveEvent(self, event: QEvent) -> None:
         self._cursor_position = None
         self.update()
         super().leaveEvent(event)
