@@ -128,3 +128,62 @@ def test_store_autoeq_result_rejects_missing_target_link() -> None:
         StoreAutoEqResult().execute(
             project, result, {source_id: np.zeros(16)}, source_id, str(uuid.uuid4())
         )
+
+def test_store_autoeq_result_preserves_invalid_frequency_gaps(tmp_path) -> None:
+    source_id = str(uuid.uuid4())
+    target_id = str(uuid.uuid4())
+    project = Project(
+        "AutoEQ invalid-bin session",
+        measurements=(
+            ProjectMeasurement(source_id, "MMM measurement", "mmm", 48_000, 32, 1),
+        ),
+        target_curves=(
+            ProjectTargetCurve(target_id, "Reference", (20.0, 20_000.0), (6.0, 2.0)),
+        ),
+    )
+    grid = np.geomspace(20.0, 20_000.0, 64)
+    measured = np.linspace(5.0, 1.0, 64)
+    target = np.linspace(6.0, 2.0, 64)
+    corrected = measured + 0.5
+    residual = corrected - target
+    valid_mask = np.ones(64, dtype=bool)
+    valid_mask[20:25] = False
+    measured[~valid_mask] = np.nan
+    corrected[~valid_mask] = np.nan
+    residual[~valid_mask] = np.nan
+    result = AutoEqResult(
+        frequencies_hz=grid,
+        measured_smoothed_db=measured,
+        target_db=target,
+        corrected_db=corrected,
+        residual_db=residual,
+        filters=(),
+        initial_rms_error_db=1.0,
+        final_rms_error_db=0.5,
+        peak_boost_db=0.5,
+        recommended_preamp_db=-0.5,
+        converged=True,
+        optimizer_evaluations=12,
+        valid_mask=valid_mask,
+    )
+
+    updated, arrays = StoreAutoEqResult().execute(
+        project, result, {source_id: np.zeros(32)}, source_id, target_id
+    )
+    stored = updated.autoeq_results[0]
+    response = arrays[stored.response_measurement_id]
+    assert stored.valid_mask == tuple(valid_mask)
+    assert response.shape == (64, 5)
+    assert np.all(np.isfinite(response))
+    assert np.all(response[~valid_mask, 1] == 0.0)
+    assert np.all(response[~valid_mask, 3:] == 0.0)
+    np.testing.assert_array_equal(response[valid_mask, 1], measured[valid_mask])
+
+    path = save_project(updated, arrays, tmp_path / "autoeq-invalid-bins.awavesq")
+    restored_project, restored_arrays = load_project(path)
+    restored = restored_project.autoeq_results[0]
+    assert restored.valid_mask == tuple(valid_mask)
+    np.testing.assert_array_equal(
+        restored_arrays[stored.response_measurement_id], response
+    )
+
