@@ -494,16 +494,14 @@ class WindowsAudioBackend:
                 if 0 <= hostapi_index < len(hostapis)
                 else "unknown"
             )
-            if "wasapi" not in hostapi_name.casefold():
-                continue
             name = str(device.get("name", ""))
             matches = [
                 endpoint for endpoint in usb_endpoints
-                if _audio_endpoint_names_match(name, endpoint.friendly_name)
+                if _pnp_endpoint_matches_audio_name(name, endpoint)
             ]
             lines.append(
                 f"PortAudio[{index}]: {name} | {channels} ch | {hostapi_name} | "
-                f"USB PnP name matches: {len(matches)}"
+                f"USB PnP identity matches: {len(matches)}"
             )
         if not usb_endpoints:
             lines.append("Reason: Windows PnP did not resolve an AudioEndpoint to a USB VID/PID parent.")
@@ -530,12 +528,28 @@ class WindowsAudioBackend:
         for index, device in enumerate(devices):
             channels = int(device.get("max_input_channels", 0))
             normalised_name = _normalise_name(str(device.get("name", "")))
-            if (
-                channels < 1
-                or not self._is_wasapi_device(device, hostapis)
-                or wasapi_input_names.count(normalised_name) != 1
-            ):
+            is_wasapi = self._is_wasapi_device(device, hostapis)
+            if channels < 1:
                 continue
+            if is_wasapi:
+                # Prefer the native WASAPI endpoint, but do not make WASAPI a
+                # hard requirement: older working builds exposed PortAudio MME
+                # and DirectSound inputs as well.
+                if wasapi_input_names.count(normalised_name) != 1:
+                    continue
+            else:
+                # A non-WASAPI alias is a fallback only when no WASAPI endpoint
+                # with the same name exists and the fallback name is unique.
+                all_input_names = [
+                    _normalise_name(str(item.get("name", "")))
+                    for item in devices
+                    if int(item.get("max_input_channels", 0)) > 0
+                ]
+                if (
+                    wasapi_input_names.count(normalised_name) > 0
+                    or all_input_names.count(normalised_name) != 1
+                ):
+                    continue
             matches = [
                 endpoint for endpoint in usb_endpoints
                 if _pnp_endpoint_matches_audio_name(
