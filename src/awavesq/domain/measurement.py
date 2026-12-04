@@ -29,6 +29,47 @@ class MeasurementSettings:
 
 
 @dataclass(frozen=True, slots=True)
+class MmmAveragingPreset:
+    """Reference MMM frame-count guidance; frames are not independent samples."""
+
+    minimum_segments: int
+    recommended_segments: int
+    maximum_segments: int
+
+    def __post_init__(self) -> None:
+        if not (1 <= self.minimum_segments <= self.recommended_segments <= self.maximum_segments):
+            raise ValueError("MMM averaging preset segment limits are inconsistent.")
+
+
+_MMM_AVERAGING_PRESETS = {
+    "wideband": MmmAveragingPreset(90, 100, 100),
+    "midrange": MmmAveragingPreset(70, 80, 80),
+    "midbass": MmmAveragingPreset(70, 80, 80),
+    "subwoofer": MmmAveragingPreset(40, 50, 50),
+}
+
+
+def mmm_averaging_preset(speaker_class: str) -> MmmAveragingPreset:
+    """Return recommended processed-frame counts for a driver class."""
+    try:
+        return _MMM_AVERAGING_PRESETS[speaker_class.strip().lower()]
+    except (AttributeError, KeyError) as exc:
+        raise ValueError("speaker_class must be wideband, midrange, midbass or subwoofer.") from exc
+
+
+def mmm_capture_duration_seconds(sample_rate_hz: int, segment_length_samples: int, hop_length_samples: int, segment_count: int) -> float:
+    """Exact capture duration needed to obtain N complete overlapping frames."""
+    values = (sample_rate_hz, segment_length_samples, hop_length_samples, segment_count)
+    if any(isinstance(value, bool) or not isinstance(value, int) for value in values):
+        raise TypeError("MMM timing parameters must be integers.")
+    if sample_rate_hz <= 0 or segment_length_samples <= 0 or hop_length_samples <= 0:
+        raise ValueError("MMM sample rate, segment and hop lengths must be positive.")
+    if hop_length_samples > segment_length_samples or segment_count < 1:
+        raise ValueError("MMM hop must not exceed segment length and count must be positive.")
+    required_samples = segment_length_samples + (segment_count - 1) * hop_length_samples
+    return required_samples / sample_rate_hz
+
+@dataclass(frozen=True, slots=True)
 class MmmSettings:
     """Settings specific to periodic-noise MMM acquisition and analysis."""
 
