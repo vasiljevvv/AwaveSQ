@@ -200,8 +200,8 @@ def test_backend_matches_wasapi_and_pnp_names_with_windows_wrappers(
             "enumerate": lambda self: (
                 _PnpEndpoint(
                     "Eversolo EM-01",
-                    r"SWD\\MMDEVAPI\\{EM01}",
-                    r"USB\\VID_1234&PID_5678\\EM01SERIAL",
+                    r"SWD\MMDEVAPI\{EM01}",
+                    r"USB\VID_1234&PID_5678\EM01SERIAL",
                     "Eversolo",
                     "EM-01",
                     "EM01SERIAL",
