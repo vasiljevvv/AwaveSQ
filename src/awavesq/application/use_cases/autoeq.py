@@ -7,6 +7,7 @@ from awavesq.core.autoeq import AutoEqResult, design_auto_eq
 from awavesq.core.target_curves import TargetCurve
 from awavesq.domain.autoeq import AutoEqSettings
 from awavesq.application.use_cases.mmm import MmmAnalysisResult
+from awavesq.application.use_cases.noise_preflight import NoisePreflightResult
 
 
 class AnalyzeAutoEq:
@@ -49,6 +50,18 @@ class AnalyzeAutoEq:
         if np.count_nonzero(measurement.valid_mask) < 16:
             raise ValueError(
                 "AutoEQ отклонён: в MMM недостаточно достоверных частотных точек."
+            )
+        noise = measurement.noise_preflight_result
+        if (
+            not isinstance(noise, NoisePreflightResult)
+            or not noise.passed
+            or noise.required_margin_db < 30.0
+            or noise.total_band_count < 1
+            or noise.valid_band_count != noise.total_band_count
+        ):
+            raise ValueError(
+                "AutoEQ отклонён: для MMM требуется успешный SNR preflight "
+                "с запасом не менее 30 dB во всех рабочих полосах."
             )
         return self.execute(
             measurement.frequencies_hz,
