@@ -337,3 +337,50 @@ def test_project_measurement_requires_complete_sweep_timing_identity() -> None:
             str(uuid.uuid4()), "MMM", "mmm", 48_000, 512, 1,
             timing_reference_id="right_cdt", timing_session_id="session-001",
         )
+
+
+
+def test_analysis_arrays_and_source_link_round_trip(tmp_path) -> None:
+    source_id = str(uuid.uuid4())
+    analysis_id = str(uuid.uuid4())
+    project = Project(
+        "analysis persistence",
+        measurements=(
+            ProjectMeasurement(source_id, "Sweep source", "sweep", 48_000, 32, 1),
+            ProjectMeasurement(
+                analysis_id, "Sweep response", "response", 48_000, 3, 6,
+                source_measurement_id=source_id,
+                data_role="sweep_analysis",
+                analysis_metadata_json='{"format":"awavesq.sweep-analysis.v1","clock_drift_ppm":2.5}',
+            ),
+        ),
+    )
+    arrays = {
+        source_id: np.zeros(32, dtype=np.float64),
+        analysis_id: np.array([
+            [20.0, -3.0, 0.1, 0.2, 1.0, 1.0],
+            [100.0, -1.0, 0.2, 0.1, 1.0, 1.0],
+            [1000.0, 0.0, 0.3, 0.0, 1.0, 0.0],
+        ]),
+    }
+    path = save_project(project, arrays, tmp_path / "analysis.awavesq")
+    restored_project, restored_arrays = load_project(path)
+    assert restored_project == project
+    np.testing.assert_array_equal(restored_arrays[analysis_id], arrays[analysis_id])
+    assert restored_project.measurements[1].source_measurement_id == source_id
+    assert restored_project.measurements[1].data_role == "sweep_analysis"
+
+
+def test_project_rejects_analysis_record_with_missing_source() -> None:
+    with pytest.raises(ValueError, match="missing or incompatible source"):
+        Project(
+            "orphan analysis",
+            measurements=(
+                ProjectMeasurement(
+                    str(uuid.uuid4()), "Orphan", "response", 48_000, 2, 3,
+                    source_measurement_id=str(uuid.uuid4()),
+                    data_role="mmm_analysis",
+                    analysis_metadata_json='{"format":"awavesq.mmm-analysis.v1"}',
+                ),
+            ),
+        )
