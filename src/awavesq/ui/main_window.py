@@ -1087,8 +1087,6 @@ class AwaveSQMainWindow(QMainWindow):
                     kind="impulse",
                     sample_rate_hz=acquisition.sample_rate_hz,
                     samples=analysis.impulse_response,
-                    timing_reference_id=result.get("timing_reference_id"),
-                    timing_session_id=result.get("timing_session_id"),
                 )
             summary = (
                 f"Sweep: USB-захват завершён. {acquisition.sample_rate_hz} Hz, "
