@@ -132,7 +132,7 @@ def derive_group_delay_valid_mask(
     else:
         raw_candidate = np.asarray(candidate_mask)
         if raw_candidate.dtype.kind != "b":
-            raise TypeError("Group-delay validity mask must be boolean.")
+            raise TypeError("group-delay validity mask must be boolean.")
         if raw_candidate.shape != frequencies.shape:
             raise ValueError("Group-delay validity mask must match the frequency axis.")
         valid = np.array(raw_candidate, dtype=bool, copy=True)
