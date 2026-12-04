@@ -168,3 +168,5 @@ rebuilt from the latest head before distribution.
 - Added AnalyzeAcquiredMmm: it accepts the USB acquisition result and the exact MmmStimulus, rejects overflow/underflow, sample-rate mismatch, duration mismatch and invalid clock alignment, reconstructs the output reference on the ADC timeline, and then invokes the existing pure MMM analysis.
 - The timeline model now also estimates relative sample-rate uncertainty. Reference reconstruction accumulates that uncertainty across the entire capture interval and rejects the run if the bound exceeds two DAC samples. This prevents a good start-time estimate from hiding an inaccurate long-duration drift fit.
 - The reconstructed reference is immutable and retained with the MMM result. This is a software alignment path; it still requires validation against actual USB ADC/DAC hardware before treating the resulting response as acoustically certified.
+
+- Acquired MMM now rejects any clipped ADC or output-reference samples instead of returning a numerically plausible but invalid response. Temporal coherence remains a diagnostic and is not used as a blind rejection criterion for spatial MMM.
