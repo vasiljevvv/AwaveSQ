@@ -23,6 +23,10 @@ def apply_microphone_calibration(
     """Correct Sweep magnitude only; microphone phase calibration is not inferred."""
     correction = calibration.correction_at(analysis.frequencies_hz)
     valid = np.isfinite(correction) & np.isfinite(analysis.magnitude_db)
+    # Calibration must never promote bins rejected by the original Sweep
+    # analysis (for example, bins below the noise floor or outside excitation).
+    if analysis.magnitude_valid_mask is not None:
+        valid &= analysis.magnitude_valid_mask
     calibrated_magnitude = np.full(analysis.magnitude_db.shape, np.nan, dtype=np.float64)
     calibrated_magnitude[valid] = analysis.magnitude_db[valid] + correction[valid]
     return replace(
