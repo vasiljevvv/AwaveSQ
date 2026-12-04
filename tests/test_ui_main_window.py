@@ -120,6 +120,28 @@ def test_audio_device_discovery_runs_without_blocking_gui(application) -> None:
     window.close()
 
 
+def test_empty_microphone_list_exposes_raw_discovery_diagnostics(application) -> None:
+    class EmptyMicrophonePort:
+        def list_microphones(self):
+            return ()
+
+        def diagnose_microphone_discovery(self):
+            return "PortAudio[0]: Microphone (EM-01) | 1 ch | Windows WASAPI"
+
+    window = AwaveSQMainWindow(
+        storage=ProjectArchiveStorage(),
+        usb_microphone_port=EmptyMicrophonePort(),
+        audio_output_port=FakeAudioOutputPort(),
+    )
+
+    window._refresh_audio_devices()
+
+    assert window.usb_microphone_combo.count() == 0
+    assert "Microphone (EM-01)" in window.audio_devices_detail_label.toolTip()
+    assert "подробности доступны в подсказке" in window.audio_devices_detail_label.text()
+    window.close()
+
+
 def test_measurement_workspace_is_compact_and_has_no_page_scroll_area(application) -> None:
     from PySide6.QtWidgets import QScrollArea
 
