@@ -52,6 +52,15 @@ class MeasurementPreparationPanel(QFrame):
         self.pages.addWidget(self._sweep_page)
         layout.addWidget(self.pages)
 
+        self.routing_confirmation = QCheckBox(
+            "Я слышу тестовый сигнал из выбранного выхода / нужной акустической системы"
+        )
+        self.routing_confirmation.setObjectName("measurementRoutingConfirmation")
+        self.routing_confirmation.setEnabled(False)
+        layout.addWidget(self.routing_confirmation)
+
+        self._acoustic_preflight_passed = False
+        self._acoustic_preflight_summary = "Акустический тест ещё не выполнен."
         self.readiness = QLabel()
         self.readiness.setWordWrap(True)
         self.readiness.setObjectName("muted")
@@ -62,6 +71,7 @@ class MeasurementPreparationPanel(QFrame):
         self._sweep_confirmation.toggled.connect(
             lambda checked: self._on_confirmation_changed(MeasurementMode.SWEEP, checked)
         )
+        self.routing_confirmation.toggled.connect(self._on_routing_confirmation_changed)
         self._render_readiness()
 
     def _build_page(
@@ -106,6 +116,7 @@ class MeasurementPreparationPanel(QFrame):
     def set_mode(self, mode: str | MeasurementMode) -> None:
         selected = mode if isinstance(mode, MeasurementMode) else MeasurementMode(mode)
         self._preparation = self._preparation.switch_mode(selected)
+        self.invalidate_acoustic_preflight()
         for checkbox in (self._mmm_confirmation, self._sweep_confirmation):
             checkbox.blockSignals(True)
             checkbox.setChecked(False)
@@ -118,17 +129,65 @@ class MeasurementPreparationPanel(QFrame):
         *,
         usb_microphone_selected: bool,
         calibration_verified: bool,
-        output_routing_verified: bool = False,
-        ambient_noise_preflight_passed: bool = False,
+        output_routing_verified: bool | None = None,
+        ambient_noise_preflight_passed: bool | None = None,
     ) -> None:
         """Refresh only objectively established common prerequisites."""
         for field, value in (
             ("usb_microphone_selected", usb_microphone_selected),
             ("calibration_verified", calibration_verified),
-            ("output_routing_verified", output_routing_verified),
-            ("ambient_noise_preflight_passed", ambient_noise_preflight_passed),
         ):
             self._preparation = self._preparation.confirm(field, value)
+        if output_routing_verified is not None:
+            self._preparation = self._preparation.confirm(
+                "output_routing_verified", output_routing_verified
+            )
+        if ambient_noise_preflight_passed is not None:
+            self._preparation = self._preparation.confirm(
+                "ambient_noise_preflight_passed", ambient_noise_preflight_passed
+            )
+        self._render_readiness()
+
+    @property
+    def acoustic_preflight_passed(self) -> bool:
+        return self._acoustic_preflight_passed
+
+    def set_acoustic_preflight(self, passed: bool, summary: str) -> None:
+        if not isinstance(passed, bool):
+            raise TypeError("passed must be bool.")
+        self._acoustic_preflight_passed = passed
+        self._acoustic_preflight_summary = str(summary).strip()
+        self.routing_confirmation.setEnabled(passed)
+        if not passed:
+            self.routing_confirmation.blockSignals(True)
+            self.routing_confirmation.setChecked(False)
+            self.routing_confirmation.blockSignals(False)
+        self._preparation = self._preparation.confirm(
+            "ambient_noise_preflight_passed", passed
+        )
+        self._preparation = self._preparation.confirm(
+            "output_routing_verified",
+            passed and self.routing_confirmation.isChecked(),
+        )
+        self._render_readiness()
+
+    def invalidate_acoustic_preflight(self) -> None:
+        self._acoustic_preflight_passed = False
+        self._acoustic_preflight_summary = "Акустический тест не выполнен или устарел."
+        self.routing_confirmation.blockSignals(True)
+        self.routing_confirmation.setChecked(False)
+        self.routing_confirmation.setEnabled(False)
+        self.routing_confirmation.blockSignals(False)
+        self._preparation = self._preparation.confirm(
+            "ambient_noise_preflight_passed", False
+        )
+        self._preparation = self._preparation.confirm("output_routing_verified", False)
+        self._render_readiness()
+
+    def _on_routing_confirmation_changed(self, checked: bool) -> None:
+        if not self._acoustic_preflight_passed:
+            return
+        self._preparation = self._preparation.confirm("output_routing_verified", checked)
         self._render_readiness()
 
     def _on_confirmation_changed(self, mode: MeasurementMode, checked: bool) -> None:
@@ -164,5 +223,6 @@ class MeasurementPreparationPanel(QFrame):
         )
         self.readiness.setText(
             physical_state + " " + common_state
+            + " " + self._acoustic_preflight_summary
             + " Измерение не запускается: подключение полного конвейера ещё выполняется."
         )
