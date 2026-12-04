@@ -15,7 +15,7 @@ The published EM-01 specification states:
 
 The official published specification does not state a USB VID/PID pair or promise that the Windows USB descriptors contain the marketing model name. Therefore AwaveSQ must not identify EM-01 from an invented VID/PID. Automatic recognition uses explicit Windows USB-parent manufacturer/product metadata and the WASAPI endpoint name. If Windows exposes only a generic USB Audio Device string, the device remains an unidentified USB measurement microphone. A manual profile override is a future UI task; until then the software must not apply EM-01-specific assumptions or calibration automatically. False-positive identification is worse than a conservative unknown result.
 
-When EM-01 is positively identified, the application profile is fixed to mono, native 48,000 Hz, 24-bit ADC. The capture backend must not advertise Windows shared-mode resampling rates as native EM-01 rates. The application opens the endpoint at 48 kHz only and must fail if that exact mode cannot be opened.
+When EM-01 is positively identified, the application profile is fixed to mono, native 48,000 Hz, 24-bit ADC. The capture backend probes WASAPI exclusive mode separately from shared mode and records whether exclusive 48 kHz capture is supported. It opens EM-01 with WASAPI exclusive settings; if exclusive mode is unavailable, the microphone remains visible but pre-flight and stream opening reject measurement. Windows shared-mode resampling rates are never advertised as native EM-01 rates.
 
 ## MMM
 
@@ -31,7 +31,7 @@ The signal level parameter is a **sample-peak dBFS** value, not RMS dBFS. The sa
 
 - Capture: mono, 48 kHz, channel 0.
 - Playback: independent selected output device; use the same nominal 48 kHz where supported.
-- Do not resample the EM-01 capture stream.
+- Do not resample the EM-01 capture stream. Use WASAPI exclusive mode; do not measure through Windows shared-mode resampling.
 - Apply the correct individual microphone correction file before interpreting the response. Calibration orientation is part of the measurement: retain separate 0° and 90° calibration selections when both are supplied by the user. Never silently substitute one orientation for the other.
 - The capture is invalid if any USB input overflow, missing frames, non-finite samples, or clipping occurs.
 - The playback reference must be the exact periodic stimulus sequence and loop phase used for playback, or a separately acquired electrical loopback/reference. A nominal signal array with no loop/clock alignment is not sufficient for narrow-band ratio accuracy when independent playback and USB ADC clocks drift.
@@ -71,3 +71,8 @@ The registry stores an absolute file path and SHA-256 digest. The digest is chec
 Sweep application analysis now supports microphone magnitude correction from the selected CalibrationCurve. The correction is added in dB to magnitude only. Frequencies outside the calibration file are marked invalid (NaN magnitude plus a validity mask). Microphone phase is left unchanged because the EM-01 manufacturer does not provide a phase calibration file.
 
 MMM already accepts a CalibrationCurve at its application boundary. The calibration store and UI assignment are implemented, but automatic injection of the resolved curve into the actual MMM/Sweep acquisition workflow remains pending because hardware acquisition is not yet connected. The pre-flight button checks the selected default MMM/Sweep format and reports warnings/errors; it does not open streams, perform a level check, or certify clock synchronization.
+
+
+## WASAPI mode
+
+The Windows adapter explicitly probes the EM-01's 48 kHz input in WASAPI exclusive mode. The shared-mode capability probe is kept separate and cannot certify native ADC operation. If exclusive mode cannot be opened (for example, another application owns the endpoint), the measurement is blocked instead of silently falling back to shared mode. The stream-open operation repeats the exclusive-mode setting and can still fail if the device state changes after enumeration.
