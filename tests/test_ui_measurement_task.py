@@ -4,6 +4,9 @@ from threading import Event, get_ident
 import time
 
 import pytest
+
+pytest.importorskip("PySide6")
+
 from PySide6.QtCore import QCoreApplication
 from PySide6.QtTest import QSignalSpy
 
