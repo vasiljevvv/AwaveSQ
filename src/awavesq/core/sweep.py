@@ -816,11 +816,12 @@ def analyze_sweep_recording(
     noise_end = max(0, int(math.floor(arrival_samples - 0.005 * stimulus.sample_rate)))
     noise_ir[noise_end:] = 0.0
     noise_spectrum = np.abs(np.fft.rfft(noise_ir, n=fft_size))
-    phase_noise_floor = np.maximum(
+    response_noise_threshold = np.maximum(
         6.0 * noise_spectrum,
         float(np.max(spectrum_magnitude)) * 1e-6,
     )
-    phase_valid_mask = spectrum_magnitude > phase_noise_floor
+    magnitude_valid_mask = spectrum_magnitude > response_noise_threshold
+    phase_valid_mask = magnitude_valid_mask.copy()
     phase = unwrap_phase_valid_segments(wrapped_phase, phase_valid_mask)
     angular_frequency = 2.0 * np.pi * frequencies
     group_delay_ms = -1000.0 * np.gradient(phase, angular_frequency)
@@ -844,6 +845,7 @@ def analyze_sweep_recording(
             * 1000.0 / stimulus.sample_rate
         ),
         phase_valid_mask=phase_valid_mask,
+        magnitude_valid_mask=magnitude_valid_mask,
     )
 
 
