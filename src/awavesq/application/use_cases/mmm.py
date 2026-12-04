@@ -321,6 +321,8 @@ class AnalyzeAcquiredMmm:
     ) -> AcquiredMmmResult:
         if acquisition.capture_overflowed or acquisition.playback_underflowed:
             raise ValueError("MMM acquisition contains an ADC overflow or DAC underflow.")
+        if acquisition.capture_level_metrics is None or not acquisition.capture_level_metrics.passed:
+            raise ValueError("MMM ADC capture is clipped and cannot be analyzed.")
         if acquisition.sample_rate_hz != settings.acquisition.sample_rate_hz:
             raise ValueError("MMM settings sample rate does not match the USB acquisition.")
         if stimulus.sample_rate_hz != acquisition.sample_rate_hz:
