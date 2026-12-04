@@ -5,7 +5,6 @@ from awavesq.domain.dsp import (
     DspAllPassBand,
     DspCrossoverFilter,
     DspChannelConfig,
-    DspCrossoverFilter,
     DspEqBand,
     DspProfile,
     DspShelfBand,
