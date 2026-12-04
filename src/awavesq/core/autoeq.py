@@ -83,8 +83,23 @@ class AutoEqResult:
             values = np.array(getattr(self, name), dtype=np.float64, copy=True)
             values.setflags(write=False)
             object.__setattr__(self, name, values)
+        arrays = (
+            self.frequencies_hz, self.measured_smoothed_db, self.target_db,
+            self.corrected_db, self.residual_db,
+        )
+        if any(values.ndim != 1 for values in arrays) or len({values.shape for values in arrays}) != 1:
+            raise ValueError("AutoEQ result traces must be paired one-dimensional arrays.")
+        if (
+            not np.all(np.isfinite(self.frequencies_hz))
+            or np.any(self.frequencies_hz <= 0.0)
+            or np.any(np.diff(self.frequencies_hz) <= 0.0)
+        ):
+            raise ValueError("AutoEQ result frequencies must be positive, finite and strictly increasing.")
         if self.valid_mask is not None:
-            mask = np.array(self.valid_mask, dtype=bool, copy=True)
+            raw_mask = np.asarray(self.valid_mask)
+            if raw_mask.dtype.kind != "b":
+                raise TypeError("AutoEQ result validity mask must contain booleans.")
+            mask = np.array(raw_mask, dtype=bool, copy=True)
             if mask.shape != self.frequencies_hz.shape:
                 raise ValueError("AutoEQ result validity mask must match the frequency axis.")
             mask.setflags(write=False)
