@@ -7,6 +7,19 @@ import hashlib
 import numpy as np
 
 from awavesq.core.calibration import CalibrationCurve
+
+
+def _validate_required_mmm_noise_margin(value: object) -> float:
+    if isinstance(value, (bool, np.bool_)) or not isinstance(
+        value, (Real, np.integer, np.floating)
+    ):
+        raise TypeError("Required MMM noise margin must be a real numeric value.")
+    margin = float(value)
+    if not math.isfinite(margin) or not 30.0 <= margin <= 60.0:
+        raise ValueError("Required MMM noise margin must be in the range 30..60 dB.")
+    return margin
+
+
 from awavesq.application.use_cases.audio_devices import MeasurementAudioSession
 from awavesq.application.use_cases.periodic_acquisition import (
     PeriodicAcquisitionResult,
@@ -345,6 +358,10 @@ class AnalyzeAcquiredMmm:
         required_noise_margin_db: float = 30.0,
         working_band_hz: tuple[float, float] | None = None,
     ) -> AcquiredMmmResult:
+        if background_noise is not None:
+            required_noise_margin_db = _validate_required_mmm_noise_margin(
+                required_noise_margin_db
+            )
         if acquisition.capture_overflowed or acquisition.playback_underflowed:
             raise ValueError("MMM acquisition contains an ADC overflow or DAC underflow.")
         if acquisition.sample_rate_hz != settings.acquisition.sample_rate_hz:
@@ -501,6 +518,9 @@ class RunMmmMeasurement:
         speaker_acoustic_hpf_hz: float | None = None,
         speaker_acoustic_lpf_hz: float | None = None,
     ) -> MmmMeasurementRunResult:
+        required_noise_margin_db = _validate_required_mmm_noise_margin(
+            required_noise_margin_db
+        )
         working_band = (
             working_band_for_speaker(
                 speaker_class,
