@@ -161,6 +161,17 @@ def _normalise_name(value: str) -> str:
     return " ".join(value.casefold().split())
 
 
+def _portaudio_timestamp_ns(value: Any) -> int:
+    """Convert a PortAudio stream timestamp; missing/invalid values stay explicitly zero."""
+    try:
+        seconds = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return 0
+    if not np.isfinite(seconds) or seconds < 0.0:
+        return 0
+    return int(round(seconds * 1e9))
+
+
 @dataclass(frozen=True, slots=True)
 class CaptureStreamDiagnostics:
     """Cumulative callback losses; remains readable even if no later block arrives."""
@@ -542,8 +553,8 @@ class WindowsAudioBackend:
                 dropped_callback_block = True
                 return
             mono = raw.reshape(int(frames), channel_count)[:, channel].copy()
-            adc_time_ns = max(0, int(round(float(timing.inputBufferAdcTime) * 1e9)))
-            current_time_ns = max(0, int(round(float(timing.currentTime) * 1e9)))
+            adc_time_ns = _portaudio_timestamp_ns(getattr(timing, "inputBufferAdcTime", 0.0))
+            current_time_ns = _portaudio_timestamp_ns(getattr(timing, "currentTime", 0.0))
             block = AudioCaptureBlock(
                 samples=mono,
                 first_frame_index=first_frame,
@@ -634,13 +645,15 @@ class WindowsAudioBackend:
             if underrun:
                 counters["underrun_blocks"] += 1
                 counters["underrun_frames"] += int(frames) - written
-            dac_seconds = float(getattr(timing, "outputBufferDacTime", 0.0) or 0.0)
-            current_seconds = float(getattr(timing, "currentTime", 0.0) or 0.0)
             timing_block = AudioPlaybackTimingBlock(
                 first_frame_index=first_frame,
                 frame_count=int(frames),
-                dac_time_ns=max(0, int(round(dac_seconds * 1e9))),
-                stream_current_time_ns=max(0, int(round(current_seconds * 1e9))),
+                dac_time_ns=_portaudio_timestamp_ns(
+                    getattr(timing, "outputBufferDacTime", 0.0)
+                ),
+                stream_current_time_ns=_portaudio_timestamp_ns(
+                    getattr(timing, "currentTime", 0.0)
+                ),
                 callback_monotonic_ns=time.perf_counter_ns(),
                 underflowed=underrun,
             )
