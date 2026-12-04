@@ -62,7 +62,8 @@ def mmm_averaging_preset(speaker_class: str) -> MmmAveragingPreset:
         return _MMM_AVERAGING_PRESETS[speaker_class.strip().lower()]
     except (AttributeError, KeyError) as exc:
         raise ValueError(
-            "speaker_class must be fullrange, tweeter, midbass, coaxial or subwoofer."
+            "speaker_class must be wideband, fullrange, tweeter, midrange, "
+            "midbass, coaxial or subwoofer."
         ) from exc
 
 
