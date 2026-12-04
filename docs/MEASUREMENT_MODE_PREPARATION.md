@@ -45,3 +45,10 @@ Changing mode resets all preparation confirmations. The software cannot infer ph
 - An incomplete checklist cannot start acquisition.
 - A Sweep series is position-consistent; movement invalidates the affected take.
 - No UI text suggests that moving MMM microphones or fixed Sweep microphones share one generic preparation procedure.
+
+
+## Desktop preparation panel
+
+The Measurement workspace now presents a mode-specific preparation panel tied to the selected MMM/Sweep mode. Switching the mode clears the physical confirmation. The MMM panel instructs the operator to move the microphone smoothly through the head/ear listening area; the Sweep panel instructs the operator to secure the microphone on a stable stand at one fixed listening point and invalidate/repeat a take after any movement.
+
+The panel does not claim that physical conditions are sensor-verified. It records an explicit operator confirmation only. USB microphone presence and loaded calibration are reflected from the current device/calibration state. Output routing and ambient-noise preflight deliberately remain unconfirmed until their actual verification/acquisition workflows are connected. Consequently, the panel cannot mark a measurement as fully ready and does not expose a false start-ready state. Actual MMM/Sweep acquisition buttons are still not wired to this panel.
