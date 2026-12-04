@@ -940,7 +940,6 @@ class AwaveSQMainWindow(QMainWindow):
                 device.usb_transport_id,
                 Qt.ItemDataRole.ToolTipRole,
             )
-        verified_ids = {device.device_id for device in microphones}
         for candidate in raw_inputs:
             # Raw PortAudio endpoints are shown so a real input is never hidden
             # by PnP name-matching. They remain disabled until USB identity and
