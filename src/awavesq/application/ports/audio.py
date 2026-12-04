@@ -29,6 +29,7 @@ class UsbMicrophoneDescriptor:
     product_id: int | None = None
     serial_number: str | None = None
     default_sample_rate_hz: int | None = None
+    exclusive_mode_supported: bool | None = None
 
     def __post_init__(self) -> None:
         if not self.device_id.strip() or not self.name.strip():
