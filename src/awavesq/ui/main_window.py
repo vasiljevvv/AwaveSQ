@@ -11,7 +11,7 @@ import sys
 
 import numpy as np
 
-from PySide6.QtCore import Qt, QStandardPaths
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QComboBox,
