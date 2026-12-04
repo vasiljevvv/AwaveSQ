@@ -300,3 +300,10 @@ Remaining measurement limitations include the absence of a verified absolute ADC
 - The test deconvolves the recording and compares the recovered complex transfer function with the known system transfer over a reliable mid-band, allowing one fitted complex scalar to isolate transfer-shape error from overall calibration gain.
 - Acceptance limits: direct-peak timing within 0.3 sample and relative complex-transfer error below 8% over 500 Hz–12 kHz where the reference response is sufficiently strong.
 - This is a software regression only. Independent ADC/DAC clock drift and physical USB timing remain separate validation items.
+
+### Clock-drift phase preservation regression — 2026-12-04
+
+- Added a synthetic 1,000 ppm independent-clock mismatch test using three simultaneous tones at 317 Hz, 1,003 Hz and 7,913 Hz with non-zero starting phases.
+- The recorded waveform is generated on the faster ADC timebase, corrected using the two-marker expected/observed sample separation, and compared against the original output-clock waveform away from resampling edge transients.
+- Acceptance criterion: multi-tone RMS waveform error below 0.015 after resampling. This exercises both frequency and phase continuity rather than checking corrected sample count alone.
+- Still not covered: marker timing uncertainty, non-linear clock wander during a take, sample slips, and physical WASAPI/USB clock behavior.
