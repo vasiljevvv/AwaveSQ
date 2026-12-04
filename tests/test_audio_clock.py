@@ -63,3 +63,54 @@ def test_audio_clock_refuses_to_compare_invalid_estimates():
     invalid = AudioClockDriftEstimator(48_000).estimate()
     with pytest.raises(ValueError, match="must be valid"):
         compare_clock_domains(invalid, invalid)
+
+
+
+def test_periodic_reference_is_resampled_to_adc_clock_and_frame_origin():
+    import numpy as np
+
+    from awavesq.core.audio_clock import (
+        AudioClockAlignment,
+        ClockTimelineEstimate,
+        build_periodic_reference_on_capture_timeline,
+    )
+
+    capture = ClockTimelineEstimate(
+        48_000, 48_000.0, 1_000_000_000.0, 0.01, 0.01, 21, 5.0, True
+    )
+    playback = ClockTimelineEstimate(
+        48_000, 48_048.0, 999_000_000.0, 0.01, 0.01, 21, 5.0, True
+    )
+    alignment = AudioClockAlignment(
+        capture, playback, 1.5, 0.1, True
+    )
+    reference = build_periodic_reference_on_capture_timeline(
+        np.array([0.0, 1.0, 0.0, -1.0], dtype=np.float32),
+        capture_first_frame_index=3,
+        capture_frame_count=4,
+        alignment=alignment,
+    )
+    np.testing.assert_allclose(reference, [0.503, 0.496, -0.505, -0.494], atol=1e-6)
+    assert not reference.flags.writeable
+
+
+def test_periodic_reference_requires_valid_clock_alignment():
+    import numpy as np
+
+    from awavesq.core.audio_clock import (
+        AudioClockAlignment,
+        ClockTimelineEstimate,
+        build_periodic_reference_on_capture_timeline,
+    )
+
+    invalid = ClockTimelineEstimate(
+        48_000, float("nan"), float("nan"), float("inf"), float("inf"), 0, 0.0, False
+    )
+    alignment = AudioClockAlignment(invalid, invalid, float("nan"), float("inf"), False)
+    with pytest.raises(ValueError, match="valid ADC/DAC timeline alignment"):
+        build_periodic_reference_on_capture_timeline(
+            np.ones(1024, dtype=np.float32),
+            capture_first_frame_index=0,
+            capture_frame_count=1024,
+            alignment=alignment,
+        )
