@@ -163,22 +163,36 @@ def _normalise_name(value: str) -> str:
 
 
 def _audio_endpoint_names_match(portaudio_name: str, pnp_name: str) -> bool:
-    """Match endpoint labels despite Windows' optional generic name wrappers."""
+    """Match Windows endpoint labels after removing generic wrappers and ordinals.
+
+    PortAudio and the Windows PnP tree can expose the same endpoint with
+    different presentation strings, for example "2- Microphone (Eversolo
+    EM-01)" versus "Eversolo EM-01". Remove only known generic label tokens;
+    retain model/manufacturer tokens and require a sufficiently specific
+    remaining identity before accepting a partial match.
+    """
+    generic_tokens = {
+        "microphone", "mic", "input", "usb", "audio", "device", "endpoint",
+        "capture", "recording",
+    }
+
     def compact(value: str) -> str:
-        value = re.sub(r"[^a-z0-9]", "", value.casefold())
-        for prefix in ("microphone", "mic", "input", "usb", "audio", "device", "endpoint"):
-            if value.startswith(prefix):
-                value = value[len(prefix):]
-        return value
+        tokens = re.findall(r"[a-z0-9]+", value.casefold())
+        # Windows/PortAudio may prefix duplicate endpoints with an ordinal.
+        while tokens and tokens[0].isdigit():
+            tokens.pop(0)
+        tokens = [token for token in tokens if token not in generic_tokens]
+        return "".join(tokens)
 
     left = compact(portaudio_name)
     right = compact(pnp_name)
     if not left or not right:
         return False
-    return left == right or (
-        min(len(left), len(right)) >= 8
-        and (left in right or right in left)
-    )
+    if left == right:
+        return True
+    # Avoid matching short model fragments such as "01" or generic "realtek".
+    shorter, longer = sorted((left, right), key=len)
+    return len(shorter) >= 8 and shorter in longer
 
 
 def _pnp_endpoint_matches_audio_name(
