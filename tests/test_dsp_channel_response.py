@@ -256,3 +256,79 @@ def test_analytic_group_delay_enforces_a10d_delay_ceiling(delay_ms: float) -> No
         cascade_group_delay_ms(
             (), np.array([100.0, 200.0, 300.0]), 48_000, delay_ms=delay_ms
         )
+
+
+
+@pytest.mark.parametrize(
+    ("family", "slope", "expected_db"),
+    [
+        ("linkwitz_riley", 12, -6.020599913),
+        ("linkwitz_riley", 24, -6.020599913),
+        ("linkwitz_riley", 36, -6.020599913),
+        ("linkwitz_riley", 48, -6.020599913),
+        ("butterworth", 6, -3.010299957),
+        ("butterworth", 24, -3.010299957),
+        ("bessel", 12, -3.010299957),
+        ("bessel", 48, -3.010299957),
+    ],
+)
+def test_channel_crossover_design_has_expected_cutoff_magnitude(
+    family: str, slope: int, expected_db: float
+) -> None:
+    channel = DspChannelConfig(
+        channel_id="crossover",
+        high_pass=DspCrossoverFilter(
+            "high_pass", 1_000.0, family, slope
+        ),
+    )
+    result = CalculateDspChannelResponse().execute(
+        channel, np.array([100.0, 1_000.0, 10_000.0]), 48_000
+    )
+    assert result.magnitude_db[1] == pytest.approx(expected_db, abs=0.03)
+    assert np.all(np.isfinite(result.group_delay_ms))
+
+
+@pytest.mark.parametrize("slope", [6, 12, 18, 24, 30, 36, 42, 48])
+@pytest.mark.parametrize("family", ["butterworth", "bessel"])
+def test_butterworth_and_bessel_crossover_orders_are_stable(
+    family: str, slope: int
+) -> None:
+    channel = DspChannelConfig(
+        channel_id="wide_range",
+        high_pass=DspCrossoverFilter("high_pass", 120.0, family, slope),
+        low_pass=DspCrossoverFilter("low_pass", 8_000.0, family, slope),
+    )
+    frequencies = np.geomspace(20.0, 20_000.0, 2_048)
+    result = CalculateDspChannelResponse().execute(channel, frequencies, 48_000)
+    assert np.all(np.isfinite(result.complex_response))
+    assert np.all(np.isfinite(result.group_delay_ms))
+
+
+def test_linkwitz_riley_rejects_odd_order_slopes() -> None:
+    with pytest.raises(ValueError, match="even order"):
+        DspCrossoverFilter("high_pass", 100.0, "linkwitz_riley", 18)
+
+
+def test_bandpass_crossover_rejects_reversed_edges() -> None:
+    with pytest.raises(ValueError, match="HPF frequency below LPF"):
+        DspChannelConfig(
+            channel_id="invalid_band",
+            high_pass=DspCrossoverFilter("high_pass", 500.0),
+            low_pass=DspCrossoverFilter("low_pass", 400.0),
+        )
+
+
+def test_channel_response_combines_bpf_edges_with_eq_and_delay() -> None:
+    channel = DspChannelConfig(
+        channel_id="midbass",
+        high_pass=DspCrossoverFilter("high_pass", 70.0, "linkwitz_riley", 24),
+        low_pass=DspCrossoverFilter("low_pass", 400.0, "linkwitz_riley", 24),
+        eq_bands=(DspEqBand(180.0, -2.0, 1.0),),
+        delay_ms=2.0,
+    )
+    frequencies = np.geomspace(20.0, 2_000.0, 2_048)
+    result = CalculateDspChannelResponse().execute(channel, frequencies, 48_000)
+    assert result.magnitude_db[0] < -20.0
+    assert result.magnitude_db[-1] < -20.0
+    assert np.all(np.isfinite(result.complex_response))
+    assert np.all(np.isfinite(result.group_delay_ms))
