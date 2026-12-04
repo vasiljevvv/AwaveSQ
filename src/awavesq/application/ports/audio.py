@@ -11,6 +11,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Protocol, runtime_checkable
 
+import numpy as np
+
 
 @dataclass(frozen=True, slots=True)
 class UsbMicrophoneDescriptor:
@@ -37,7 +39,11 @@ class UsbMicrophoneDescriptor:
             raise ValueError("USB microphone sample rates must be non-empty valid integer rates.")
         if len(set(self.sample_rates_hz)) != len(self.sample_rates_hz):
             raise ValueError("USB microphone sample rates must be unique.")
-        if isinstance(self.input_channels, bool) or self.input_channels < 1:
+        if (
+            isinstance(self.input_channels, bool)
+            or not isinstance(self.input_channels, int)
+            or self.input_channels < 1
+        ):
             raise ValueError("USB microphone must expose at least one input channel.")
         if self.default_sample_rate_hz is not None and (
             self.default_sample_rate_hz not in self.sample_rates_hz
@@ -62,9 +68,16 @@ class AudioOutputDescriptor:
     def __post_init__(self) -> None:
         if not self.device_id.strip() or not self.name.strip():
             raise ValueError("Audio output identity and name must not be empty.")
-        if not self.sample_rates_hz or any(rate < 8_000 for rate in self.sample_rates_hz):
+        if not self.sample_rates_hz or any(
+            isinstance(rate, bool) or not isinstance(rate, int) or rate < 8_000
+            for rate in self.sample_rates_hz
+        ):
             raise ValueError("Audio output must advertise supported sample rates.")
-        if isinstance(self.output_channels, bool) or self.output_channels < 1:
+        if (
+            isinstance(self.output_channels, bool)
+            or not isinstance(self.output_channels, int)
+            or self.output_channels < 1
+        ):
             raise ValueError("Audio output must expose at least one output channel.")
 
 
@@ -72,7 +85,7 @@ class AudioOutputDescriptor:
 class UsbMicrophoneCaptureStream(Protocol):
     """Capture stream from one verified USB measurement microphone."""
 
-    def read(self, frame_count: int) -> tuple[object, int]:
+    def read(self, frame_count: int) -> tuple[np.ndarray, int]:
         """Return captured frames and backend status flags (including overruns)."""
         ...
 
@@ -85,7 +98,7 @@ class UsbMicrophoneCaptureStream(Protocol):
 class AudioPlaybackStream(Protocol):
     """Playback stream for a separately selected output endpoint."""
 
-    def write(self, frames: object) -> int:
+    def write(self, frames: np.ndarray) -> int:
         """Write frames and return backend status flags (including underruns)."""
         ...
 
