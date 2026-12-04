@@ -951,6 +951,9 @@ class AwaveSQMainWindow(QMainWindow):
         self.measurement_speaker_combo.setEnabled(
             mode in ("mmm", "sweep") and not task_running
         )
+        self.sweep_reference_speaker_label.setVisible(is_sweep)
+        self.sweep_reference_speaker_combo.setVisible(is_sweep)
+        self.new_sweep_session_button.setVisible(is_sweep)
         self.sweep_reference_speaker_label.setEnabled(is_sweep and not task_running)
         self.sweep_reference_speaker_combo.setEnabled(is_sweep and not task_running)
         self.new_sweep_session_button.setEnabled(is_sweep and not task_running)
@@ -1884,6 +1887,9 @@ class AwaveSQMainWindow(QMainWindow):
         mode = self.measurement_mode_combo.currentData()
         self.measurement_speaker_label.setEnabled(mode in ("mmm", "sweep"))
         self.measurement_speaker_combo.setEnabled(mode in ("mmm", "sweep"))
+        self.sweep_reference_speaker_label.setVisible(mode == "sweep")
+        self.sweep_reference_speaker_combo.setVisible(mode == "sweep")
+        self.new_sweep_session_button.setVisible(mode == "sweep")
         self.sweep_reference_speaker_label.setEnabled(mode == "sweep")
         self.sweep_reference_speaker_combo.setEnabled(mode == "sweep")
         self.new_sweep_session_button.setEnabled(mode == "sweep")
@@ -2421,6 +2427,10 @@ class AwaveSQMainWindow(QMainWindow):
         combo.blockSignals(blocked)
         task_running = self._measurement_task is not None and self._measurement_task.is_running
         enabled = self.measurement_mode_combo.currentData() == "sweep" and not task_running
+        is_sweep = self.measurement_mode_combo.currentData() == "sweep"
+        self.sweep_reference_speaker_label.setVisible(is_sweep)
+        combo.setVisible(is_sweep)
+        self.new_sweep_session_button.setVisible(is_sweep)
         self.sweep_reference_speaker_label.setEnabled(enabled)
         combo.setEnabled(enabled)
         self.new_sweep_session_button.setEnabled(enabled)
