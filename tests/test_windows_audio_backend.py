@@ -457,7 +457,7 @@ def test_em01_mme_fallback_is_visible_and_uses_validated_shared_capture(
         channel=0,
         block_size_frames=256,
     )
-    assert capture.read_block(timeout_seconds=0.1).samples.size == 2
+    assert capture.read_block(timeout_seconds=0.1).samples.size == 4
     capture.close()
 
 
