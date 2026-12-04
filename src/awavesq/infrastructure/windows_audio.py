@@ -499,10 +499,14 @@ class WindowsAudioBackend:
                     exclusive_supported = profile.native_sample_rate_hz in exclusive_rates
                 except Exception:
                     exclusive_supported = False
+                # When exclusive mode is available, expose rates validated in
+                # that exact mode. Shared-mode capability is only a fallback for
+                # diagnostics; it must not hide an exclusive-only native device.
                 shared_rates = self._supports_input(index, selected_channels)
+                validated_rates = exclusive_rates if exclusive_supported else shared_rates
                 rates = (
                     (profile.native_sample_rate_hz,)
-                    if profile.native_sample_rate_hz in shared_rates
+                    if profile.native_sample_rate_hz in validated_rates
                     else ()
                 )
             else:
