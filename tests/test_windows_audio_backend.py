@@ -104,6 +104,7 @@ class FakeAudioApi:
         self.streams: list[FakeStream] = []
         self.reject_rates: set[int] = set()
         self.reject_exclusive = False
+        self.reject_shared = False
         self.callback_repeats = 1
         self.output_callback_repeats = 2
 
@@ -121,6 +122,8 @@ class FakeAudioApi:
             raise ValueError("unsupported rate")
         if kwargs.get("extra_settings") == ("wasapi", True) and self.reject_exclusive:
             raise ValueError("exclusive mode unavailable")
+        if kwargs.get("extra_settings") != ("wasapi", True) and self.reject_shared:
+            raise ValueError("shared mode unavailable")
 
     def check_output_settings(self, **kwargs: Any) -> None:
         if kwargs["samplerate"] in self.reject_rates:
@@ -485,6 +488,38 @@ def test_backend_detects_eversolo_em01_and_locks_native_mono_48khz(
     assert microphone.sample_rates_hz == (48_000,)
     assert microphone.default_sample_rate_hz == 48_000
     assert microphone.exclusive_mode_supported is True
+
+
+def test_em01_uses_exclusive_rates_when_shared_mode_does_not_support_native_rate(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(platform, "system", lambda: "Windows")
+    audio = FakeAudioApi()
+    audio.devices[0]["name"] = "Eversolo EM-01"
+    audio.reject_shared = True
+    pnp = type(
+        "EversoloPnp",
+        (),
+        {
+            "enumerate": lambda self: (
+                _PnpEndpoint(
+                    "Eversolo EM-01",
+                    r"SWD\\MMDEVAPI\\{EM01}",
+                    r"USB\\VID_1234&PID_5678\\EM01SERIAL",
+                    "Eversolo",
+                    "EM-01",
+                    "EM01SERIAL",
+                ),
+            )
+        },
+    )()
+    backend = WindowsAudioBackend(audio_api=audio, pnp_enumerator=pnp)
+
+    microphones = backend.list_microphones()
+
+    assert len(microphones) == 1
+    assert microphones[0].sample_rates_hz == (48_000,)
+    assert microphones[0].exclusive_mode_supported is True
 
 
 def test_unknown_usb_audio_product_is_not_misidentified_as_em01() -> None:
