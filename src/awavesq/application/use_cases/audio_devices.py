@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from awavesq.application.microphone_profiles import detect_usb_microphone_profile
 from awavesq.application.ports.audio import (
     AudioOutputDescriptor,
     AudioOutputPort,
@@ -89,6 +90,15 @@ class OpenMeasurementAudioSession:
             raise ValueError("Selected audio playback endpoint is unavailable.")
         if sample_rate_hz not in microphone.sample_rates_hz:
             raise ValueError("Selected USB microphone does not support the requested sample rate.")
+        profile = detect_usb_microphone_profile(microphone)
+        if profile is not None and sample_rate_hz != profile.native_sample_rate_hz:
+            raise ValueError(
+                f"{profile.display_name} requires native {profile.native_sample_rate_hz} Hz capture."
+            )
+        if profile is not None and microphone_channel >= profile.channels:
+            raise ValueError(
+                f"{profile.display_name} exposes only {profile.channels} measurement channel."
+            )
         if sample_rate_hz not in output.sample_rates_hz:
             raise ValueError("Selected playback endpoint does not support the requested sample rate.")
         if microphone_channel >= microphone.input_channels:
