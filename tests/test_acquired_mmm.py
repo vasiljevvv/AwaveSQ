@@ -148,6 +148,24 @@ def test_acquired_mmm_rejects_different_stimulus_than_played():
 
 
 
+@pytest.mark.parametrize(
+    "required_margin_db",
+    [0.0, 29.9, 60.1, float("nan"), True],
+)
+def test_run_mmm_measurement_rejects_invalid_noise_margin_before_capture(
+    required_margin_db,
+) -> None:
+    settings = MmmSettings(
+        acquisition=MeasurementSettings(sample_rate_hz=48_000),
+    )
+    with pytest.raises((TypeError, ValueError), match="MMM noise margin"):
+        mmm_use_cases.RunMmmMeasurement().execute(
+            None,
+            settings,
+            required_noise_margin_db=required_margin_db,
+        )
+
+
 def test_acquired_mmm_runs_noise_margin_gate_when_baseline_is_supplied():
     settings = MmmSettings(
         acquisition=MeasurementSettings(sample_rate_hz=48_000),
