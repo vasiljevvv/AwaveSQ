@@ -44,20 +44,47 @@ class MmmAnalysisResult:
             if getattr(self, name).shape != self.frequencies_hz.shape:
                 raise ValueError(f"MMM {name} must match the frequency axis.")
         mask = np.array(self.valid_mask, dtype=bool, copy=True)
-        if mask.shape != self.frequencies_hz.shape:
-            raise ValueError("MMM validity mask must match the frequency axis.")
+        if (
+            mask.shape != self.frequencies_hz.shape
+            or not np.array_equal(mask, np.isfinite(self.raw_response_db))
+        ):
+            raise ValueError("MMM validity mask must identify finite response values.")
         mask.setflags(write=False)
         object.__setattr__(self, "valid_mask", mask)
+        coherence_values = self.temporal_coherence
         coherence_mask = np.array(self.coherence_valid_mask, dtype=bool, copy=True)
         if (
             coherence_mask.shape != self.frequencies_hz.shape
-            or not np.array_equal(coherence_mask, np.isfinite(self.temporal_coherence))
-            or np.any(self.temporal_coherence[coherence_mask] < 0.0)
-            or np.any(self.temporal_coherence[coherence_mask] > 1.0)
+            or np.any(np.isinf(coherence_values))
+            or not np.array_equal(coherence_mask, np.isfinite(coherence_values))
+            or np.any(coherence_values[coherence_mask] < 0.0)
+            or np.any(coherence_values[coherence_mask] > 1.0)
         ):
             raise ValueError("MMM coherence validity mask must identify finite coherence values in 0..1.")
         coherence_mask.setflags(write=False)
         object.__setattr__(self, "coherence_valid_mask", coherence_mask)
+        if (
+            not np.all(np.isfinite(self.normalized_response_db[mask]))
+            or isinstance(self.segments_averaged, bool)
+            or not isinstance(self.segments_averaged, int)
+            or self.segments_averaged < 2
+        ):
+            raise ValueError("MMM response values or segment count are invalid.")
+        fractions = (self.input_clipped_fraction, self.reference_clipped_fraction)
+        if any(not np.isfinite(value) or not 0.0 <= value <= 1.0 for value in fractions):
+            raise ValueError("MMM clipping fractions must be finite values in 0..1.")
+        resolutions = (
+            self.quality_fft_bin_spacing_hz,
+            self.response_fft_bin_spacing_hz,
+            self.resolution_limited_below_hz,
+        )
+        if any(not np.isfinite(value) or value <= 0.0 for value in resolutions):
+            raise ValueError("MMM FFT resolution metadata must be finite and positive.")
+        if (
+            len(self.normalization_band_hz) != 2
+            or not 0.0 < self.normalization_band_hz[0] < self.normalization_band_hz[1]
+        ):
+            raise ValueError("MMM normalization band is invalid.")
         resolution = np.array(self.resolution_confidence, dtype=np.float64, copy=True)
         if (
             resolution.shape != self.frequencies_hz.shape
