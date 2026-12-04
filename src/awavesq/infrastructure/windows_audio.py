@@ -161,6 +161,29 @@ def _normalise_name(value: str) -> str:
     return " ".join(value.casefold().split())
 
 
+def _audio_endpoint_names_match(portaudio_name: str, pnp_name: str) -> bool:
+    """Match endpoint labels despite Windows' optional generic name wrappers.
+
+    Keep matching conservative: generic labels such as 'USB Audio Device' do
+    not establish identity, and the caller still rejects multiple candidates.
+    """
+    def compact(value: str) -> str:
+        value = re.sub(r"[^a-z0-9]", "", value.casefold())
+        for prefix in ("microphone", "mic", "input", "usb", "audio", "device", "endpoint"):
+            if value.startswith(prefix):
+                value = value[len(prefix):]
+        return value
+
+    left = compact(portaudio_name)
+    right = compact(pnp_name)
+    if not left or not right:
+        return False
+    return left == right or (
+        min(len(left), len(right)) >= 8
+        and (left in right or right in left)
+    )
+
+
 def _portaudio_timestamp_ns(value: Any) -> int:
     """Convert a PortAudio stream timestamp; missing/invalid values stay explicitly zero."""
     try:
@@ -414,10 +437,9 @@ class WindowsAudioBackend:
     def list_microphones(self) -> tuple[UsbMicrophoneDescriptor, ...]:
         devices, hostapis = self._devices()
         endpoints = self._pnp.enumerate()
-        by_name: dict[str, list[_PnpEndpoint]] = {}
-        for endpoint in endpoints:
-            if endpoint.usb_transport_id:
-                by_name.setdefault(_normalise_name(endpoint.friendly_name), []).append(endpoint)
+        usb_endpoints = tuple(
+            endpoint for endpoint in endpoints if endpoint.usb_transport_id
+        )
 
         result: list[UsbMicrophoneDescriptor] = []
         self._microphone_indices.clear()
@@ -436,8 +458,13 @@ class WindowsAudioBackend:
                 or wasapi_input_names.count(normalised_name) != 1
             ):
                 continue
-            matches = by_name.get(normalised_name, [])
-            # Ambiguous endpoint names are intentionally excluded rather than guessed.
+            matches = [
+                endpoint for endpoint in usb_endpoints
+                if _audio_endpoint_names_match(
+                    str(device.get("name", "")), endpoint.friendly_name
+                )
+            ]
+            # Ambiguous endpoint labels are intentionally excluded rather than guessed.
             if len(matches) != 1:
                 continue
             endpoint = matches[0]
