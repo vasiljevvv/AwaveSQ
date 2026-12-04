@@ -83,3 +83,41 @@ def test_pair_alignment_rejects_invalid_phase_rotation_before_recommending_delay
             crossover_frequency_hz=1_000.0,
             phase_rotation_deg={"reference": rotation},
         )
+
+def test_pair_alignment_rejects_recommendation_that_exceeds_absolute_a10d_delay() -> None:
+    with pytest.raises(ValueError, match="абсолютный диапазон задержки"):
+        AnalyzeCrossoverPair().execute(
+            {"reference": _analysis(), "measured": _analysis()},
+            reference_channel_id="reference",
+            measured_channel_id="measured",
+            crossover_frequency_hz=1_000.0,
+            phase_rotation_deg={"reference": 90.0},
+            current_delays_ms={"reference": 14.9, "measured": 0.0},
+        )
+
+
+def test_pair_sum_preview_includes_existing_absolute_delays() -> None:
+    result = AnalyzeCrossoverPair().execute(
+        {"reference": _analysis(), "measured": _analysis()},
+        reference_channel_id="reference",
+        measured_channel_id="measured",
+        crossover_frequency_hz=1_000.0,
+        phase_rotation_deg={"reference": 90.0},
+        current_delays_ms={"reference": 2.0, "measured": 1.0},
+        points=513,
+    )
+    assert result.alignment.delay_to_add_to_reference_ms == pytest.approx(0.25)
+    assert _at_crossover(result) == pytest.approx(20.0 * np.log10(2.0), abs=1e-8)
+
+
+@pytest.mark.parametrize("delay", [-0.1, 15.1, True, float("nan")])
+def test_pair_alignment_rejects_invalid_current_a10d_delay(delay) -> None:
+    with pytest.raises((TypeError, ValueError), match="Current delay"):
+        AnalyzeCrossoverPair().execute(
+            {"reference": _analysis(), "measured": _analysis()},
+            reference_channel_id="reference",
+            measured_channel_id="measured",
+            crossover_frequency_hz=1_000.0,
+            current_delays_ms={"reference": delay},
+        )
+
