@@ -331,6 +331,13 @@ class Project:
                     raise ValueError("Analysis record references a missing or incompatible source measurement.")
                 if item.sample_rate_hz != source.sample_rate_hz:
                     raise ValueError("Analysis record sample rate differs from its source measurement.")
+                if item.data_role in {"sweep_analysis", "sweep_impulse"} and (
+                    item.timing_reference_id != source.timing_reference_id
+                    or item.timing_session_id != source.timing_session_id
+                ):
+                    raise ValueError(
+                        "Sweep-derived record timing identity must match its source capture."
+                    )
         for result in self.autoeq_results:
             if result.source_measurement_id not in measurement_by_id:
                 raise ValueError("AutoEQ result references a missing source measurement.")
