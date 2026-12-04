@@ -109,6 +109,7 @@ class AwaveSQMainWindow(QMainWindow):
         self._selected_calibration = None
         self._selected_microphone = None
         self._known_microphones = ()
+        self._known_input_candidates = ()
         self._known_outputs = ()
         self._project_session = project_session or ActiveProjectSession()
         self._project: Project | None = None
@@ -857,6 +858,7 @@ class AwaveSQMainWindow(QMainWindow):
     def _apply_audio_device_discovery(self, result: object) -> None:
         microphones, outputs, microphone_error, output_error, microphone_diagnostic, raw_inputs = result
         self._known_microphones = microphones
+        self._known_input_candidates = raw_inputs
         self._known_outputs = outputs
         self._render_audio_device_discovery(
             microphone_error, output_error, microphone_diagnostic, raw_inputs
@@ -867,6 +869,7 @@ class AwaveSQMainWindow(QMainWindow):
         self.usb_microphone_combo.clear()
         self.audio_output_combo.clear()
         self._known_microphones = ()
+        self._known_input_candidates = ()
         self._known_outputs = ()
         if self._usb_microphone_port is None or self._audio_output_port is None:
             self.audio_devices_detail_label.setText(
@@ -884,6 +887,7 @@ class AwaveSQMainWindow(QMainWindow):
                 raw_inputs = list_candidates()
         except Exception as exc:
             microphone_error = f"Raw input enumeration: {type(exc).__name__}: {exc}"
+        self._known_input_candidates = raw_inputs
         try:
             self._known_microphones = self._usb_microphone_port.list_microphones()
         except Exception as exc:
@@ -941,23 +945,19 @@ class AwaveSQMainWindow(QMainWindow):
                 Qt.ItemDataRole.ToolTipRole,
             )
         for candidate in raw_inputs:
-            # Raw PortAudio endpoints are shown so a real input is never hidden
-            # by PnP name-matching. They remain disabled until USB identity and
-            # capture-format validation succeed.
+            # Discovery and selection are separate from trust/measurement readiness.
+            # Never disable a real PortAudio input merely because PnP name matching failed.
             label = (
                 f"{candidate.name} · USB не подтверждён · {candidate.host_api} · "
                 f"{candidate.input_channels} ch · default {candidate.default_sample_rate_hz} Hz"
             )
             self.usb_microphone_combo.addItem(label, candidate.device_id)
-            item = self.usb_microphone_combo.model().item(
-                self.usb_microphone_combo.count() - 1
+            self.usb_microphone_combo.setItemData(
+                self.usb_microphone_combo.count() - 1,
+                "PortAudio обнаружил вход. Выбор разрешён; перед измерениями потребуется проверка USB-идентичности, "
+                "формата захвата и калибровки.",
+                Qt.ItemDataRole.ToolTipRole,
             )
-            if item is not None:
-                item.setEnabled(False)
-                item.setToolTip(
-                    "PortAudio обнаружил вход, но AwaveSQ пока не подтвердил его USB PnP-идентичность. "
-                    "Для измерений этот endpoint не разрешён."
-                )
         for device in outputs:
             rates = ", ".join(f"{rate // 1000:g} kHz" for rate in device.sample_rates_hz)
             self.audio_output_combo.addItem(
@@ -1008,6 +1008,16 @@ class AwaveSQMainWindow(QMainWindow):
         self._update_calibration_status()
         self._update_measurement_preparation_environment()
 
+    def _selected_input_candidate(self):
+        """Return the selected raw endpoint without treating it as a verified mic."""
+        selected_id = self.usb_microphone_combo.currentData()
+        if not selected_id:
+            return None
+        return next(
+            (item for item in self._known_input_candidates if item.device_id == selected_id),
+            None,
+        )
+
     def _selected_microphone_descriptor(self):
         if self._usb_microphone_port is None:
             return None
@@ -1025,7 +1035,12 @@ class AwaveSQMainWindow(QMainWindow):
         self._selected_calibration = None
         self._selected_microphone = self._selected_microphone_descriptor()
         if self._selected_microphone is None:
-            message = "Выберите USB-микрофон."
+            candidate = self._selected_input_candidate()
+            message = (
+                "Вход выбран, но USB-идентичность пока не подтверждена. Калибровка и измерения заблокированы до проверки устройства."
+                if candidate is not None
+                else "Выберите USB-микрофон."
+            )
         elif self._calibration_store is None:
             message = "Хранилище калибровок не подключено."
         elif not self._selected_microphone.serial_number:
