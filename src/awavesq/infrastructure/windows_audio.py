@@ -20,6 +20,7 @@ import numpy as np
 from awavesq.application.ports.audio import (
     AudioCaptureBlock,
     AudioPlaybackTimingBlock,
+    AudioInputCandidate,
     AudioOutputDescriptor,
     UsbMicrophoneDescriptor,
 )
@@ -510,6 +511,36 @@ class WindowsAudioBackend:
             lines.append("Reason: no unique PortAudio-to-PnP identity match was found.")
         lines.append("Serial numbers and full PnP instance IDs are intentionally omitted.")
         return "\n".join(lines)
+
+    def list_input_candidates(self) -> tuple[AudioInputCandidate, ...]:
+        """List every PortAudio capture endpoint before USB/PnP safety filtering.
+
+        This deliberately mirrors the permissive discovery behavior of the
+        original working build. Candidates are informational only; they are
+        not measurement-ready until list_microphones() verifies USB identity
+        and supported capture formats.
+        """
+        devices, hostapis = self._devices()
+        candidates: list[AudioInputCandidate] = []
+        for index, device in enumerate(devices):
+            channels = int(device.get("max_input_channels", 0))
+            if channels < 1:
+                continue
+            hostapi_index = int(device.get("hostapi", -1))
+            hostapi = (
+                str(hostapis[hostapi_index].get("name", "Unknown"))
+                if 0 <= hostapi_index < len(hostapis)
+                else "Unknown"
+            )
+            default_rate = int(round(float(device.get("default_samplerate", 0) or 0)))
+            candidates.append(AudioInputCandidate(
+                device_id=f"portaudio:{index}",
+                name=str(device.get("name") or f"Audio input {index}"),
+                host_api=hostapi,
+                input_channels=channels,
+                default_sample_rate_hz=default_rate,
+            ))
+        return tuple(candidates)
 
     def list_microphones(self) -> tuple[UsbMicrophoneDescriptor, ...]:
         devices, hostapis = self._devices()
