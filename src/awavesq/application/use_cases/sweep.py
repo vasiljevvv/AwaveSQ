@@ -1,7 +1,11 @@
 """Typed application boundary for Sweep generation and analysis."""
 from __future__ import annotations
 
+from dataclasses import replace
+
 import numpy as np
+
+from awavesq.core.calibration import CalibrationCurve
 
 from awavesq.core.sweep import (
     SweepAnalysis,
@@ -45,8 +49,9 @@ class AnalyzeSweep:
         timing_reference_id: str | None = None,
         timing_session_id: str | None = None,
         arrival_search_window_ms: float = 50.0,
+        calibration: CalibrationCurve | None = None,
     ) -> SweepAnalysis:
-        return analyze_sweep_recording(
+        analysis = analyze_sweep_recording(
             recording,
             stimulus,
             max_drift_ppm=max_drift_ppm,
@@ -54,4 +59,16 @@ class AnalyzeSweep:
             timing_reference_id=timing_reference_id,
             timing_session_id=timing_session_id,
             arrival_search_window_ms=arrival_search_window_ms,
+        )
+        if calibration is None:
+            return analysis
+        correction = calibration.correction_at(analysis.frequencies_hz)
+        valid = np.isfinite(correction) & np.isfinite(analysis.magnitude_db)
+        calibrated_magnitude = np.full(analysis.magnitude_db.shape, np.nan, dtype=np.float64)
+        calibrated_magnitude[valid] = analysis.magnitude_db[valid] + correction[valid]
+        return replace(
+            analysis,
+            magnitude_db=calibrated_magnitude,
+            magnitude_valid_mask=valid,
+            calibration_source=calibration.source or "selected microphone calibration",
         )
