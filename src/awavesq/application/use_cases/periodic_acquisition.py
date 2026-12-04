@@ -182,6 +182,8 @@ class RunPeriodicAcquisition:
         pre_roll = session.capture_stream.read_block(capture_timeout_seconds)
         if pre_roll.overflowed:
             raise RuntimeError("USB microphone overflow occurred during pre-roll.")
+        if np.any(np.abs(pre_roll.samples) >= 1.0):
+            raise RuntimeError("ADC clipping detected during MMM pre-roll; run rejected.")
         if pre_roll.samples.size != block_size_frames:
             raise RuntimeError("USB microphone callback block size changed during pre-roll.")
         monitor.add_capture_block(pre_roll)
