@@ -139,3 +139,12 @@ sample-rate conversion, or drift correction. The orchestration tests use fake
 streams; physical USB microphone and DSP validation is still required. The
 Windows installer CI artifact predates this integration commit and must be
 rebuilt from the latest head before distribution.
+
+
+## DAC end-of-stimulus and timeline integrity — 2026-12-04
+
+- Added an explicit playback `finish()` signal. The output callback distinguishes intentional zero-fill after the finite stimulus has drained from a genuine queue starvation underrun. Hardware-reported PortAudio output-underflow flags remain failures even after finish.
+- The periodic acquisition marks the finite stimulus complete only after every requested sample has been queued. A partial final block is therefore allowed to end cleanly without being mislabeled as a DAC underrun.
+- Acquisition now verifies contiguous ADC and DAC frame indices. A missing capture callback or DAC timing observation is rejected instead of allowing a discontinuous timeline into MMM/Sweep.
+- Added tests for clean intentional DAC silence after end-of-stimulus and ADC frame-index discontinuity rejection.
+- The change still does not wait for or prove acoustic energy to have decayed in the cabin; a measured post-roll/tail phase is required before Sweep analysis can be considered end-to-end.
