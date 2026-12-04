@@ -457,6 +457,11 @@ class MmmMeasurementRunResult:
             atol=1e-9,
         ):
             raise ValueError("MMM run and noise-preflight working bands must match.")
+        if self.analysis is not None and (
+            self.noise_preflight_result is None
+            or self.analysis.noise_preflight_result is not self.noise_preflight_result
+        ):
+            raise ValueError("Accepted MMM analysis must retain its exact passing SNR evidence.")
         if self.analysis is None:
             if not isinstance(self.analysis_error, str) or not self.analysis_error.strip():
                 raise ValueError("A rejected MMM analysis must include its diagnostic.")
