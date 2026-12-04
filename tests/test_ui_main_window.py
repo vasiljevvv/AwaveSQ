@@ -19,7 +19,7 @@ from awavesq.application.use_cases.mmm import MmmAnalysisResult
 from awavesq.application.ports.audio import AudioOutputDescriptor, UsbMicrophoneDescriptor
 from awavesq.infrastructure.project_storage import ProjectArchiveStorage
 from awavesq.infrastructure.microphone_calibration_store import MicrophoneCalibrationStore
-from awavesq.ui.main_window import AwaveSQMainWindow
+from awavesq.ui.main_window import AwaveSQMainWindow, SystemConfigurationDialog
 
 
 @pytest.fixture
@@ -655,3 +655,36 @@ def test_mmm_analysis_dataset_is_saved_and_restored(application, tmp_path) -> No
     assert "MMM из проекта" in reopened.analysis_quality_label.text()
     window.close()
     reopened.close()
+
+
+
+def test_system_configuration_dialog_builds_vehicle_topology_and_target(application):
+    dialog = SystemConfigurationDialog()
+    dialog.curve_points.setText("20:12, 100:5, 1000:0, 10000:1, 20000:2")
+    dialog.rows[-1].enabled.setChecked(True)
+    dialog._accept()
+
+    configuration = dialog.configuration
+    assert configuration is not None
+    assert configuration.dsp_channel_count == 8
+    assert len(configuration.speakers) == 5
+    assert configuration.used_dsp_channels == (1, 2, 3, 4, 7, 8)
+    assert configuration.free_dsp_channels == (5, 6)
+    assert dialog.target_curve is not None
+    assert dialog.target_curve.frequencies_hz == (20.0, 100.0, 1000.0, 10000.0, 20000.0)
+    dialog.close()
+
+
+def test_system_configuration_dialog_keeps_acoustic_hpf_and_lpf_independent(application):
+    dialog = SystemConfigurationDialog()
+    left_midbass = dialog.rows[2]
+    left_midbass.hpf_enabled.setChecked(True)
+    left_midbass.hpf.setValue(70.0)
+    left_midbass.lpf_enabled.setChecked(False)
+    speaker = left_midbass.build()
+
+    assert speaker is not None
+    assert speaker.acoustic_hpf is not None
+    assert speaker.acoustic_hpf.frequency_hz == 70.0
+    assert speaker.acoustic_lpf is None
+    dialog.close()
