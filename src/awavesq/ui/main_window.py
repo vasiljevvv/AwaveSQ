@@ -2806,6 +2806,17 @@ class VehicleLayout(QWidget):
         self._rows = tuple(rows)
         self.update()
 
+    def zoom_by(self, factor):
+        if factor <= 0:
+            raise ValueError("Zoom factor must be positive.")
+        self._zoom = max(0.72, min(1.45, self._zoom * factor))
+        self.update()
+
+    def reset_view(self):
+        self._yaw = -7.0
+        self._zoom = 1.0
+        self.update()
+
     def _row_for(self, position, side):
         return next((row for row in self._rows if row.position is position and row.side is side), None)
 
@@ -3144,6 +3155,21 @@ class SystemConfigurationDialog(QDialog):
         top.addStretch(1)
         root.addLayout(top)
         self.vehicle = VehicleLayout(self._select_position)
+        vehicle_header = QHBoxLayout()
+        vehicle_header.addWidget(QLabel("ИНТЕРАКТИВНАЯ МОДЕЛЬ"))
+        vehicle_header.addStretch(1)
+        zoom_out = QPushButton("−")
+        zoom_out.setToolTip("Уменьшить масштаб")
+        zoom_out.clicked.connect(lambda: self.vehicle.zoom_by(1.0 / 1.15))
+        zoom_in = QPushButton("+")
+        zoom_in.setToolTip("Увеличить масштаб")
+        zoom_in.clicked.connect(lambda: self.vehicle.zoom_by(1.15))
+        reset_view = QPushButton("Сбросить вид")
+        reset_view.clicked.connect(self.vehicle.reset_view)
+        vehicle_header.addWidget(zoom_out)
+        vehicle_header.addWidget(zoom_in)
+        vehicle_header.addWidget(reset_view)
+        root.addLayout(vehicle_header)
         root.addWidget(self.vehicle)
         root.addWidget(QLabel(
             "Отметьте используемые динамики, назначьте выходы DSP. "
