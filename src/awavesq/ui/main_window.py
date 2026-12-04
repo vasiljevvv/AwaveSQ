@@ -615,8 +615,6 @@ class AwaveSQMainWindow(QMainWindow):
                     x_ticks=tuple((float(value), f"{value:.2f}") for value in np.linspace(x_min, x_max, 6)),
                     y_ticks=tuple((float(value), f"{value:.3g}") for value in np.linspace(y_low, y_high, 5)),
                 )
-        else:
-            self.impulse_plot.set_traces(())
         valid_count = int(np.count_nonzero(valid_mask))
         total_count = int(valid_mask.size)
         phase_count = int(np.count_nonzero(phase_valid & np.isfinite(phase_degrees)))
