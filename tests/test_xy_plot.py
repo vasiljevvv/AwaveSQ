@@ -46,10 +46,10 @@ def test_xy_plot_accepts_valid_autoscaled_axes(application) -> None:
         x_ticks=((2.0, "2"), (5.0, "5"), (8.0, "8")),
         y_ticks=((-0.25, "-0.25"), (0.25, "0.25"), (0.75, "0.75")),
     )
-    assert plot._x_min == 2.0
-    assert plot._x_max == 8.0
-    assert plot._y_min == -0.25
-    assert plot._y_max == 0.75
+    assert plot.x_range == (2.0, 8.0)
+    assert plot.x_range == (2.0, 8.0)
+    assert plot.y_range == (-0.25, 0.75)
+    assert plot.y_range == (-0.25, 0.75)
 
 
 def test_xy_plot_rejects_nonpositive_log_axis_range(application) -> None:
