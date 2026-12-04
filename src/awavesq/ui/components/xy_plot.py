@@ -77,6 +77,28 @@ class XYPlot(QWidget):
     def traces(self) -> tuple[XYTrace, ...]:
         return self._traces
 
+    def set_ranges(
+        self,
+        x_range: tuple[float, float],
+        y_range: tuple[float, float],
+        *,
+        x_ticks: tuple[tuple[float, str], ...] | None = None,
+        y_ticks: tuple[tuple[float, str], ...] | None = None,
+    ) -> None:
+        x_min, x_max = x_range
+        y_min, y_max = y_range
+        if not all(math.isfinite(value) for value in (x_min, x_max, y_min, y_max)):
+            raise ValueError("Plot ranges must be finite.")
+        if x_max <= x_min or y_max <= y_min or (self.x_scale == "log" and x_min <= 0):
+            raise ValueError("Plot ranges must be increasing and compatible with the x scale.")
+        self._x_min, self._x_max = x_min, x_max
+        self._y_min, self._y_max = y_min, y_max
+        if x_ticks is not None:
+            self.x_ticks = x_ticks
+        if y_ticks is not None:
+            self.y_ticks = y_ticks
+        self.update()
+
     def set_traces(self, traces: tuple[XYTrace, ...] | list[XYTrace]) -> None:
         self._traces = tuple(traces)
         self.update()
