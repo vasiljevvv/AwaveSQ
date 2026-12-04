@@ -108,3 +108,14 @@ def test_pair_analysis_rejects_unknown_timing_identity() -> None:
             measured_channel_id="wideband",
             crossover_frequency_hz=1_000.0,
         )
+
+
+
+def test_pair_analysis_rejects_relative_delay_beyond_a10d_limit() -> None:
+    with pytest.raises(ValueError, match="превышает доступный диапазон 0…15 ms"):
+        AnalyzeCrossoverPair().execute(
+            {"midbass": _sweep(0.0), "wideband": _sweep(16.0)},
+            reference_channel_id="midbass",
+            measured_channel_id="wideband",
+            crossover_frequency_hz=1_000.0,
+        )
