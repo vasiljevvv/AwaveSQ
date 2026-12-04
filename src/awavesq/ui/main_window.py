@@ -1749,6 +1749,24 @@ class AwaveSQMainWindow(QMainWindow):
         self.setMinimumHeight(250)
         self.setMinimumWidth(300)
 
+    def mousePressEvent(self, event):
+        rect = self.rect().adjusted(55, 12, -55, -12)
+        left = rect.left() + 22
+        top = rect.top() + 48
+        width = rect.width() - 44
+        height = rect.height() - 96
+        points = (
+            (SpeakerPosition.FRONT_PILLAR, left + 18, top + 18),
+            (SpeakerPosition.FRONT_DOOR, left + 8, top + height / 2 - 5),
+            (SpeakerPosition.REAR_DOOR, left + width - 8, top + height / 2 + 28),
+            (SpeakerPosition.TRUNK, left + width / 2, top + height - 15),
+        )
+        for position, x, y in points:
+            if (event.position().x() - x) ** 2 + (event.position().y() - y) ** 2 <= 22 ** 2:
+                self._selected_callback(position)
+                return
+        super().mousePressEvent(event)
+
     def paintEvent(self, event):
         del event
         painter = QPainter(self)
