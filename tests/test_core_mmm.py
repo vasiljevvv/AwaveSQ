@@ -375,3 +375,20 @@ def test_periodic_mmm_stimulus_has_pink_noise_power_slope() -> None:
         np.polyfit(np.log2(octave_centers), 10.0 * np.log10(octave_power), 1)[0]
     )
     assert slope_db_per_octave == pytest.approx(-3.0103, abs=0.25)
+
+
+
+def test_effective_mmm_averages_accounts_for_hann_overlap() -> None:
+    from awavesq.core.mmm import estimate_effective_averages
+
+    independent = estimate_effective_averages(10, 4096, 4096)
+    overlapped = estimate_effective_averages(10, 65_536, 4096)
+    assert independent == pytest.approx(10.0)
+    assert 1.0 < overlapped < 10.0
+
+
+def test_effective_mmm_averages_rejects_invalid_hop() -> None:
+    from awavesq.core.mmm import estimate_effective_averages
+
+    with pytest.raises(ValueError, match="cannot exceed"):
+        estimate_effective_averages(4, 1024, 2048)
