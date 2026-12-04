@@ -251,7 +251,7 @@ class WindowsAudioBackend:
                 device_id=endpoint.endpoint_instance_id,
                 name=endpoint.friendly_name,
                 sample_rates_hz=rates,
-                input_channels=channels,
+                input_channels=min(channels, 2),
                 usb_transport_id=transport,
                 vendor_id=int(ids.group(1), 16),
                 product_id=int(ids.group(2), 16),
@@ -300,7 +300,7 @@ class WindowsAudioBackend:
             raise AudioBackendError("Requested sample rate is not supported by this USB microphone.")
         if channel < 0 or channel >= descriptor.input_channels:
             raise AudioBackendError("Requested USB microphone channel is unavailable.")
-        channel_count = channel + 1
+        channel_count = descriptor.input_channels
         self._audio.check_input_settings(
             device=index, channels=channel_count, dtype="float32", samplerate=sample_rate_hz
         )
