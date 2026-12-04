@@ -118,3 +118,156 @@ def compare_clock_domains(
         capture.measured_sample_rate_hz, playback.measured_sample_rate_hz,
         relative_ppm, combined_residual,
     )
+
+
+@dataclass(frozen=True, slots=True)
+class ClockTimelineEstimate:
+    """Map one stream's sample-frame counter onto host monotonic time."""
+
+    nominal_sample_rate_hz: int
+    measured_sample_rate_hz: float
+    frame_zero_monotonic_ns: float
+    residual_rms_ms: float
+    frame_zero_uncertainty_ms: float
+    observation_count: int
+    observation_span_seconds: float
+    valid: bool
+
+
+class AudioSampleTimelineEstimator:
+    """Fit sample timestamps already translated into the host monotonic domain.
+
+    The caller must translate each PortAudio sample timestamp to host monotonic
+    time using the same callback's currentTime and callback-entry monotonic
+    timestamp. This estimator never assumes ADC and DAC stream clocks share an
+    epoch.
+    """
+
+    def __init__(
+        self,
+        nominal_sample_rate_hz: int,
+        *,
+        minimum_observations: int = 8,
+        minimum_span_seconds: float = 2.0,
+        maximum_residual_rms_ms: float = 0.25,
+    ) -> None:
+        if (
+            isinstance(nominal_sample_rate_hz, bool)
+            or not isinstance(nominal_sample_rate_hz, int)
+            or nominal_sample_rate_hz < 8_000
+        ):
+            raise ValueError("Nominal sample rate must be an integer of at least 8000 Hz.")
+        if isinstance(minimum_observations, bool) or not isinstance(minimum_observations, int) or minimum_observations < 3:
+            raise ValueError("At least three timeline observations are required.")
+        if not np.isfinite(minimum_span_seconds) or minimum_span_seconds <= 0:
+            raise ValueError("Minimum timeline span must be positive.")
+        if not np.isfinite(maximum_residual_rms_ms) or maximum_residual_rms_ms <= 0:
+            raise ValueError("Maximum timeline residual must be positive.")
+        self.nominal_sample_rate_hz = nominal_sample_rate_hz
+        self.minimum_observations = minimum_observations
+        self.minimum_span_seconds = float(minimum_span_seconds)
+        self.maximum_residual_rms_ms = float(maximum_residual_rms_ms)
+        self._observations: list[tuple[int, int]] = []
+
+    def add_observation(self, frame_index: int, sample_monotonic_ns: int) -> None:
+        for name, value in (("frame_index", frame_index), ("sample_monotonic_ns", sample_monotonic_ns)):
+            if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+                raise ValueError(f"{name} must be a positive integer.")
+        if self._observations:
+            previous_frame, previous_time = self._observations[-1]
+            if frame_index <= previous_frame or sample_monotonic_ns <= previous_time:
+                raise ValueError("Sample timeline observations must be strictly increasing.")
+        self._observations.append((frame_index, sample_monotonic_ns))
+        if len(self._observations) > 512:
+            self._observations = self._observations[-512:]
+
+    def estimate(self) -> ClockTimelineEstimate:
+        count = len(self._observations)
+        if count < 2:
+            return ClockTimelineEstimate(
+                self.nominal_sample_rate_hz, float("nan"), float("nan"),
+                float("inf"), float("inf"), count, 0.0, False,
+            )
+        frames = np.asarray([item[0] for item in self._observations], dtype=np.float64)
+        times_ns = np.asarray([item[1] for item in self._observations], dtype=np.float64)
+        centered_frames = frames - float(np.mean(frames))
+        centered_times = times_ns - float(np.mean(times_ns))
+        denominator = float(np.dot(centered_frames, centered_frames))
+        if denominator <= 0.0:
+            raise ValueError("Sample timeline frame positions do not span measurable time.")
+        ns_per_frame = float(np.dot(centered_frames, centered_times) / denominator)
+        if not np.isfinite(ns_per_frame) or ns_per_frame <= 0.0:
+            raise ValueError("Sample timeline rate is invalid.")
+        intercept_ns = float(np.mean(times_ns) - ns_per_frame * np.mean(frames))
+        residual_ns = times_ns - (intercept_ns + ns_per_frame * frames)
+        residual_rms_ns = float(np.sqrt(np.mean(residual_ns ** 2)))
+        residual_rms_ms = residual_rms_ns / 1e6
+        measured_rate = 1e9 / ns_per_frame
+        span = float((times_ns[-1] - times_ns[0]) * 1e-9)
+        origin_uncertainty_ms = (
+            residual_rms_ns
+            * np.sqrt(1.0 / count + float(np.mean(frames)) ** 2 / denominator)
+            / 1e6
+        )
+        valid = (
+            count >= self.minimum_observations
+            and span >= self.minimum_span_seconds
+            and np.isfinite(measured_rate)
+            and measured_rate > 0.0
+            and residual_rms_ms <= self.maximum_residual_rms_ms
+        )
+        return ClockTimelineEstimate(
+            self.nominal_sample_rate_hz,
+            measured_rate,
+            intercept_ns,
+            residual_rms_ms,
+            float(origin_uncertainty_ms),
+            count,
+            span,
+            valid,
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class AudioClockAlignment:
+    """Estimated relative ADC/DAC sample timeline with an explicit confidence gate."""
+
+    capture: ClockTimelineEstimate
+    playback: ClockTimelineEstimate
+    playback_frame_at_capture_frame_zero: float
+    origin_uncertainty_samples: float
+    valid: bool
+
+
+def align_audio_clock_timelines(
+    capture: ClockTimelineEstimate,
+    playback: ClockTimelineEstimate,
+    *,
+    maximum_origin_uncertainty_samples: float = 2.0,
+) -> AudioClockAlignment:
+    """Estimate DAC frame position at ADC frame zero using host-monotonic epochs."""
+    if not np.isfinite(maximum_origin_uncertainty_samples) or maximum_origin_uncertainty_samples <= 0:
+        raise ValueError("Maximum origin uncertainty must be positive.")
+    if capture.nominal_sample_rate_hz != playback.nominal_sample_rate_hz:
+        raise ValueError("ADC and DAC nominal sample rates must match.")
+    if not capture.valid or not playback.valid:
+        return AudioClockAlignment(capture, playback, float("nan"), float("inf"), False)
+    offset_seconds = (capture.frame_zero_monotonic_ns - playback.frame_zero_monotonic_ns) * 1e-9
+    playback_frame = offset_seconds * playback.measured_sample_rate_hz
+    uncertainty_ms = float(np.hypot(
+        capture.frame_zero_uncertainty_ms,
+        playback.frame_zero_uncertainty_ms,
+    ))
+    uncertainty_samples = uncertainty_ms * playback.measured_sample_rate_hz / 1000.0
+    valid = (
+        np.isfinite(playback_frame)
+        and np.isfinite(uncertainty_samples)
+        and uncertainty_samples <= maximum_origin_uncertainty_samples
+    )
+    return AudioClockAlignment(
+        capture,
+        playback,
+        float(playback_frame),
+        float(uncertainty_samples),
+        bool(valid),
+    )
