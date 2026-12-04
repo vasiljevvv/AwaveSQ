@@ -387,7 +387,7 @@ class AwaveSQMainWindow(QMainWindow):
         self.analysis_plot = FrequencyResponsePlot()
         self.phase_plot = XYPlot(
             x_label="Частота, Гц",
-            y_label="°",
+            y_label="Фаза, °",
             x_range=(20.0, 20_000.0),
             y_range=(-180.0, 180.0),
             x_scale="log",
