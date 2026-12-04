@@ -479,8 +479,8 @@ def test_capture_callback_loss_counters_survive_when_no_later_block_arrives(
     assert diagnostics.dropped_blocks == 2
     assert diagnostics.dropped_frames == 4
     assert diagnostics.malformed_blocks == 0
-    # The last lost callbacks are visible even though no subsequent callback
-    # arrived to carry an overflow flag into a queued AudioCaptureBlock.
-    assert capture.read_block(timeout_seconds=0.1).overflowed is False
+    # The fake PortAudio driver also reports an input overflow; the cumulative
+    # loss counters remain available independently of block consumption.
+    assert capture.read_block(timeout_seconds=0.1).overflowed is True
     assert capture.diagnostics.dropped_blocks == 2
     capture.close()
