@@ -630,10 +630,6 @@ class AwaveSQMainWindow(QMainWindow):
 
     def _update_measurement_preparation_environment(self) -> None:
         microphone = self._selected_microphone_descriptor()
-        output_id = self.audio_output_combo.currentData()
-        output_selected = output_id is not None and any(
-            item.device_id == output_id for item in self._known_outputs
-        )
         self.measurement_preparation_panel.set_environment(
             usb_microphone_selected=microphone is not None,
             calibration_verified=self._selected_calibration is not None,
