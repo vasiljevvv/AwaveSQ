@@ -63,6 +63,19 @@ class FakeAudioOutputPort:
         )
 
 
+def test_measurement_workspace_is_compact_and_has_no_page_scroll_area(application) -> None:
+    from PySide6.QtWidgets import QScrollArea
+
+    window = AwaveSQMainWindow(storage=ProjectArchiveStorage())
+    page = window.pages.widget(1)
+    assert page.findChildren(QScrollArea) == []
+    assert window.measurement_preparation_panel.readiness.maximumHeight() <= 36
+    assert window.audio_devices_detail_label.maximumHeight() <= 34
+    assert window.microphone_calibration_detail_label.maximumHeight() <= 34
+    assert window.measurement_preflight_label.maximumHeight() <= 34
+    window.close()
+
+
 def test_measurement_workspace_lists_usb_mic_and_independent_playback(application) -> None:
     window = AwaveSQMainWindow(
         storage=ProjectArchiveStorage(),
