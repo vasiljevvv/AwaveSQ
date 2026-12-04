@@ -1,7 +1,9 @@
 import pytest
 
 from awavesq.domain.dsp import (
+    AWAVE_A10D_CAPABILITIES,
     DspAllPassBand,
+    DspCrossoverFilter,
     DspChannelConfig,
     DspEqBand,
     DspProfile,
