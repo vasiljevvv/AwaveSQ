@@ -6,7 +6,7 @@ pytest.importorskip("PySide6")
 
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
-from awavesq.ui.components.xy_plot import XYPlot, XYTrace
+from awavesq.ui.components.xy_plot import XYPlot, XYTrace  # noqa: E402
 
 
 @pytest.fixture
