@@ -1840,6 +1840,8 @@ class SpeakerRow:
         self.channel1 = QSpinBox()
         self.channel1.setRange(1, 32)
         self.channel1.setValue(channel)
+        self.channel2_enabled = QCheckBox("2 канала")
+        self.channel2_enabled.setChecked(False)
         self.channel2 = QSpinBox()
         self.channel2.setRange(1, 32)
         self.channel2.setValue(min(32, channel + 1))
@@ -1865,6 +1867,7 @@ class SpeakerRow:
         self.speaker_type.currentIndexChanged.connect(self._sync)
         self.hpf_enabled.toggled.connect(self._sync)
         self.lpf_enabled.toggled.connect(self._sync)
+        self.channel2_enabled.toggled.connect(self._sync)
         self._sync()
 
     @staticmethod
@@ -1890,8 +1893,9 @@ class SpeakerRow:
         sub = self.speaker_type.currentData() is SpeakerType.SUBWOOFER
         self.speaker_type.setEnabled(active)
         self.channel1.setEnabled(active)
-        self.channel2.setVisible(sub)
-        self.channel2.setEnabled(active and sub)
+        self.channel2_enabled.setVisible(sub)
+        self.channel2_enabled.setEnabled(active and sub)
+        self.channel2.setEnabled(active and sub and self.channel2_enabled.isChecked())
         for widget in (self.hpf_enabled, self.lpf_enabled):
             widget.setEnabled(active)
         self.hpf.setEnabled(active and self.hpf_enabled.isChecked())
@@ -1906,7 +1910,7 @@ class SpeakerRow:
             return None
         kind = self.speaker_type.currentData()
         channels = (self.channel1.value(),)
-        if kind is SpeakerType.SUBWOOFER and self.channel2.isEnabled():
+        if kind is SpeakerType.SUBWOOFER and self.channel2_enabled.isChecked():
             channels = (self.channel1.value(), self.channel2.value())
 
         def crossover(enabled, crossover_kind, frequency, alignment, slope):
@@ -1951,9 +1955,9 @@ class SystemConfigurationDialog(QDialog):
             "HPF и LPF ниже описывают акустические границы, а не цифровые фильтры."
         ))
         self.rows = []
-        table = QTableWidget(0, 12)
+        table = QTableWidget(0, 13)
         table.setHorizontalHeaderLabels([
-            "Динамик / вкл.", "Тип", "DSP 1", "DSP 2 (саб)", "HPF", "Частота",
+            "Динамик / вкл.", "Тип", "DSP 1", "2 канала", "DSP 2", "HPF", "Частота",
             "Тип HPF", "Склон HPF", "LPF", "Частота LPF", "Тип LPF", "Склон LPF",
         ])
         table.verticalHeader().setVisible(False)
@@ -1980,7 +1984,7 @@ class SystemConfigurationDialog(QDialog):
             index = table.rowCount()
             table.insertRow(index)
             widgets = [
-                row.enabled, row.speaker_type, row.channel1, row.channel2,
+                row.enabled, row.speaker_type, row.channel1, row.channel2_enabled, row.channel2,
                 row.hpf_enabled, row.hpf, row.hpf_alignment, row.hpf_slope,
                 row.lpf_enabled, row.lpf, row.lpf_alignment, row.lpf_slope,
             ]
