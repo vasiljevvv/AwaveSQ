@@ -78,16 +78,12 @@ from awavesq.ui.workspace_pages import build_workspace_page
 
 
 def _phase_plot_valid_mask(phase_degrees: np.ndarray, valid_mask: np.ndarray) -> np.ndarray:
-    """Mask wrapped-phase discontinuities so plots never draw false diagonals."""
+    """Preserve unwrapped phase samples while excluding non-finite values."""
     phase = np.asarray(phase_degrees, dtype=np.float64)
     valid = np.asarray(valid_mask, dtype=bool)
     if phase.ndim != 1 or valid.shape != phase.shape:
         raise ValueError("Phase values and validity mask must be matching 1D arrays.")
-    plot_valid = valid.copy() & np.isfinite(phase)
-    wrap_indices = np.flatnonzero(np.abs(np.diff(phase)) > 180.0)
-    plot_valid[wrap_indices] = False
-    plot_valid[wrap_indices + 1] = False
-    return plot_valid
+    return valid.copy() & np.isfinite(phase)
 
 
 class AwaveSQMainWindow(QMainWindow):
@@ -539,7 +535,20 @@ class AwaveSQMainWindow(QMainWindow):
             valid_mask=tuple(phase_plot_valid),
             color="#a78bfa",
         )
-        self.phase_plot.set_traces((*self.phase_plot.traces, phase_trace))
+        all_phase_traces = (*self.phase_plot.traces, phase_trace)
+        phase_samples = [
+            value for item in all_phase_traces
+            for value, valid in zip(item.y_values, item.valid_mask, strict=True) if valid
+        ]
+        if phase_samples:
+            phase_min, phase_max = min(phase_samples), max(phase_samples)
+            phase_padding = max((phase_max - phase_min) * 0.08, 5.0)
+            self.phase_plot.set_ranges(
+                (20.0, 20_000.0),
+                (phase_min - phase_padding, phase_max + phase_padding),
+                remember=True,
+            )
+        self.phase_plot.set_traces(all_phase_traces)
         group_delay_values = np.asarray(result.group_delay_ms, dtype=np.float64)
         group_delay_valid = np.asarray(result.group_delay_valid_mask, dtype=bool)
         group_delay_trace = XYTrace(
@@ -1831,6 +1840,17 @@ class AwaveSQMainWindow(QMainWindow):
         if traces:
             self.analysis_plot.set_traces(tuple(traces))
         if phase_traces:
+            phase_samples = [
+                value for trace in phase_traces
+                for value, valid in zip(trace.y_values, trace.valid_mask, strict=True) if valid
+            ]
+            if phase_samples:
+                phase_min, phase_max = min(phase_samples), max(phase_samples)
+                phase_padding = max((phase_max - phase_min) * 0.08, 5.0)
+                self.phase_plot.set_ranges(
+                    (20.0, 20_000.0),
+                    (phase_min - phase_padding, phase_max + phase_padding),
+                )
             self.phase_plot.set_traces(tuple(phase_traces))
         if group_delay_traces:
             group_delay_values = [
