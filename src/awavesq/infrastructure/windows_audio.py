@@ -33,6 +33,8 @@ class _PnpEndpoint:
     friendly_name: str
     endpoint_instance_id: str
     usb_transport_id: str | None
+    usb_manufacturer: str | None = None
+    usb_product: str | None = None
 
 
 class _WindowsPnpEnumerator:
@@ -48,14 +50,27 @@ $items = @(
     $parent = (Get-PnpDeviceProperty -InstanceId $endpoint.InstanceId -KeyName 'DEVPKEY_Device_Parent' -ErrorAction SilentlyContinue).Data
     $chain = @()
     $cursor = $parent
+    $usbManufacturer = $null
+    $usbProduct = $null
     for ($i = 0; $i -lt 12 -and $cursor; $i++) {
       $chain += [string]$cursor
+      if (-not $usbProduct -and $cursor -match '^USB\\VID_[0-9A-F]{4}&PID_[0-9A-F]{4}') {
+        $usbDevice = Get-PnpDevice -InstanceId $cursor -ErrorAction SilentlyContinue
+        $usbManufacturer = [string]$usbDevice.FriendlyName
+        $manufacturerProperty = (Get-PnpDeviceProperty -InstanceId $cursor -KeyName 'DEVPKEY_Device_Manufacturer' -ErrorAction SilentlyContinue).Data
+        $productProperty = (Get-PnpDeviceProperty -InstanceId $cursor -KeyName 'DEVPKEY_Device_BusReportedDeviceDesc' -ErrorAction SilentlyContinue).Data
+        if ($manufacturerProperty) { $usbManufacturer = [string]$manufacturerProperty }
+        if ($productProperty) { $usbProduct = [string]$productProperty }
+        if (-not $usbProduct) { $usbProduct = [string]$usbDevice.FriendlyName }
+      }
       $cursor = (Get-PnpDeviceProperty -InstanceId $cursor -KeyName 'DEVPKEY_Device_Parent' -ErrorAction SilentlyContinue).Data
     }
     [PSCustomObject]@{
       FriendlyName = [string]$endpoint.FriendlyName
       InstanceId = [string]$endpoint.InstanceId
       ParentChain = @($chain)
+      UsbManufacturer = [string]$usbManufacturer
+      UsbProduct = [string]$usbProduct
     }
   }
 )
@@ -105,7 +120,15 @@ ConvertTo-Json -InputObject $items -Depth 4 -Compress
                 instance if _USB_ID.search(instance) else None,
             )
             if friendly and instance:
-                endpoints.append(_PnpEndpoint(friendly, instance, usb_id))
+                endpoints.append(
+                    _PnpEndpoint(
+                        friendly,
+                        instance,
+                        usb_id,
+                        str(item.get("UsbManufacturer") or "").strip() or None,
+                        str(item.get("UsbProduct") or "").strip() or None,
+                    )
+                )
         return tuple(endpoints)
 
 
@@ -274,6 +297,8 @@ class WindowsAudioBackend:
                 product_id=int(ids.group(2), 16),
                 serial_number=transport.rsplit("\\", 1)[-1],
                 default_sample_rate_hz=default_rate if default_rate in rates else None,
+                manufacturer=endpoint.usb_manufacturer,
+                product=endpoint.usb_product,
             )
             result.append(descriptor)
             self._microphone_indices[descriptor.device_id] = index
