@@ -43,6 +43,9 @@ class PeriodicAcquisitionResult:
     clock_diagnostics: AudioClockDiagnostics
     capture_overflowed: bool
     playback_underflowed: bool
+    analog_gain_db: float = 0.0
+    calibration_file_sha256: str | None = None
+    orientation_degrees: int | None = None
 
     def __post_init__(self) -> None:
         for name in ("measured_samples", "pre_roll_samples"):
@@ -78,6 +81,15 @@ class PeriodicAcquisitionResult:
             or not 0 <= self.active_output_channel < self.output_channels
         ):
             raise ValueError("Acquisition channel routing metadata is invalid.")
+        if not np.isfinite(self.analog_gain_db):
+            raise ValueError("Acquisition analog gain must be finite.")
+        if self.orientation_degrees not in (None, 0, 90, 180, 270):
+            raise ValueError("Acquisition microphone orientation is invalid.")
+        if self.calibration_file_sha256 is not None and (
+            len(self.calibration_file_sha256) != 64
+            or any(character not in "0123456789abcdef" for character in self.calibration_file_sha256)
+        ):
+            raise ValueError("Acquisition calibration SHA-256 is invalid.")
         if (
             isinstance(self.periodic_stimulus_samples, bool)
             or not isinstance(self.periodic_stimulus_samples, int)
@@ -108,6 +120,9 @@ class RunPeriodicAcquisition:
         active_output_channel: int,
         preload_blocks: int = 8,
         capture_timeout_seconds: float = 2.0,
+        analog_gain_db: float = 0.0,
+        calibration_file_sha256: str | None = None,
+        orientation_degrees: int | None = None,
     ) -> PeriodicAcquisitionResult:
         if not np.isfinite(duration_seconds) or duration_seconds <= 0:
             raise ValueError("duration_seconds must be positive and finite.")
@@ -115,6 +130,15 @@ class RunPeriodicAcquisition:
             raise ValueError("block_size_frames must be a positive integer.")
         if not np.isfinite(capture_timeout_seconds) or capture_timeout_seconds <= 0:
             raise ValueError("capture_timeout_seconds must be positive and finite.")
+        if not np.isfinite(analog_gain_db):
+            raise ValueError("analog_gain_db must be finite.")
+        if orientation_degrees not in (None, 0, 90, 180, 270):
+            raise ValueError("orientation_degrees must be 0, 90, 180, 270 or None.")
+        if calibration_file_sha256 is not None and (
+            len(calibration_file_sha256) != 64
+            or any(character not in "0123456789abcdef" for character in calibration_file_sha256)
+        ):
+            raise ValueError("calibration_file_sha256 must be a lowercase SHA-256 digest.")
         periodic_signal = np.array(periodic_samples, dtype=np.float32, copy=True)
         if periodic_signal.ndim != 1 or periodic_signal.size < 2 or not np.isfinite(periodic_signal).all():
             raise ValueError("Periodic stimulus must be a finite mono array with at least two samples.")
@@ -274,4 +298,7 @@ class RunPeriodicAcquisition:
             clock_diagnostics=monitor.diagnostics(),
             capture_overflowed=capture_overflow,
             playback_underflowed=playback_underflow,
+            analog_gain_db=float(analog_gain_db),
+            calibration_file_sha256=calibration_file_sha256,
+            orientation_degrees=orientation_degrees,
         )
