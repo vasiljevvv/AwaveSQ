@@ -84,6 +84,9 @@ def test_measurement_workspace_is_compact_and_has_no_page_scroll_area(applicatio
     assert window.measurement_speaker_combo.currentData() == "class:wideband"
     assert window._measurement_speaker_options["class:wideband"][1] == "wideband"
     assert "DSP-выходы программа пока не переключает" in window.measurement_speaker_hint.text()
+    assert window.sweep_reference_speaker_combo.count() == 2
+    assert window.sweep_reference_speaker_combo.currentData() == "channel:right"
+    assert not window.sweep_session_hint.isVisible()
     assert window.audio_devices_detail_label.maximumHeight() <= 34
     assert window.microphone_calibration_detail_label.maximumHeight() <= 34
     assert window.measurement_preflight_label.maximumHeight() <= 34
@@ -126,6 +129,13 @@ def test_mmm_speaker_selector_uses_project_system_configuration(application) -> 
     assert combo.count() == 3
     assert "DSP 1" in combo.itemText(0)
     assert "DSP 3/4" in combo.itemText(2)
+    reference_combo = window.sweep_reference_speaker_combo
+    assert reference_combo.count() == 2
+    reference_key = f"reference:{speakers[0].speaker_id}"
+    assert reference_combo.currentData() == reference_key
+    assert window._sweep_reference_speaker_options[reference_key] == (
+        speakers[0].speaker_id, "Right fullrange", "right"
+    )
     midbass_key = f"speaker:{speakers[1].speaker_id}"
     midbass_index = combo.findData(midbass_key)
     assert midbass_index == 1
@@ -138,9 +148,23 @@ def test_mmm_speaker_selector_uses_project_system_configuration(application) -> 
     assert window._measurement_speaker_options["speaker:" + speakers[0].speaker_id][-1] == "right"
 
     window.measurement_mode_combo.setCurrentIndex(1)
-    assert not combo.isEnabled()
+    assert combo.isEnabled()
+    assert reference_combo.isEnabled()
+    assert window.new_sweep_session_button.isEnabled()
+    assert window.sweep_session_hint.isVisible()
+    context = ("output", "microphone", "reference")
+    first_session = window._sweep_session_for_context(context)
+    assert window._sweep_session_for_context(context) == first_session
+    changed_session = window._sweep_session_for_context(context + ("changed",))
+    assert changed_session != first_session
+    window._start_new_sweep_session()
+    reset_session = window._sweep_session_for_context(context + ("changed",))
+    assert reset_session != changed_session
     window.measurement_mode_combo.setCurrentIndex(0)
     assert combo.isEnabled()
+    assert not reference_combo.isEnabled()
+    assert not window.new_sweep_session_button.isEnabled()
+    assert not window.sweep_session_hint.isVisible()
     window.close()
 
 
