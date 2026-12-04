@@ -3,7 +3,14 @@ $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
 python -m pip install --upgrade pip
 python -m pip install -e ".[desktop,build]"
-python -m PyInstaller --noconfirm --clean --windowed --name AwaveSQ --paths src --collect-all PySide6 --collect-all sounddevice src/awavesq/ui/launch_app.py
+$fontDir = Join-Path $root "src/awavesq/assets/fonts"
+New-Item -ItemType Directory -Force -Path $fontDir | Out-Null
+$fontBase = "https://raw.githubusercontent.com/google/fonts/ea38d571f5afd617cab890d5e86377c75ced3e99/ofl/notosans"
+Invoke-WebRequest -Uri "$fontBase/NotoSans%5Bwdth%2Cwght%5D.ttf" -OutFile (Join-Path $fontDir "NotoSans[wdth,wght].ttf")
+Invoke-WebRequest -Uri "$fontBase/OFL.txt" -OutFile (Join-Path $fontDir "OFL.txt")
+$fontFile = Get-Item (Join-Path $fontDir "NotoSans[wdth,wght].ttf")
+if ($fontFile.Length -lt 100000) { throw "Downloaded Noto Sans font is unexpectedly small." }
+python -m PyInstaller --noconfirm --clean --windowed --name AwaveSQ --paths src --collect-all PySide6 --collect-all sounddevice --add-data "src/awavesq/assets/fonts;awavesq/assets/fonts" src/awavesq/ui/launch_app.py
 $iscc = Get-Command "ISCC.exe" -ErrorAction SilentlyContinue
 if ($iscc) {
     $compiler = $iscc.Source
