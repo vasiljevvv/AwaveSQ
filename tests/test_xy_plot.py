@@ -70,3 +70,17 @@ def test_xy_plot_rejects_nonpositive_log_axis_range(application) -> None:
     )
     with pytest.raises(ValueError):
         plot.set_ranges((-1.0, 100.0), (-90.0, 90.0))
+
+
+def test_xy_plot_reset_restores_last_autoscale_range(application) -> None:
+    plot = XYPlot(
+        x_label="Time, ms",
+        y_label="Amplitude",
+        x_range=(0.0, 10.0),
+        y_range=(-1.0, 1.0),
+    )
+    plot.set_ranges((2.0, 8.0), (-0.5, 0.5))
+    plot.set_ranges((3.0, 7.0), (-0.25, 0.25), remember=False)
+    plot.reset_view()
+    assert plot.x_range == (2.0, 8.0)
+    assert plot.y_range == (-0.5, 0.5)
