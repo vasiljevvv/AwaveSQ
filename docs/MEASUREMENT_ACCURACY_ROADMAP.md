@@ -72,3 +72,13 @@ The measurement and equalization subsystem is complete only when all software ga
 - AutoEQ detects deep, narrow dips relative to a broader local response envelope and excludes those bins from the fitting objective. The measurement remains valid and visible; positive filter centres near detected nulls receive an explicit optimization penalty; after optimization, any positive-gain filter still centred within the null exclusion halo is removed rather than applied.
 - AutoEQ returns an explicit cancellation mask separately from the measurement-validity mask. Broad response dips are not classified as narrow cancellations by this detector.
 - These changes are covered by deterministic synthetic tests. CI for the newest revision is pending; physical microphone, interface and A10D validation is still required.
+
+
+## USB-only measurement input constraint
+
+- Measurement input is restricted to positively identified USB measurement microphones.
+- Built-in laptop microphones, analog microphone inputs, XLR/phantom-powered microphones and external analog microphone preamplifiers are not supported measurement sources.
+- Playback is a separate endpoint connected to the DSP; it may be a computer audio output and is not required to be USB.
+- The application port contract now separates USB microphone capture from playback enumeration and streaming. Device descriptors carry stable identity and real advertised capabilities; unsupported sample rates/channels must be rejected rather than silently converted.
+- Infrastructure must prove USB transport from operating-system/device metadata before exposing an endpoint as a supported USB microphone. A generic PortAudio name or input-channel count is insufficient.
+- Software port-contract tests do not establish physical USB device support. Windows USB plug/unplug, clock drift, stream-overrun, playback-underrun and acoustic acceptance remain pending.
