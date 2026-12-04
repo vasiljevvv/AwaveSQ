@@ -119,8 +119,18 @@ class ProjectMeasurement:
             value = getattr(self, field_name)
             if value is not None and value > self.sample_count:
                 raise ValueError(f"{field_name} cannot exceed sample_count.")
-        if self.kind != "sweep" and (self.timing_reference_id is not None or self.timing_session_id is not None):
-            raise ValueError("Timing reference identity is only valid for Sweep measurements.")
+        has_timing_identity = (
+            self.timing_reference_id is not None or self.timing_session_id is not None
+        )
+        is_sweep_derived_record = (
+            self.data_role in {"sweep_analysis", "sweep_impulse"}
+            and self.source_measurement_id is not None
+        )
+        if has_timing_identity and self.kind != "sweep" and not is_sweep_derived_record:
+            raise ValueError(
+                "Timing reference identity is only valid for Sweep measurements "
+                "and their derived records."
+            )
         if self.source_measurement_id is not None:
             try:
                 uuid.UUID(self.source_measurement_id)
