@@ -86,7 +86,7 @@ def test_store_autoeq_result_persists_provenance_filters_and_response_trace(tmp_
         initial_rms_error_db=1.0,
         final_rms_error_db=0.5,
         peak_boost_db=0.5,
-        recommended_preamp_db=-0.5,
+        recommended_preamp_db=-30.0,
         converged=True,
         optimizer_evaluations=12,
     )
@@ -99,6 +99,7 @@ def test_store_autoeq_result_persists_provenance_filters_and_response_trace(tmp_
     assert stored.source_measurement_id == source_id
     assert stored.target_curve_id == target_id
     assert stored.response_measurement_id in arrays
+    assert stored.recommended_preamp_db == -30.0
     assert arrays[stored.response_measurement_id].shape == (64, 5)
     np.testing.assert_array_equal(arrays[stored.response_measurement_id][:, 0], grid)
 
@@ -186,4 +187,22 @@ def test_store_autoeq_result_preserves_invalid_frequency_gaps(tmp_path) -> None:
     np.testing.assert_array_equal(
         restored_arrays[stored.response_measurement_id], response
     )
+
+def test_store_autoeq_result_rejects_preamp_beyond_a10d_attenuation_limit() -> None:
+    source_id = str(uuid.uuid4())
+    target_id = str(uuid.uuid4())
+    project = Project(
+        "AutoEQ preamp limit",
+        measurements=(ProjectMeasurement(source_id, "source", "response", 48_000, 16, 1),),
+        target_curves=(ProjectTargetCurve(target_id, "target", (20.0, 20_000.0), (0.0, 0.0)),),
+    )
+    grid = np.geomspace(20.0, 20_000.0, 16)
+    zeros = np.zeros(16)
+    result = AutoEqResult(
+        grid, zeros, zeros, zeros, zeros, (), 0.0, 0.0, 60.1, -60.1, True, 0
+    )
+    with pytest.raises(ValueError, match="range -60..0 dB"):
+        StoreAutoEqResult().execute(
+            project, result, {source_id: np.zeros(16)}, source_id, target_id
+        )
 
