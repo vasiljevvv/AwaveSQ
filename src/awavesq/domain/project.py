@@ -42,6 +42,22 @@ class ProjectMeasurement:
     channel_count: int
     timing_reference_id: str | None = None
     timing_session_id: str | None = None
+    captured_at: str = field(default_factory=lambda: datetime.now(UTC).isoformat())
+    microphone_device_id: str | None = None
+    output_device_id: str | None = None
+    microphone_channel: int | None = None
+    output_channel: int | None = None
+    calibration_file_sha256: str | None = None
+    orientation_degrees: int | None = None
+    analog_gain_db: float | None = None
+    peak_dbfs: float | None = None
+    rms_dbfs: float | None = None
+    headroom_db: float | None = None
+    clipped_sample_count: int | None = None
+    near_clipping_sample_count: int | None = None
+    capture_block_count: int | None = None
+    first_adc_frame_index: int | None = None
+    stimulus_sha256: str | None = None
 
     def __post_init__(self) -> None:
         try:
@@ -67,6 +83,37 @@ class ProjectMeasurement:
                 raise ValueError(f"{field_name} must be a non-empty string when supplied.")
         if (self.timing_reference_id is None) != (self.timing_session_id is None):
             raise ValueError("Timing reference and timing session IDs must be supplied together.")
+        _utc_timestamp(self.captured_at, "captured_at")
+        for field_name in ("microphone_device_id", "output_device_id"):
+            value = getattr(self, field_name)
+            if value is not None and (not isinstance(value, str) or not value.strip()):
+                raise ValueError(f"{field_name} must be a non-empty string when supplied.")
+        for field_name in ("microphone_channel", "output_channel", "clipped_sample_count",
+                           "near_clipping_sample_count", "capture_block_count", "first_adc_frame_index"):
+            value = getattr(self, field_name)
+            if value is not None and (isinstance(value, bool) or not isinstance(value, int) or value < 0):
+                raise ValueError(f"{field_name} must be a non-negative integer when supplied.")
+        for field_name in ("analog_gain_db", "peak_dbfs", "rms_dbfs", "headroom_db"):
+            value = getattr(self, field_name)
+            if value is not None and not _finite_number(value):
+                raise ValueError(f"{field_name} must be finite when supplied.")
+        if self.orientation_degrees is not None and (
+            isinstance(self.orientation_degrees, bool) or self.orientation_degrees not in (0, 90, 180, 270)
+        ):
+            raise ValueError("orientation_degrees must be 0, 90, 180, 270 or unknown.")
+        for field_name in ("calibration_file_sha256", "stimulus_sha256"):
+            value = getattr(self, field_name)
+            if value is not None and (
+                not isinstance(value, str) or len(value) != 64
+                or any(character not in "0123456789abcdef" for character in value)
+            ):
+                raise ValueError(f"{field_name} must be a lowercase SHA-256 digest.")
+        if self.capture_block_count == 0:
+            raise ValueError("capture_block_count must be positive.")
+        for field_name in ("clipped_sample_count", "near_clipping_sample_count"):
+            value = getattr(self, field_name)
+            if value is not None and value > self.sample_count:
+                raise ValueError(f"{field_name} cannot exceed sample_count.")
         if self.kind != "sweep" and (self.timing_reference_id is not None or self.timing_session_id is not None):
             raise ValueError("Timing reference identity is only valid for Sweep measurements.")
 
