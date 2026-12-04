@@ -143,7 +143,7 @@ class FakeAudioApi:
             callback=kwargs.get("callback"),
             channels=channels,
         )
-        stream.callback_repeats = 2
+        stream.callback_repeats = self.callback_repeats
         self.streams.append(stream)
         return stream
 
@@ -583,3 +583,35 @@ def test_playback_stream_refuses_to_start_without_prefilled_stimulus() -> None:
     stream = _make_playback_stream(2)
     with pytest.raises(AudioBackendError, match="empty stimulus queue"):
         stream.start()
+
+
+
+def test_playback_declared_end_treats_callback_silence_as_intentional(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(platform, "system", lambda: "Windows")
+    audio = FakeAudioApi()
+    audio.callback_repeats = 1
+    backend = WindowsAudioBackend(audio_api=audio, pnp_enumerator=FakePnp())
+    output = backend.list_outputs()[0]
+    playback = backend.open_playback(
+        output.device_id, sample_rate_hz=48_000, channels=2, block_size_frames=2
+    )
+    assert playback.write(np.array([[0.1, -0.1], [0.2, -0.2]], dtype=np.float32)) == 0
+    playback.start()
+    playback.finish()
+
+    raw = audio.streams[-1]
+    callback_buffer = bytearray(np.zeros((2, 2), dtype=np.float32).tobytes())
+    raw.callback(
+        callback_buffer,
+        2,
+        SimpleNamespace(outputBufferDacTime=1.04, currentTime=1.03),
+        SimpleNamespace(output_underflow=False),
+    )
+    timing = playback.read_timing_block(timeout_seconds=0.1)
+    assert not timing.underflowed
+    assert playback.diagnostics.underrun_blocks == 0
+    assert playback.diagnostics.underrun_frames == 0
+    np.testing.assert_allclose(np.frombuffer(callback_buffer, dtype=np.float32), 0.0)
+    playback.close()
