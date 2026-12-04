@@ -132,6 +132,7 @@ class ClockTimelineEstimate:
     observation_count: int
     observation_span_seconds: float
     valid: bool
+    rate_uncertainty_ppm: float = float("inf")
 
 
 class AudioSampleTimelineEstimator:
@@ -210,6 +211,10 @@ class AudioSampleTimelineEstimator:
             * np.sqrt(1.0 / count + float(np.mean(frames)) ** 2 / denominator)
             / 1e6
         )
+        slope_uncertainty_ns_per_frame = residual_rms_ns / np.sqrt(denominator)
+        rate_uncertainty_ppm = (
+            slope_uncertainty_ns_per_frame / ns_per_frame * 1e6
+        )
         valid = (
             count >= self.minimum_observations
             and span >= self.minimum_span_seconds
@@ -226,6 +231,7 @@ class AudioSampleTimelineEstimator:
             count,
             span,
             valid,
+            float(rate_uncertainty_ppm),
         )
 
 
@@ -238,6 +244,7 @@ class AudioClockAlignment:
     playback_frame_at_capture_frame_zero: float
     origin_uncertainty_samples: float
     valid: bool
+    relative_rate_uncertainty_ppm: float = float("inf")
 
 
 def align_audio_clock_timelines(
@@ -265,12 +272,18 @@ def align_audio_clock_timelines(
         and np.isfinite(uncertainty_samples)
         and uncertainty_samples <= maximum_origin_uncertainty_samples
     )
+    relative_rate_uncertainty_ppm = float(np.hypot(
+        capture.rate_uncertainty_ppm,
+        playback.rate_uncertainty_ppm,
+    ))
+    valid = valid and np.isfinite(relative_rate_uncertainty_ppm)
     return AudioClockAlignment(
         capture,
         playback,
         float(playback_frame),
         float(uncertainty_samples),
         bool(valid),
+        relative_rate_uncertainty_ppm,
     )
 
 
