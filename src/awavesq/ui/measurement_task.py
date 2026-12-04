@@ -87,7 +87,6 @@ class MeasurementTask(QObject):
         self._worker.finished.connect(self.finished)
         self._worker.finished.connect(self._thread.quit)
         self._worker.finished.connect(self._worker.deleteLater)
-        self._thread.finished.connect(self._thread.deleteLater)
 
     @property
     def is_running(self) -> bool:
