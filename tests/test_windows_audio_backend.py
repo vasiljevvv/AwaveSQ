@@ -398,6 +398,7 @@ def test_usb_serial_fallback_rejects_windows_location_instance_suffix() -> None:
 def test_em01_requires_exclusive_wasapi_mode_for_native_capture(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(platform, "system", lambda: "Windows")
     audio = FakeAudioApi()
+    audio.devices[0]["name"] = "Eversolo EM-01"
     audio.reject_exclusive = True
     pnp = type(
         "EversoloPnp",
