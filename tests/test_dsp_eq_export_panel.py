@@ -158,3 +158,24 @@ def test_export_panel_offers_each_channel_of_dual_channel_subwoofer(application)
     assert panel.channel_combo.itemData(0) == 7
     assert panel.channel_combo.itemData(1) == 8
     panel.close()
+
+def test_export_panel_preserves_selection_and_confirmation_on_project_refresh(application) -> None:
+    project = _project(source_speaker_id=None, channels=(7, 8))
+    panel = DspEqExportPanel()
+    panel.set_project(project)
+    result_id = panel.result_combo.currentData()
+    speaker_id = panel.speaker_combo.currentData()
+    panel.channel_combo.setCurrentIndex(1)
+    panel.confirm_mapping_checkbox.setChecked(True)
+
+    # Main-window refreshes can pass a newly-created Project instance with the
+    # same persisted identities; the panel must not silently reset the workflow.
+    panel.set_project(project)
+
+    assert panel.result_combo.currentData() == result_id
+    assert panel.speaker_combo.currentData() == speaker_id
+    assert panel.channel_combo.currentData() == 8
+    assert panel.confirm_mapping_checkbox.isChecked()
+    assert panel.copy_button.isEnabled()
+    panel.close()
+
