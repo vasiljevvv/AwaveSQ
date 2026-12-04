@@ -696,7 +696,14 @@ class AwaveSQMainWindow(QMainWindow):
             )
             return
         output_channels = min(2, output.output_channels)
-        orientation = self.calibration_orientation_combo.currentData()
+        orientation_key = self.calibration_orientation_combo.currentData()
+        orientation_degrees = {"0deg": 0, "90deg": 90}.get(orientation_key)
+        if orientation_degrees is None:
+            QMessageBox.warning(
+                self, "Акустический preflight",
+                "Неизвестная ориентация калибровки USB-микрофона.",
+            )
+            return
         calibration_hash = self._selected_calibration.assignment.sha256
         accepted = QMessageBox.question(
             self,
@@ -736,7 +743,7 @@ class AwaveSQMainWindow(QMainWindow):
                             active_output_channel=channel,
                             analog_gain_db=None,
                             calibration_file_sha256=calibration_hash,
-                            orientation_degrees=orientation,
+                            orientation_degrees=orientation_degrees,
                             background_duration_seconds=5.0,
                             active_duration_seconds=8.0,
                             probe_level_dbfs=-30.0,
