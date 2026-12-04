@@ -55,7 +55,6 @@ _PREFERRED_FONTS = (
     "Microsoft Sans Serif",
     "Noto Sans",
     "DejaVu Sans",
-    "Noto Sans",
 )
 _REQUIRED_GLYPHS = tuple(map(ord, "АяЁё№"))
 
