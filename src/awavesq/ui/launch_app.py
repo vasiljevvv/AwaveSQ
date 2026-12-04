@@ -1,8 +1,12 @@
 """Launcher for the main AwaveSQ desktop workspace."""
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
+from time import perf_counter
+
+_IMPORT_STARTED = perf_counter()
 
 from PySide6.QtCore import QStandardPaths, QTimer
 from PySide6.QtWidgets import QApplication
@@ -21,6 +25,8 @@ from awavesq.ui.main_window import AwaveSQMainWindow
 
 
 def main() -> int:
+    process_started = _IMPORT_STARTED
+    main_started = perf_counter()
     application = QApplication(sys.argv)
     application.setApplicationName("AwaveSQ")
     application.setOrganizationName("AwaveSQ")
@@ -35,6 +41,8 @@ def main() -> int:
             )
 
         assistant_service_factory = create_assistant_service
+    window_started = perf_counter()
+    window_started = perf_counter()
     window = AwaveSQMainWindow(
         storage=ProjectArchiveStorage(),
         project_session=project_session,
@@ -45,9 +53,40 @@ def main() -> int:
             / "microphone_calibrations.json"
         ),
     )
+    window_constructed = perf_counter()
     window.show()
+    window_shown = perf_counter()
+
+    profile_path = Path(
+        QStandardPaths.writableLocation(QStandardPaths.StandardLocation.AppDataLocation)
+    ) / "startup_profile.json"
+
+    def write_startup_profile(audio_backend_ms: float | None = None) -> None:
+        profile = {
+            "platform": sys.platform,
+            "python_imports_ms": round((main_started - process_started) * 1000, 1),
+            "qapplication_ms": round((window_started - main_started) * 1000, 1),
+            "main_window_construction_ms": round((window_constructed - window_started) * 1000, 1),
+            "show_ms": round((window_shown - window_constructed) * 1000, 1),
+            "time_to_window_ms": round((window_shown - process_started) * 1000, 1),
+            "audio_backend_ms": (
+                round(audio_backend_ms, 1) if audio_backend_ms is not None else None
+            ),
+        }
+        try:
+            profile_path.parent.mkdir(parents=True, exist_ok=True)
+            profile_path.write_text(
+                json.dumps(profile, ensure_ascii=False, indent=2),
+                encoding="utf-8",
+            )
+        except OSError:
+            # Startup diagnostics must never prevent the application from opening.
+            pass
+
+    write_startup_profile()
 
     def initialize_audio_backend() -> None:
+        audio_started = perf_counter()
         # Load PortAudio only after Qt has painted the main window. On some
         # Windows systems loading/querying audio drivers can stall startup.
         if sys.platform != "win32":
@@ -58,8 +97,10 @@ def main() -> int:
             backend = WindowsAudioBackend()
         except Exception:
             window.set_audio_ports(None, None)
+            write_startup_profile((perf_counter() - audio_started) * 1000)
             return
         window.set_audio_ports(backend, backend)
+        write_startup_profile((perf_counter() - audio_started) * 1000)
 
     QTimer.singleShot(150, initialize_audio_backend)
     return application.exec()
