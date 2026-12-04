@@ -110,6 +110,7 @@ class FakePnp:
                 "USB Measurement Mic",
                 "SWD\\MMDEVAPI\\{USB-MIC-ENDPOINT}",
                 "USB\\VID_1234&PID_5678\\SERIAL",
+                usb_serial_number="SERIAL",
             ),
             _PnpEndpoint(
                 "Built-in Microphone",
@@ -239,6 +240,7 @@ def test_pnp_enumerator_maps_endpoint_to_usb_parent(monkeypatch: pytest.MonkeyPa
         ],
         "UsbManufacturer": "Eversolo",
         "UsbProduct": "EM-01",
+        "UsbSerialNumber": "SERIAL-123",
     }]
     monkeypatch.setattr(
         "awavesq.infrastructure.windows_audio.subprocess.run",
@@ -250,6 +252,7 @@ def test_pnp_enumerator_maps_endpoint_to_usb_parent(monkeypatch: pytest.MonkeyPa
     assert endpoints[0].usb_transport_id == "USB\\VID_1234&PID_5678\\SERIAL"
     assert endpoints[0].usb_manufacturer == "Eversolo"
     assert endpoints[0].usb_product == "EM-01"
+    assert endpoints[0].usb_serial_number == "SERIAL-123"
 
 
 def test_pnp_enumerator_leaves_non_usb_parent_unverified(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -339,6 +342,7 @@ def test_backend_detects_eversolo_em01_and_locks_native_mono_48khz(
                     r"USB\VID_1234&PID_5678\EM01SERIAL",
                     "Eversolo",
                     "EM-01",
+                    "EM01SERIAL",
                 ),
             )
         },
