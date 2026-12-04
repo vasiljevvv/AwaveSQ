@@ -289,7 +289,12 @@ def analyze_mmm_quality(
     coherence[valid] = np.clip(np.abs(sum_cross[valid]) ** 2 / denominator[valid], 0.0, 1.0)
     fft_frequencies = np.fft.rfftfreq(int(coherence_window_samples), 1.0 / sample_rate)
     centers = 1000.0 * (2.0 ** (np.arange(-300, 240, dtype=float) / 48.0))
-    centers = centers[(centers >= max(20.0, fft_frequencies[1])) &
+    band_width_ratio = 2.0 ** (1.0 / 96.0) - 2.0 ** (-1.0 / 96.0)
+    # A coherence estimate is only emitted when at least one FFT bin can
+    # occupy the corresponding 1/48-octave band. Merely having a bin below
+    # the centre frequency is not sufficient to resolve such a narrow band.
+    minimum_resolvable_hz = (sample_rate / coherence_window_samples) / band_width_ratio
+    centers = centers[(centers >= max(20.0, minimum_resolvable_hz)) &
                       (centers <= min(20_000.0, sample_rate / 2.0))]
     coherence_bands = np.interp(
         np.log(centers), np.log(fft_frequencies[1:]), coherence[1:]
