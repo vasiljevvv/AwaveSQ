@@ -10,7 +10,7 @@ import pytest
 pytest.importorskip("PySide6")
 
 import numpy as np
-from PySide6.QtWidgets import QApplication, QLabel
+from PySide6.QtWidgets import QApplication, QFileDialog, QLabel, QMessageBox
 
 from awavesq.application.project_session import ActiveProjectSession
 from awavesq.domain.project import Project, ProjectMeasurement, ProjectTargetCurve
@@ -678,6 +678,45 @@ def test_system_configuration_dialog_builds_vehicle_topology_and_target(applicat
     assert configuration.free_dsp_channels == (5, 6)
     assert dialog.target_curve is not None
     assert dialog.target_curve.frequencies_hz == (20.0, 100.0, 1000.0, 10000.0, 20000.0)
+    dialog.close()
+
+
+def test_system_configuration_dialog_imports_valid_txt_target_curve(application, tmp_path, monkeypatch):
+    path = tmp_path / "Velvet_Abyss.txt"
+    path.write_text(
+        "# Frequency_Hz Level_dB\\n20 17\\n40 12\\n100 5\\n1000 0\\n20000 2\\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(
+        QFileDialog,
+        "getOpenFileName",
+        staticmethod(lambda *args, **kwargs: (str(path), "Text files (*.txt)")),
+    )
+    dialog = SystemConfigurationDialog()
+    dialog._browse_target_curve()
+
+    assert dialog._loaded_target_curve is not None
+    assert dialog._loaded_target_curve.name == "Velvet_Abyss"
+    assert dialog._loaded_target_curve.frequencies_hz == (20.0, 40.0, 100.0, 1000.0, 20000.0)
+    assert dialog._loaded_target_curve.levels_db == (17.0, 12.0, 5.0, 0.0, 2.0)
+    assert "Проверка пройдена" in dialog.target_curve_status.text()
+    dialog.close()
+
+
+def test_system_configuration_dialog_rejects_invalid_txt_target_curve(application, tmp_path, monkeypatch):
+    path = tmp_path / "invalid.txt"
+    path.write_text("20 0\\n100 1\\n80 2\\n", encoding="utf-8")
+    monkeypatch.setattr(
+        QFileDialog,
+        "getOpenFileName",
+        staticmethod(lambda *args, **kwargs: (str(path), "Text files (*.txt)")),
+    )
+    monkeypatch.setattr(QMessageBox, "warning", staticmethod(lambda *args, **kwargs: None))
+    dialog = SystemConfigurationDialog()
+    dialog._browse_target_curve()
+
+    assert dialog._loaded_target_curve is None
+    assert "строго возрастать" in dialog.target_curve_status.text()
     dialog.close()
 
 
