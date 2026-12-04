@@ -8,6 +8,7 @@ import pytest
 from awavesq.application.ports.audio import (
     AudioCaptureBlock,
     AudioOutputDescriptor,
+    AudioPlaybackTimingBlock,
     UsbMicrophoneDescriptor,
 )
 from awavesq.application.use_cases.audio_devices import MeasurementAudioSession
@@ -33,24 +34,49 @@ class FakePlayback:
         self.started = False
         self.finished = False
         self.blocks = []
-        self.timing_index = 0
+        self.timing_blocks = []
+        self.next_frame = 0
+        self.emitted_blocks = 0
+        self.sample_rate_hz = 48_000
         self.diagnostics = type("Diagnostics", (), {
             "dropped_input_blocks": 0, "dropped_input_frames": 0,
             "underrun_blocks": 0, "underrun_frames": 0, "dropped_timing_blocks": 0
         })()
 
+    def _emit_timing(self, frames):
+        count = int(frames.shape[0])
+        first = self.next_frame
+        dac_time = 1_000_000_000 + first * 1_000_000_000 // self.sample_rate_hz
+        self.timing_blocks.append(AudioPlaybackTimingBlock(
+            first_frame_index=first,
+            frame_count=count,
+            dac_time_ns=dac_time,
+            stream_current_time_ns=max(1, dac_time - 1_000_000),
+            callback_monotonic_ns=2_000_000_000 + first * 1_000_000_000 // self.sample_rate_hz,
+            underflowed=False,
+        ))
+        self.next_frame += count
+
     def write(self, frames):
-        self.blocks.append(np.array(frames, copy=True))
+        block = np.array(frames, copy=True)
+        self.blocks.append(block)
+        if self.started:
+            self._emit_timing(block)
         return 0
 
     def start(self):
         self.started = True
+        while self.emitted_blocks < len(self.blocks):
+            self._emit_timing(self.blocks[self.emitted_blocks])
+            self.emitted_blocks += 1
 
     def finish(self):
         self.finished = True
 
     def read_timing_block(self, timeout_seconds=5.0):
-        raise TimeoutError("no queued callback timing")
+        if not self.timing_blocks:
+            raise TimeoutError("no queued callback timing")
+        return self.timing_blocks.pop(0)
 
     def close(self):
         pass
