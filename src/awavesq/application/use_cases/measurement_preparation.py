@@ -6,10 +6,10 @@ microphone motion. The operator must explicitly confirm the physical setup.
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
-from enum import Enum
+from enum import StrEnum
 
 
-class MeasurementMode(str, Enum):
+class MeasurementMode(StrEnum):
     MMM = "mmm"
     SWEEP = "sweep"
 
