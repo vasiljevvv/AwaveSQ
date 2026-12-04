@@ -4,17 +4,17 @@ import uuid
 import pytest
 
 pytest.importorskip("PySide6")
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication  # noqa: E402
 
-from awavesq.domain.autoeq import AutoEqSettings
-from awavesq.domain.dsp import DspEqBand
-from awavesq.domain.project import (
+from awavesq.domain.autoeq import AutoEqSettings  # noqa: E402
+from awavesq.domain.dsp import DspEqBand  # noqa: E402
+from awavesq.domain.project import (  # noqa: E402
     Project, ProjectAutoEqResult, ProjectMeasurement, ProjectTargetCurve,
 )
-from awavesq.domain.system_configuration import (
+from awavesq.domain.system_configuration import (  # noqa: E402
     SpeakerPosition, SpeakerSide, SpeakerType, SystemConfiguration, VehicleSpeaker,
 )
-from awavesq.ui.dsp_eq_export_panel import DspEqExportPanel
+from awavesq.ui.dsp_eq_export_panel import DspEqExportPanel  # noqa: E402
 
 
 def _project(*, source_speaker_id: str | None, channels: tuple[int, ...] = (1,)) -> Project:
