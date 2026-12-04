@@ -126,8 +126,13 @@ def analyze_mmm_recording(
     if segment_length < 1024 or hop_length < 1 or hop_length > segment_length:
         raise ValueError("Некорректные параметры спектрального усреднения.")
 
-    window = np.ones(segment_length, dtype=np.float64)
-    scale = float(segment_length ** 2)
+    # A rectangular window leaks energy from strong neighbouring bins into
+    # narrow 1/48-octave bands. Use a Hann periodogram and normalize by its
+    # window energy; the common scale cancels in the input/reference ratio,
+    # while the taper materially reduces spectral leakage for non-bin-centred
+    # periodic-noise captures and frequency-dependent acoustic paths.
+    window = np.hanning(segment_length).astype(np.float64, copy=False)
+    scale = float(np.sum(window ** 2))
     input_power = None
     output_power = None
     segments = 0
