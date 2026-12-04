@@ -40,6 +40,7 @@ class FakeUsbMicrophonePort:
                 usb_transport_id="USB\\VID_1234&PID_5678\\SERIAL",
                 vendor_id=0x1234,
                 product_id=0x5678,
+                serial_number="SERIAL",
             ),
         )
 
