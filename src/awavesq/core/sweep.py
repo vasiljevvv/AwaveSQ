@@ -883,21 +883,30 @@ def phase_at_frequency(analysis: SweepAnalysis, frequency_hz: float) -> float:
     f, phase = f[order], phase[order]
     if np.any(np.diff(f) <= 0):
         raise ValueError("Частотная ось для интерполяции фазы содержит дубликаты.")
-    if analysis.phase_valid_mask is not None:
-        mask = np.asarray(analysis.phase_valid_mask, dtype=bool)[valid][order]
-        upper = int(np.searchsorted(f, frequency, side="left"))
-        lower = max(0, upper - 1)
-        upper = min(upper, f.size - 1)
-        if not (mask[lower] and mask[upper]):
-            raise ValueError(
-                f"Фаза на {frequency:.1f} Hz недостоверна: уровень сигнала "
-                "ниже оценённого шумового порога или находится в акустическом нуле."
-            )
     if frequency < f[0] or frequency > f[-1]:
         raise ValueError(
             f"Частота {frequency:.1f} Hz находится вне измеренного диапазона "
             f"{f[0]:.1f}…{f[-1]:.1f} Hz."
         )
+    upper = int(np.searchsorted(f, frequency, side="left"))
+    upper = min(upper, f.size - 1)
+    lower = max(0, upper - 1)
+    if f[upper] == frequency:
+        lower = upper
+    if analysis.magnitude_valid_mask is not None:
+        magnitude_mask = np.asarray(analysis.magnitude_valid_mask, dtype=bool)[valid][order]
+        if not (magnitude_mask[lower] and magnitude_mask[upper]):
+            raise ValueError(
+                f"АЧХ на {frequency:.1f} Hz недостоверна: уровень сигнала "
+                "ниже оценённого шумового порога."
+            )
+    if analysis.phase_valid_mask is not None:
+        phase_mask = np.asarray(analysis.phase_valid_mask, dtype=bool)[valid][order]
+        if not (phase_mask[lower] and phase_mask[upper]):
+            raise ValueError(
+                f"Фаза на {frequency:.1f} Hz недостоверна: уровень сигнала "
+                "ниже оценённого шумового порога или находится в акустическом нуле."
+            )
     return float(np.interp(frequency, f, phase))
 
 
