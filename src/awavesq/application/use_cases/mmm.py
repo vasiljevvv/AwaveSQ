@@ -334,6 +334,8 @@ class AnalyzeAcquiredMmm:
             settings,
             calibration,
         )
+        if analysis.input_clipped_fraction > 0.0 or analysis.reference_clipped_fraction > 0.0:
+            raise ValueError("Clipped ADC or DAC reference data cannot be accepted as a valid MMM result.")
         uncertainty = estimate_alignment_uncertainty_samples(
             acquisition.measured_first_frame_index,
             acquisition.measured_samples.size,
