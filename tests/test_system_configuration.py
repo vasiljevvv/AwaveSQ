@@ -100,3 +100,19 @@ def test_configuration_rejects_channel_outside_dsp_capacity():
     item = speaker("Subwoofer", SpeakerPosition.TRUNK, SpeakerSide.CENTER, SpeakerType.SUBWOOFER, (7, 8))
     with pytest.raises(ValueError, match="only 6 channels"):
         SystemConfiguration(6, (item,), str(uuid.uuid4()))
+
+
+
+def test_two_enabled_speakers_cannot_occupy_same_vehicle_slot():
+    left_a = speaker("Left midbass A", SpeakerPosition.FRONT_DOOR, SpeakerSide.LEFT,
+                     SpeakerType.MIDBASS, (1,))
+    left_b = speaker("Left coaxial B", SpeakerPosition.FRONT_DOOR, SpeakerSide.LEFT,
+                     SpeakerType.COAXIAL, (2,))
+    with pytest.raises(ValueError, match="Only one enabled speaker"):
+        SystemConfiguration(4, (left_a, left_b), str(uuid.uuid4()))
+
+
+def test_cabin_speaker_cannot_use_center_side():
+    with pytest.raises(ValueError, match="LEFT or RIGHT"):
+        speaker("Center door speaker", SpeakerPosition.FRONT_DOOR, SpeakerSide.CENTER,
+                SpeakerType.MIDBASS, (1,))
