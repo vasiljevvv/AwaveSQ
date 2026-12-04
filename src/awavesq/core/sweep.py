@@ -94,6 +94,7 @@ class SweepAnalysis:
     phase_valid_mask: np.ndarray | None = None
     magnitude_valid_mask: np.ndarray | None = None
     calibration_source: str | None = None
+    group_delay_valid_mask: np.ndarray | None = None
 
     def __post_init__(self) -> None:
         # Preserve source dtypes and defer validation to the analysis
@@ -112,6 +113,8 @@ class SweepAnalysis:
             if raw_mask.dtype.kind != "b":
                 raise TypeError("Sweep phase validity mask must be boolean.")
             mask = np.array(raw_mask, dtype=bool, copy=True)
+            if mask.shape != self.frequencies_hz.shape:
+                raise ValueError("Sweep phase validity mask must match the frequency axis.")
             mask.setflags(write=False)
             object.__setattr__(self, "phase_valid_mask", mask)
         if self.magnitude_valid_mask is not None:
@@ -123,6 +126,33 @@ class SweepAnalysis:
                 raise ValueError("Sweep magnitude validity mask must match the frequency axis.")
             magnitude_mask.setflags(write=False)
             object.__setattr__(self, "magnitude_valid_mask", magnitude_mask)
+        if self.group_delay_valid_mask is not None:
+            raw_group_delay_mask = np.asarray(self.group_delay_valid_mask)
+            if raw_group_delay_mask.dtype.kind != "b":
+                raise TypeError("Sweep group-delay validity mask must be boolean.")
+            group_delay_mask = np.array(raw_group_delay_mask, dtype=bool, copy=True)
+            if group_delay_mask.shape != self.frequencies_hz.shape:
+                raise ValueError("Sweep group-delay validity mask must match the frequency axis.")
+        else:
+            group_delay_mask = (
+                np.isfinite(self.group_delay_ms)
+                & np.isfinite(self.frequencies_hz)
+                & (self.frequencies_hz > 0.0)
+            )
+            if self.phase_valid_mask is not None:
+                phase_mask = self.phase_valid_mask
+                derivative_support = phase_mask.copy()
+                if phase_mask.size < 2:
+                    derivative_support[:] = False
+                else:
+                    derivative_support[0] &= phase_mask[1]
+                    derivative_support[-1] &= phase_mask[-2]
+                    if phase_mask.size > 2:
+                        derivative_support[1:-1] &= phase_mask[:-2] & phase_mask[2:]
+                group_delay_mask &= derivative_support
+        group_delay_mask &= np.isfinite(self.group_delay_ms) & (self.frequencies_hz > 0.0)
+        group_delay_mask.setflags(write=False)
+        object.__setattr__(self, "group_delay_valid_mask", group_delay_mask)
         if self.calibration_source is not None and (
             not isinstance(self.calibration_source, str) or not self.calibration_source.strip()
         ):
