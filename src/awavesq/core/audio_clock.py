@@ -378,10 +378,41 @@ def build_periodic_reference_on_capture_timeline(
         + capture_first_frame_index * ratio
         + np.arange(capture_frame_count, dtype=np.float64) * ratio
     ) % period.size
-    lower = np.floor(positions).astype(np.int64)
-    fraction = positions - lower
-    upper = (lower + 1) % period.size
-    aligned = period[lower] * (1.0 - fraction) + period[upper] * fraction
+
+    # Windowed-sinc interpolation avoids the severe high-frequency droop of
+    # linear interpolation at fractional sample offsets. When mapping a faster
+    # DAC clock onto a slower ADC clock, lower the reconstruction cutoff to
+    # the ADC Nyquist limit to avoid aliasing.
+    tap_offsets = np.arange(-31, 33, dtype=np.int64)
+    half_width = 32.0
+    kaiser_beta = 8.6
+    kaiser_denominator = float(np.i0(kaiser_beta))
+    cutoff = min(1.0, 1.0 / ratio)
+    aligned = np.empty(capture_frame_count, dtype=np.float64)
+    chunk_size = 32_768
+    for start in range(0, capture_frame_count, chunk_size):
+        stop = min(start + chunk_size, capture_frame_count)
+        chunk_positions = positions[start:stop]
+        base = np.floor(chunk_positions).astype(np.int64)
+        fractional = chunk_positions - base
+        distances = fractional[:, None] - tap_offsets[None, :]
+        scaled_distance = distances / half_width
+        inside = np.abs(scaled_distance) < 1.0
+        window = np.zeros_like(distances)
+        window[inside] = (
+            np.i0(
+                kaiser_beta
+                * np.sqrt(1.0 - scaled_distance[inside] ** 2)
+            )
+            / kaiser_denominator
+        )
+        weights = cutoff * np.sinc(distances * cutoff) * window
+        weight_sum = np.sum(weights, axis=1, keepdims=True)
+        if np.any(np.abs(weight_sum) < 1e-12):
+            raise ValueError("Periodic reference interpolation kernel is singular.")
+        weights /= weight_sum
+        indices = (base[:, None] + tap_offsets[None, :]) % period.size
+        aligned[start:stop] = np.sum(period[indices] * weights, axis=1)
     result = np.asarray(aligned, dtype=np.float32)
     result.setflags(write=False)
     return result
