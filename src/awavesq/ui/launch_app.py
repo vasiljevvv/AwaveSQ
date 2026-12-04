@@ -14,6 +14,7 @@ from awavesq.infrastructure.cloud_provider_settings_service import (
 )
 from awavesq.infrastructure.ollama_local_model import OllamaLocalConfig, OllamaLocalModel
 from awavesq.infrastructure.project_storage import ProjectArchiveStorage
+from awavesq.infrastructure.windows_audio import WindowsAudioBackend
 from awavesq.ui.main_window import AwaveSQMainWindow
 
 
@@ -32,11 +33,19 @@ def main() -> int:
             )
 
         assistant_service_factory = create_assistant_service
+    audio_backend = None
+    if sys.platform == "win32":
+        try:
+            audio_backend = WindowsAudioBackend()
+        except Exception:
+            audio_backend = None
     window = AwaveSQMainWindow(
         storage=ProjectArchiveStorage(),
         project_session=project_session,
         provider_settings_factory=build_windows_cloud_provider_settings_service,
         assistant_service_factory=assistant_service_factory,
+        usb_microphone_port=audio_backend,
+        audio_output_port=audio_backend,
     )
     window.show()
     return application.exec()
