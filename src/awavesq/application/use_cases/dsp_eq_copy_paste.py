@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 import math
 
-from awavesq.core.autoeq import AutoEqResult
+from awavesq.core.autoeq import AutoEqFilter, AutoEqResult
 from awavesq.domain.dsp import DspEqBand
 
 
@@ -63,6 +63,10 @@ class BuildDspEqCopyPasteExport:
     ) -> DspEqCopyPasteExport:
         if not isinstance(autoeq, AutoEqResult):
             raise TypeError("autoeq must be an AutoEqResult.")
+        if not isinstance(autoeq.filters, tuple) or not all(
+            isinstance(item, AutoEqFilter) for item in autoeq.filters
+        ):
+            raise TypeError("AutoEQ filters must be a tuple of AutoEqFilter values.")
         if isinstance(sample_rate_hz, bool) or not isinstance(sample_rate_hz, int):
             raise TypeError("sample_rate_hz must be an integer.")
         if sample_rate_hz < 8_000:
