@@ -40,6 +40,8 @@ class _WindowsPnpEnumerator:
 
     _SCRIPT = r"""
 $ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
+$OutputEncoding = [Console]::OutputEncoding
 $items = @(
   Get-PnpDevice -Class AudioEndpoint -PresentOnly | ForEach-Object {
     $endpoint = $_
@@ -187,6 +189,13 @@ class WindowsAudioBackend:
         hostapis = self._audio.query_hostapis()
         return list(devices), list(hostapis)
 
+    @staticmethod
+    def _is_wasapi_device(device: dict[str, Any], hostapis: list[dict[str, Any]]) -> bool:
+        hostapi_index = int(device.get("hostapi", -1))
+        if hostapi_index < 0 or hostapi_index >= len(hostapis):
+            return False
+        return "wasapi" in str(hostapis[hostapi_index].get("name", "")).casefold()
+
     def _supports_input(self, index: int, channels: int) -> tuple[int, ...]:
         supported: list[int] = []
         for rate in _PROBE_RATES:
@@ -212,7 +221,7 @@ class WindowsAudioBackend:
         return tuple(supported)
 
     def list_microphones(self) -> tuple[UsbMicrophoneDescriptor, ...]:
-        devices, _ = self._devices()
+        devices, hostapis = self._devices()
         endpoints = self._pnp.enumerate()
         by_name: dict[str, list[_PnpEndpoint]] = {}
         for endpoint in endpoints:
@@ -223,7 +232,7 @@ class WindowsAudioBackend:
         self._microphone_indices.clear()
         for index, device in enumerate(devices):
             channels = int(device.get("max_input_channels", 0))
-            if channels < 1:
+            if channels < 1 or not self._is_wasapi_device(device, hostapis):
                 continue
             matches = by_name.get(_normalise_name(str(device.get("name", ""))), [])
             # Ambiguous endpoint names are intentionally excluded rather than guessed.
@@ -234,7 +243,7 @@ class WindowsAudioBackend:
             ids = _USB_ID.search(transport)
             if ids is None:
                 continue
-            rates = self._supports_input(index, 1)
+            rates = self._supports_input(index, min(channels, 2))
             if not rates:
                 continue
             default_rate = int(float(device.get("default_samplerate", 0)) or 0)
@@ -253,12 +262,12 @@ class WindowsAudioBackend:
         return tuple(result)
 
     def list_outputs(self) -> tuple[AudioOutputDescriptor, ...]:
-        devices, _ = self._devices()
+        devices, hostapis = self._devices()
         result: list[AudioOutputDescriptor] = []
         self._output_indices.clear()
         for index, device in enumerate(devices):
             channels = int(device.get("max_output_channels", 0))
-            if channels < 1:
+            if channels < 1 or not self._is_wasapi_device(device, hostapis):
                 continue
             probe_channels = min(channels, 2)
             rates = self._supports_output(index, probe_channels)
@@ -282,7 +291,6 @@ class WindowsAudioBackend:
         channel: int,
         block_size_frames: int,
     ) -> _CaptureStream:
-        devices, _ = self._devices()
         microphones = {item.device_id: item for item in self.list_microphones()}
         descriptor = microphones.get(device_id)
         index = self._microphone_indices.get(device_id)
