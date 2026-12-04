@@ -16,8 +16,8 @@ The measurement microphone and playback endpoint are independent devices:
 - Calibration: calibration file, file hash, microphone identity, orientation (0°/90°),
   and valid frequency range belong to the measurement provenance.
 
-A backend may enumerate an endpoint as a supported USB microphone only when the operating
-system/device metadata positively identifies its USB transport. A generic PortAudio device
+A backend must carry the operating-system USB PnP instance/parent identifier as transport evidence
+(e.g. a Windows PnP ID beginning with `USB\\`) before an endpoint can be enumerated as a supported USB microphone. A generic PortAudio device
 name or the fact that an endpoint has an input channel is not sufficient proof that it is USB.
 If transport cannot be verified, the endpoint must be reported as unsupported/unknown rather
 than presented as a USB measurement microphone.
