@@ -17,6 +17,7 @@ def test_analyze_mmm_use_case_applies_domain_settings() -> None:
     )
     result = AnalyzeMmm().execute(reference * 0.5, reference, settings)
     assert result.segments_averaged > 0
+    assert 1.0 <= result.effective_averages <= result.segments_averaged
     assert result.frequencies_hz.size == result.raw_response_db.size
     assert result.normalization_band_hz == (500.0, 1000.0)
     assert result.temporal_coherence.shape == result.frequencies_hz.shape
