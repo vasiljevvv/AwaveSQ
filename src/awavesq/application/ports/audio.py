@@ -15,6 +15,17 @@ import numpy as np
 
 
 @dataclass(frozen=True, slots=True)
+class AudioInputCandidate:
+    """Raw PortAudio input endpoint; visibility does not imply USB verification."""
+
+    device_id: str
+    name: str
+    host_api: str
+    input_channels: int
+    default_sample_rate_hz: int
+
+
+@dataclass(frozen=True, slots=True)
 class UsbMicrophoneDescriptor:
     """Stable identity and capabilities of a verified USB measurement microphone."""
 
