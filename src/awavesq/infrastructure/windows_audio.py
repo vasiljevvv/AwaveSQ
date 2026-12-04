@@ -8,14 +8,17 @@ from __future__ import annotations
 
 import json
 import platform
+import queue
 import re
 import subprocess
+import time
 from dataclasses import dataclass
 from typing import Any
 
 import numpy as np
 
 from awavesq.application.ports.audio import (
+    AudioCaptureBlock,
     AudioOutputDescriptor,
     UsbMicrophoneDescriptor,
 )
@@ -158,17 +161,41 @@ def _normalise_name(value: str) -> str:
 
 
 class _CaptureStream:
-    def __init__(self, stream: Any, channel_count: int, selected_channel: int) -> None:
+    def __init__(
+        self, stream: Any, channel_count: int, selected_channel: int,
+        callback_blocks: queue.Queue[AudioCaptureBlock] | None = None,
+    ) -> None:
         self._stream = stream
         self._channel_count = channel_count
         self._selected_channel = selected_channel
+        self._callback_blocks = callback_blocks
         self._closed = False
+
+    def read_block(self, timeout_seconds: float = 5.0) -> AudioCaptureBlock:
+        if self._closed:
+            raise AudioBackendError("USB microphone capture stream is closed.")
+        if self._callback_blocks is None:
+            raise AudioBackendError("Timestamped callback capture is not enabled for this stream.")
+        if not np.isfinite(timeout_seconds) or timeout_seconds <= 0:
+            raise ValueError("Capture block timeout must be positive and finite.")
+        try:
+            return self._callback_blocks.get(timeout=float(timeout_seconds))
+        except queue.Empty as exc:
+            raise AudioBackendError("Timed out waiting for a USB microphone callback block.") from exc
 
     def read(self, frame_count: int) -> tuple[np.ndarray, int]:
         if self._closed:
             raise AudioBackendError("USB microphone capture stream is closed.")
         if isinstance(frame_count, bool) or not isinstance(frame_count, int) or frame_count < 1:
             raise ValueError("Frame count must be a positive integer.")
+        if self._callback_blocks is not None:
+            block = self.read_block()
+            if block.samples.size != frame_count:
+                raise AudioBackendError(
+                    f"USB microphone callback returned {block.samples.size} frames; {frame_count} were requested. "
+                    "Use read_block() to consume timestamped callback-sized blocks."
+                )
+            return np.array(block.samples, copy=True), 1 if block.overflowed else 0
         raw, overflowed = self._stream.read(frame_count)
         frames = np.frombuffer(raw, dtype=np.float32)
         if frames.size % self._channel_count:
@@ -417,12 +444,42 @@ class WindowsAudioBackend:
             device=index, channels=channel_count, dtype="float32",
             samplerate=sample_rate_hz, **settings_kwargs,
         )
+        callback_blocks: queue.Queue[AudioCaptureBlock] = queue.Queue(maxsize=128)
+        frame_index = 0
+        dropped_callback_block = False
+
+        def capture_callback(indata: Any, frames: int, timing: Any, status: Any) -> None:
+            nonlocal frame_index, dropped_callback_block
+            first_frame = frame_index
+            frame_index += int(frames)
+            raw = np.frombuffer(indata, dtype=np.float32)
+            if raw.size != int(frames) * channel_count:
+                dropped_callback_block = True
+                return
+            mono = raw.reshape(int(frames), channel_count)[:, channel].copy()
+            adc_time_ns = max(0, int(round(float(timing.inputBufferAdcTime) * 1e9)))
+            current_time_ns = max(0, int(round(float(timing.currentTime) * 1e9)))
+            block = AudioCaptureBlock(
+                samples=mono,
+                first_frame_index=first_frame,
+                adc_time_ns=adc_time_ns,
+                stream_current_time_ns=current_time_ns,
+                callback_monotonic_ns=time.perf_counter_ns(),
+                overflowed=bool(getattr(status, "input_overflow", False) or dropped_callback_block),
+            )
+            try:
+                callback_blocks.put_nowait(block)
+                dropped_callback_block = False
+            except queue.Full:
+                dropped_callback_block = True
+
         stream = self._audio.RawInputStream(
             device=index,
             samplerate=sample_rate_hz,
             channels=channel_count,
             dtype="float32",
             blocksize=block_size_frames,
+            callback=capture_callback,
             **settings_kwargs,
         )
         try:
@@ -430,7 +487,7 @@ class WindowsAudioBackend:
         except Exception:
             stream.close()
             raise
-        return _CaptureStream(stream, channel_count, channel)
+        return _CaptureStream(stream, channel_count, channel, callback_blocks)
 
     def open_playback(
         self,
