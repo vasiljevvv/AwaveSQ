@@ -586,6 +586,41 @@ def test_sweep_analysis_is_rendered_in_analysis_workspace(application) -> None:
 
 
 
+def test_sweep_phase_wrap_is_rendered_as_a_gap(application) -> None:
+    window = AwaveSQMainWindow(storage=ProjectArchiveStorage())
+    markers = TimingMarkers(
+        first_sample=100,
+        second_sample=1_100,
+        expected_separation_samples=1_000,
+        observed_separation_samples=1_000,
+        drift_ppm=0.0,
+        correlation_first=0.99,
+        correlation_second=0.98,
+    )
+    phase_degrees = np.array([179.0, -179.0, -170.0])
+    result = SweepAnalysis(
+        frequencies_hz=np.array([100.0, 1_000.0, 10_000.0]),
+        magnitude_db=np.array([-2.0, 0.0, -3.0]),
+        phase_rad=np.radians(phase_degrees),
+        group_delay_ms=np.zeros(3),
+        impulse_response=np.array([0.0, 1.0, 0.0]),
+        impulse_time_seconds=np.array([0.0, 1 / 48_000, 2 / 48_000]),
+        arrival_delay_ms=2.5,
+        clock_drift_ppm=0.0,
+        timing_markers=markers,
+        arrival_onset_confidence_db=18.0,
+        phase_valid_mask=np.array([True, True, True]),
+        magnitude_valid_mask=np.array([True, True, True]),
+    )
+
+    window.display_sweep_result(result)
+
+    trace = window.phase_plot.traces[0]
+    assert trace.valid_mask == (False, False, True)
+    np.testing.assert_allclose(trace.y_values, phase_degrees)
+    window.close()
+
+
 def test_sweep_analysis_dataset_is_saved_and_restored(application, tmp_path) -> None:
     window = AwaveSQMainWindow(storage=ProjectArchiveStorage())
     source_id = window._register_acquired_measurement(
