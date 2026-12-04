@@ -12,7 +12,11 @@ from awavesq.core.mmm import (
     generate_periodic_pink_noise,
     estimate_effective_averages,
 )
-from awavesq.domain.measurement import MmmSettings
+from awavesq.domain.measurement import (
+    MmmSettings,
+    mmm_averaging_preset,
+    mmm_capture_duration_seconds,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -114,6 +118,7 @@ class MmmStimulus:
     sample_rate_hz: int
     level_dbfs_peak: float
     measurement_duration_seconds: float
+    recommended_segment_count: int | None = None
 
     def __post_init__(self) -> None:
         samples = np.array(self.periodic_samples, dtype=np.float32, copy=True)
@@ -125,6 +130,12 @@ class MmmStimulus:
             raise ValueError("MMM stimulus peak level must be in -30..-0.1 dBFS.")
         if not np.isfinite(self.measurement_duration_seconds) or self.measurement_duration_seconds <= 0:
             raise ValueError("MMM measurement duration must be positive.")
+        if self.recommended_segment_count is not None and (
+            isinstance(self.recommended_segment_count, bool)
+            or not isinstance(self.recommended_segment_count, int)
+            or self.recommended_segment_count < 2
+        ):
+            raise ValueError("MMM recommended segment count must be an integer of at least two.")
         samples.setflags(write=False)
         object.__setattr__(self, "periodic_samples", samples)
 
@@ -136,7 +147,9 @@ class MmmStimulus:
 class CreateMmmStimulus:
     """Create one seamless periodic pink-noise period for the acquisition layer to loop."""
 
-    def execute(self, settings: MmmSettings) -> MmmStimulus:
+    def execute(
+        self, settings: MmmSettings, *, speaker_class: str | None = None
+    ) -> MmmStimulus:
         rate = settings.acquisition.sample_rate_hz
         level = settings.acquisition.signal_level_dbfs
         period_duration = settings.segment_length_samples / rate
@@ -145,11 +158,23 @@ class CreateMmmStimulus:
             duration_seconds=period_duration,
             level_dbfs=level,
         )
+        recommended_count = None
+        capture_duration = settings.duration_seconds
+        if speaker_class is not None:
+            preset = mmm_averaging_preset(speaker_class)
+            recommended_count = preset.recommended_segments
+            capture_duration = mmm_capture_duration_seconds(
+                rate,
+                settings.segment_length_samples,
+                settings.hop_length_samples,
+                recommended_count,
+            )
         return MmmStimulus(
             periodic_samples=samples,
             sample_rate_hz=rate,
             level_dbfs_peak=level,
-            measurement_duration_seconds=settings.duration_seconds,
+            measurement_duration_seconds=capture_duration,
+            recommended_segment_count=recommended_count,
         )
 
 class AnalyzeMmm:
