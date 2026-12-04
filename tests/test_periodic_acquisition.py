@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import hashlib
+
 import numpy as np
 import pytest
 
@@ -98,6 +100,15 @@ def test_periodic_acquisition_prerolls_then_captures_requested_frames():
     assert result.pre_roll_samples.size == 8
     assert result.measured_samples.size == 16
     assert result.capture_block_count == 2
+    assert result.microphone_device_id == "usb-mic"
+    assert result.output_device_id == "output"
+    assert result.microphone_channel == 0
+    assert result.active_output_channel == 1
+    assert result.output_channels == 2
+    assert result.periodic_stimulus_samples == 4
+    assert result.periodic_stimulus_sha256 == hashlib.sha256(
+        np.array([0.1, -0.1, 0.0, 0.05], dtype=np.float32).tobytes()
+    ).hexdigest()
     assert result.actual_capture_duration_seconds == pytest.approx(16 / 48_000)
     assert np.all(playback.blocks[0][:, 0] == 0.0)
     np.testing.assert_allclose(playback.blocks[0][:, 1], [0.1, -0.1, 0.0, 0.05] * 2)
