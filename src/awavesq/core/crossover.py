@@ -15,6 +15,34 @@ from scipy.signal import bessel, butter
 from awavesq.core.filters import Biquad, frequency_response, high_pass, low_pass, magnitude_db
 
 
+def _immutable_solution_arrays(
+    frequencies_hz: np.ndarray,
+    target_db: np.ndarray,
+    predicted_db: np.ndarray,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    frequencies = np.array(frequencies_hz, dtype=np.float64, copy=True)
+    target = np.array(target_db, dtype=np.float64, copy=True)
+    predicted = np.array(predicted_db, dtype=np.float64, copy=True)
+    if (
+        frequencies.ndim != 1
+        or frequencies.size < 1
+        or not np.all(np.isfinite(frequencies))
+        or np.any(frequencies <= 0.0)
+        or np.any(np.diff(frequencies) <= 0.0)
+    ):
+        raise ValueError("Crossover solution frequencies must be positive and strictly increasing.")
+    if (
+        target.shape != frequencies.shape
+        or predicted.shape != frequencies.shape
+        or not np.all(np.isfinite(target))
+        or not np.all(np.isfinite(predicted))
+    ):
+        raise ValueError("Crossover solution traces must be finite and match the frequency axis.")
+    for values in (frequencies, target, predicted):
+        values.setflags(write=False)
+    return frequencies, target, predicted
+
+
 @dataclass(frozen=True, slots=True)
 class CrossoverSolution:
     alignment: str
@@ -28,6 +56,14 @@ class CrossoverSolution:
     error_rms_db: float
     success: bool
     message: str
+
+    def __post_init__(self) -> None:
+        frequencies, target, predicted = _immutable_solution_arrays(
+            self.frequencies_hz, self.target_db, self.predicted_db
+        )
+        object.__setattr__(self, "frequencies_hz", frequencies)
+        object.__setattr__(self, "target_db", target)
+        object.__setattr__(self, "predicted_db", predicted)
 
 
 def _real(value: object, name: str) -> float:
@@ -354,6 +390,14 @@ class BandpassCrossoverSolution:
     error_rms_db: float
     success: bool
     message: str
+
+    def __post_init__(self) -> None:
+        frequencies, target, predicted = _immutable_solution_arrays(
+            self.frequencies_hz, self.target_db, self.predicted_db
+        )
+        object.__setattr__(self, "frequencies_hz", frequencies)
+        object.__setattr__(self, "target_db", target)
+        object.__setattr__(self, "predicted_db", predicted)
 
 
 def acoustic_bandpass_target(
