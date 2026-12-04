@@ -43,10 +43,19 @@ class FakeStream:
             for _ in range(self.callback_repeats):
                 callback_buffer = bytearray(self.raw)
                 self.callback(
-                    callback_buffer, frames,
-                    SimpleNamespace(inputBufferAdcTime=1.0, currentTime=1.01),
-                    SimpleNamespace(input_overflow=self.overflow),
+                    callback_buffer,
+                    frames,
+                    SimpleNamespace(
+                        inputBufferAdcTime=1.0,
+                        outputBufferDacTime=1.02,
+                        currentTime=1.01,
+                    ),
+                    SimpleNamespace(
+                        input_overflow=self.overflow,
+                        output_underflow=self.underflow,
+                    ),
                 )
+                self.callback_output = bytes(callback_buffer)
 
     def read(self, frames: int) -> tuple[bytes, bool]:
         return self.raw, self.overflow
