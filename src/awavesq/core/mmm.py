@@ -172,7 +172,14 @@ def analyze_mmm_recording(
             band_input[index] = input_power[nearest]
             band_output[index] = output_power[nearest]
     frequencies = centers
-    valid = band_output > np.max(band_output) * 1e-12
+    # A bin is usable only when both the reference excitation and the
+    # measured microphone signal contain meaningful energy. Without the
+    # second condition, a silent/underflowed input bin becomes an artificial
+    # extreme cut (because the ratio is floored at 1e-30).
+    valid = (
+        (band_output > np.max(band_output) * 1e-12)
+        & (band_input > np.max(band_input) * 1e-12)
+    )
     response = np.full_like(frequencies, np.nan, dtype=float)
     response[valid] = 10.0 * np.log10(
         np.maximum(band_input[valid], 1e-30) / band_output[valid]
