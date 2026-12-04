@@ -43,6 +43,10 @@ def validate_mmm_compatibility(
         )
     if profile is not None and channel >= profile.channels:
         errors.append(f"{profile.display_name} exposes only {profile.channels} measurement channel.")
+    if profile is not None and microphone.exclusive_mode_supported is False:
+        errors.append(f"{profile.display_name} requires WASAPI exclusive mode, which is unavailable.")
+    elif profile is not None and microphone.exclusive_mode_supported is None:
+        warnings.append("WASAPI exclusive-mode support has not been verified for this microphone.")
     if profile is None:
         warnings.append("USB microphone model is not recognized; verify its specification and calibration manually.")
     if profile is not None and profile.calibration_required and not calibration_loaded:
@@ -78,6 +82,10 @@ def validate_sweep_compatibility(
         errors.append(
             f"{profile.display_name} requires native {profile.native_sample_rate_hz} Hz capture."
         )
+    if profile is not None and microphone.exclusive_mode_supported is False:
+        errors.append(f"{profile.display_name} requires WASAPI exclusive mode, which is unavailable.")
+    elif profile is not None and microphone.exclusive_mode_supported is None:
+        warnings.append("WASAPI exclusive-mode support has not been verified for this microphone.")
     if profile is not None and settings.end_frequency_hz > profile.frequency_high_hz:
         errors.append(
             f"{profile.display_name} calibrated response ends at {profile.frequency_high_hz:g} Hz."
