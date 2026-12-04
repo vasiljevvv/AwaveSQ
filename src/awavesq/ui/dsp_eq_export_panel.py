@@ -107,9 +107,11 @@ class DspEqExportPanel(QWidget):
 
         result_index = self.result_combo.findData(previous_result_id)
         speaker_index = self.speaker_combo.findData(previous_speaker_id)
-        if result_index >= 0:
+        # If a previously selected identity disappeared, keep the selection
+        # empty instead of silently falling back to the first available item.
+        if previous_result_id is not None:
             self.result_combo.setCurrentIndex(result_index)
-        if speaker_index >= 0:
+        if previous_speaker_id is not None:
             self.speaker_combo.setCurrentIndex(speaker_index)
         self.result_combo.blockSignals(False)
         self.speaker_combo.blockSignals(False)
@@ -118,7 +120,7 @@ class DspEqExportPanel(QWidget):
         self._selection_changed()
 
         channel_index = self.channel_combo.findData(previous_channel_id)
-        if channel_index >= 0:
+        if previous_channel_id is not None:
             self.channel_combo.setCurrentIndex(channel_index)
 
         # A manual mapping confirmation is retained only for the same result and
