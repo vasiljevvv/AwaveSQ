@@ -33,8 +33,9 @@ class UsbMicrophoneDescriptor:
     def __post_init__(self) -> None:
         if not self.device_id.strip() or not self.name.strip():
             raise ValueError("USB microphone identity and name must not be empty.")
-        if not self.usb_transport_id.strip().upper().startswith("USB\\"):
-            raise ValueError("USB transport evidence must be a USB PnP instance or parent ID.")
+        transport_id = self.usb_transport_id.strip().upper()
+        if not transport_id.startswith("USB\\VID_") or "&PID_" not in transport_id:
+            raise ValueError("USB transport evidence must contain a USB VID/PID PnP identifier.")
         rates = tuple(self.sample_rates_hz)
         object.__setattr__(self, "sample_rates_hz", rates)
         if not rates or any(
@@ -59,6 +60,10 @@ class UsbMicrophoneDescriptor:
                 isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= 0xFFFF
             ):
                 raise ValueError(f"{name} must be a 16-bit USB identifier.")
+        if self.vendor_id is not None and f"VID_{self.vendor_id:04X}" not in transport_id:
+            raise ValueError("USB vendor ID does not match the PnP transport evidence.")
+        if self.product_id is not None and f"PID_{self.product_id:04X}" not in transport_id:
+            raise ValueError("USB product ID does not match the PnP transport evidence.")
 
 
 @dataclass(frozen=True, slots=True)
