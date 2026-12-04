@@ -424,7 +424,7 @@ class AwaveSQMainWindow(QMainWindow):
         self.analysis_tabs.addTab(self.phase_plot, "Фаза")
         self.analysis_tabs.addTab(self.impulse_plot, "Импульсная")
         layout.addWidget(self.analysis_tabs, 1)
-        self.analysis_autoscale_button.clicked.connect(self.analysis_plot.autoscale_level)
+        self.analysis_autoscale_button.clicked.connect(lambda _checked=False: self.analysis_plot.autoscale_level())
         self.analysis_reset_button.clicked.connect(self._reset_analysis_view)
         return page
 
