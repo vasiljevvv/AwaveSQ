@@ -95,3 +95,13 @@ The measurement and equalization subsystem is complete only when all software ga
 - The measurement page now has separate USB microphone and DSP playback selectors plus explicit refresh and discovery status. Selecting devices does not start streams.
 - Windows installer collection includes the sounddevice package and its PortAudio runtime.
 - Current software tests use fake PortAudio/PnP providers. They validate filtering, rate probing, channel extraction, short reads, overflow/underflow and error handling. These tests do not prove that the Windows PnP mapping matches every USB microphone model. Physical testing with UMIK-1/EM-01 or equivalent USB measurement microphones remains required.
+
+
+### USB microphone / EM-01 compatibility progress
+
+- Added a conservative Eversolo EM-01 profile based on Windows USB-parent manufacturer/product strings and endpoint name. The official published specification does not publish VID/PID, so the software does not invent or hard-code a USB identifier. Generic USB descriptors remain unidentified rather than being misclassified.
+- The detected EM-01 profile is fixed to mono and native 48 kHz. The Windows adapter filters PortAudio-probed modes to 48 kHz for this profile, avoiding false native-rate claims caused by WASAPI shared-mode resampling.
+- Added pre-flight MMM and Sweep compatibility reports: sample-rate/channel checks, stereo playback requirement for Sweep markers, EM-01 response-band checks, and explicit warnings when the individual calibration file is not loaded.
+- Added `docs/USB_MMM_SWEEP_COMPATIBILITY.md` describing the current periodic pink-noise implementation, seamless-loop requirements, sample-peak dBFS semantics, MMM FFT resolution and overlap caveats, acoustic timing-marker routing, EM-01 frequency band and phase-calibration limitations.
+- Added fake-backend tests for Eversolo model detection, unknown-device fallback, mono 48 kHz restrictions, MMM/Sweep rate compatibility, stereo Sweep routing and calibration warnings.
+- Remaining: wire the validators and device profile into the actual measurement session UI; bind the user's individual 0°/90° calibration files to the USB serial/model identity; implement synchronized playback/capture, level checks, and independent-clock handling; then perform physical tests with the user's EM-01. CI is pending for the latest commit.
