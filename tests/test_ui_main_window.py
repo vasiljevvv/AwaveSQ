@@ -14,7 +14,8 @@ pytest.importorskip("PySide6")
 
 import numpy as np
 from PySide6.QtWidgets import QApplication, QFileDialog, QLabel, QMessageBox
-from PySide6.QtTest import QSignalSpy
+from PySide6.QtTest import QSignalSpy, QTest
+from PySide6.QtCore import QPoint
 
 from awavesq.application.project_session import ActiveProjectSession
 from awavesq.domain.project import Project, ProjectMeasurement, ProjectTargetCurve
@@ -1226,6 +1227,21 @@ def test_system_configuration_dialog_builds_vehicle_topology_and_target(applicat
     assert configuration.free_dsp_channels == (5, 6)
     assert dialog.target_curve is not None
     assert dialog.target_curve.frequencies_hz == (20.0, 100.0, 1000.0, 10000.0, 20000.0)
+    dialog.close()
+
+
+def test_vehicle_model_selects_speaker_zones_with_mouse(application):
+    dialog = SystemConfigurationDialog()
+    dialog.resize(1280, 900)
+    dialog.vehicle.resize(900, 420)
+    dialog.vehicle.show()
+    application.processEvents()
+
+    x, y = dialog.vehicle._slot_point(SpeakerPosition.FRONT_DOOR, SpeakerSide.LEFT)
+    QTest.mouseClick(dialog.vehicle, Qt.MouseButton.LeftButton, pos=QPoint(round(x), round(y)))
+
+    assert dialog._table.currentRow() == 2
+    assert dialog.vehicle._selected_slot == (SpeakerPosition.FRONT_DOOR, SpeakerSide.LEFT)
     dialog.close()
 
 
