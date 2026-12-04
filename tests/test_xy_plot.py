@@ -4,7 +4,17 @@ import pytest
 
 pytest.importorskip("PySide6")
 
-from awavesq.ui.components.xy_plot import XYPlot, XYTrace  # noqa: E402
+from PySide6.QtWidgets import QApplication  # noqa: E402
+
+from awavesq.ui.components.xy_plot import XYPlot, XYTrace
+
+
+@pytest.fixture
+def application():
+    app = QApplication.instance()
+    if app is None:
+        app = QApplication([])
+    return app
 
 
 def test_xy_trace_preserves_values_and_validity_mask() -> None:
@@ -47,8 +57,6 @@ def test_xy_plot_accepts_valid_autoscaled_axes(application) -> None:
         y_ticks=((-0.25, "-0.25"), (0.25, "0.25"), (0.75, "0.75")),
     )
     assert plot.x_range == (2.0, 8.0)
-    assert plot.x_range == (2.0, 8.0)
-    assert plot.y_range == (-0.25, 0.75)
     assert plot.y_range == (-0.25, 0.75)
 
 
