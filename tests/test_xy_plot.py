@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import pytest
 
+pytest.importorskip("PySide6")
+
 from awavesq.ui.components.xy_plot import XYTrace
 
 
