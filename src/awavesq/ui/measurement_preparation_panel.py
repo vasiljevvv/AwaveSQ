@@ -53,7 +53,7 @@ class MeasurementPreparationPanel(QFrame):
         layout.addWidget(self.pages)
 
         self.routing_confirmation = QCheckBox(
-            "Я слышу тестовый сигнал из обеих проверенных групп динамиков"
+            "Я слышу тестовый сигнал из всех проверенных групп динамиков"
         )
         self.routing_confirmation.setObjectName("measurementRoutingConfirmation")
         self.routing_confirmation.setEnabled(False)
