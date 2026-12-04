@@ -34,6 +34,7 @@ from PySide6.QtWidgets import (
 from awavesq.application.project_session import ActiveProjectSession
 from awavesq.application.use_cases.mmm import MmmAnalysisResult
 from awavesq.application.use_cases.acoustic_preflight import RunAcousticPreflight
+from awavesq.application.use_cases.auto_level_setup import AutoLevelSetup, AutoLevelSetupResult
 from awavesq.application.use_cases.audio_devices import OpenMeasurementAudioSession
 from awavesq.application.ports.assistant_conversation import AssistantConversationPort
 from awavesq.application.ports.cloud_provider_settings import CloudProviderSettingsPort
@@ -465,7 +466,7 @@ class AwaveSQMainWindow(QMainWindow):
         self.measurement_preflight_button = QPushButton("Проверить совместимость")
         self.measurement_preflight_button.setObjectName("measurementPreflightButton")
         preflight_layout.addWidget(self.measurement_preflight_button)
-        self.run_acoustic_preflight_button = QPushButton("Проверить шум и акустический тракт")
+        self.run_acoustic_preflight_button = QPushButton("Автонастройка уровней и проверка тракта")
         self.run_acoustic_preflight_button.setObjectName("runAcousticPreflightButton")
         preflight_layout.addWidget(self.run_acoustic_preflight_button)
         self.measurement_preflight_label = QLabel("Перед измерением выполните проверку выбранного режима.")
@@ -711,9 +712,11 @@ class AwaveSQMainWindow(QMainWindow):
             self,
             "Проверка акустического тракта",
             "Будет выполнена запись фонового шума, затем по очереди воспроизведётся "
-            "периодический розовый шум −30 dBFS через каждый из выбранных выходных каналов. "
-            "Проверьте безопасный уровень усилителя, остановите музыку и посторонние источники. "
-            "Во время проверки не меняйте громкость и усиление микрофона. Продолжить?",
+            "Программа запишет фон, затем автоматически подберёт уровень периодического розового шума "
+            "для каждого выходного канала (старт −30 dBFS, безопасный диапазон −48…−12 dBFS). "
+            "Меняется только цифровой уровень тестового сигнала. Громкость Windows, DSP и усилителя "
+            "не изменяется; аппаратное усиление USB-микрофона не меняется. Установите заранее "
+            "безопасную громкость, остановите музыку и не трогайте регуляторы до завершения. Продолжить?",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
             QMessageBox.StandardButton.Cancel,
         )
@@ -725,10 +728,9 @@ class AwaveSQMainWindow(QMainWindow):
         output_port = self._audio_output_port
 
         def operation(cancel_event):
-            results = []
-            for channel in range(output_channels):
+            def run_probe(channel: int, level_dbfs: float):
                 if cancel_event.is_set():
-                    raise RuntimeError("Акустический preflight отменён.")
+                    raise RuntimeError("Автонастройка уровня отменена.")
                 session = OpenMeasurementAudioSession(
                     microphone_port, output_port
                 ).execute(
@@ -740,26 +742,25 @@ class AwaveSQMainWindow(QMainWindow):
                     block_size_frames=1_024,
                 )
                 try:
-                    results.append(
-                        RunAcousticPreflight().execute(
-                            session,
-                            active_output_channel=channel,
-                            analog_gain_db=None,
-                            calibration_file_sha256=calibration_hash,
-                            orientation_degrees=orientation_degrees,
-                            background_duration_seconds=5.0,
-                            active_duration_seconds=8.0,
-                            probe_level_dbfs=-30.0,
-                            required_margin_db=30.0,
-                            working_band_hz=(20.0, min(20_000.0, preferred_rate / 2.0)),
-                            block_size_frames=1_024,
-                            segment_length_samples=65_536,
-                            hop_length_samples=32_768,
-                        )
+                    return RunAcousticPreflight().execute(
+                        session,
+                        active_output_channel=channel,
+                        analog_gain_db=None,
+                        calibration_file_sha256=calibration_hash,
+                        orientation_degrees=orientation_degrees,
+                        background_duration_seconds=5.0,
+                        active_duration_seconds=8.0,
+                        probe_level_dbfs=level_dbfs,
+                        required_margin_db=30.0,
+                        working_band_hz=(20.0, min(20_000.0, preferred_rate / 2.0)),
+                        block_size_frames=1_024,
+                        segment_length_samples=65_536,
+                        hop_length_samples=32_768,
                     )
                 finally:
                     session.close()
-            return tuple(results)
+
+            return AutoLevelSetup().execute(tuple(range(output_channels)), run_probe)
 
         self.run_acoustic_preflight_button.setEnabled(False)
         self.run_acoustic_preflight_button.setText("Выполняется акустический тест…")
@@ -777,26 +778,26 @@ class AwaveSQMainWindow(QMainWindow):
         self._acoustic_preflight_task.start()
 
     def _on_acoustic_preflight_completed(self, results: object) -> None:
-        measurements = tuple(results)
-        passed = bool(measurements) and all(item.passed for item in measurements)
-        details = []
-        for index, item in enumerate(measurements):
-            noise = item.noise
-            failed = ", ".join(
-                f"{frequency:g} Hz" for frequency in noise.failed_center_frequencies_hz[:8]
+        if not isinstance(results, AutoLevelSetupResult):
+            self._on_acoustic_preflight_failed("Получен неизвестный формат результата Auto Level Setup.")
+            return
+        passed = results.passed
+        details = [
+            (
+                f"канал {item.output_channel + 1}: PASS, тест {item.playback_level_dbfs:g} dBFS, "
+                f"пик записи {item.recording_peak_dbfs:g} dBFS, RMS {item.recording_rms_dbfs:g} dBFS, "
+                f"запас {item.headroom_db:.1f} dB, SNR-полосы "
+                f"{item.valid_snr_bands}/{item.total_snr_bands}, попыток {item.attempts}"
             )
-            state = "PASS" if item.passed else "FAIL"
-            details.append(
-                f"канал {index + 1}: {state}, SNR-полосы {noise.valid_band_count}/"
-                f"{noise.total_band_count}, требование {noise.required_margin_db:g} dB"
-                + (f", проблемные частоты: {failed}" if failed else "")
-            )
+            for item in results.channels
+        ]
         summary = (
-            "Акустический SNR-тест пройден по всем проверенным выходным каналам. "
-            "Подтвердите ниже, что сигнал слышен из нужных динамиков."
-            if passed
-            else "Акустический SNR-тест не пройден. Проверьте шум, усиление и подключение. "
+            "Auto Level Setup пройден. Уровень тестового сигнала подобран отдельно для каждого "
+            "выходного канала. Аппаратное усиление микрофона не обнаружено/не изменялось. "
+            "Подтвердите ниже, что сигнал слышен из нужных динамиков. "
             + " ".join(details)
+            if passed
+            else "Auto Level Setup не пройден. " + " ".join(details)
         )
         self.measurement_preparation_panel.set_acoustic_preflight(passed, summary)
         self._update_measurement_preparation_environment()
@@ -812,7 +813,7 @@ class AwaveSQMainWindow(QMainWindow):
 
     def _on_acoustic_preflight_finished(self) -> None:
         self.run_acoustic_preflight_button.setEnabled(True)
-        self.run_acoustic_preflight_button.setText("Повторить проверку шума и тракта")
+        self.run_acoustic_preflight_button.setText("Повторить Auto Level Setup")
         self.usb_microphone_combo.setEnabled(True)
         self.audio_output_combo.setEnabled(True)
         self.measurement_preflight_button.setEnabled(True)
