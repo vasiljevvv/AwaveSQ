@@ -1,0 +1,197 @@
+"""End-to-end periodic stimulus acquisition over independent USB ADC and DAC streams.
+
+The use case deliberately reports independent clock diagnostics only. It does
+not claim a common ADC/DAC time origin, latency calibration, or drift correction.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import numpy as np
+
+from awavesq.application.use_cases.audio_clock_monitor import (
+    AudioClockDiagnostics,
+    AudioClockMonitor,
+)
+from awavesq.application.use_cases.audio_devices import MeasurementAudioSession
+from awavesq.application.use_cases.periodic_playback import (
+    PeriodicStimulusFeeder,
+    PrimePeriodicPlayback,
+)
+
+
+@dataclass(frozen=True, slots=True)
+class PeriodicAcquisitionResult:
+    """Immutable capture plus callback timing and loss diagnostics."""
+
+    measured_samples: np.ndarray
+    pre_roll_samples: np.ndarray
+    capture_block_count: int
+    playback_timing_block_count: int
+    requested_duration_seconds: float
+    actual_capture_duration_seconds: float
+    sample_rate_hz: int
+    clock_diagnostics: AudioClockDiagnostics
+    capture_overflowed: bool
+    playback_underflowed: bool
+
+    def __post_init__(self) -> None:
+        for name in ("measured_samples", "pre_roll_samples"):
+            values = np.array(getattr(self, name), dtype=np.float32, copy=True)
+            if values.ndim != 1 or not np.isfinite(values).all():
+                raise ValueError(f"{name} must be a finite mono array.")
+            values.setflags(write=False)
+            object.__setattr__(self, name, values)
+        if self.measured_samples.size < 1 or self.pre_roll_samples.size < 1:
+            raise ValueError("Acquisition must contain measured data and a pre-roll block.")
+        if self.sample_rate_hz < 8_000 or self.capture_block_count < 1:
+            raise ValueError("Acquisition metadata is invalid.")
+
+
+class RunPeriodicAcquisition:
+    """Acquire one periodic stimulus while preserving ADC/DAC timing evidence.
+
+    Capture is started by OpenMeasurementAudioSession. One complete ADC block
+    is retained as pre-roll before DAC playback starts. The playback feeder is
+    replenished once per captured block, maintaining a bounded lead established
+    by the initial queue priming. Any callback overflow/underflow invalidates
+    the run instead of silently accepting zero-filled or missing samples.
+    """
+
+    def execute(
+        self,
+        session: MeasurementAudioSession,
+        periodic_samples: np.ndarray,
+        *,
+        duration_seconds: float,
+        block_size_frames: int,
+        active_output_channel: int,
+        preload_blocks: int = 8,
+        capture_timeout_seconds: float = 2.0,
+    ) -> PeriodicAcquisitionResult:
+        if not np.isfinite(duration_seconds) or duration_seconds <= 0:
+            raise ValueError("duration_seconds must be positive and finite.")
+        if isinstance(block_size_frames, bool) or not isinstance(block_size_frames, int) or block_size_frames < 1:
+            raise ValueError("block_size_frames must be a positive integer.")
+        if not np.isfinite(capture_timeout_seconds) or capture_timeout_seconds <= 0:
+            raise ValueError("capture_timeout_seconds must be positive and finite.")
+        rate = session.sample_rate_hz
+        target_frames = int(np.ceil(duration_seconds * rate))
+        target_blocks = int(np.ceil(target_frames / block_size_frames))
+        if preload_blocks > target_blocks:
+            preload_blocks = target_blocks
+        if preload_blocks < 1:
+            raise ValueError("At least one playback block must be preloaded.")
+
+        # The first block is an explicit pre-roll; it is not mixed into the
+        # response calculation because it precedes the DAC start request.
+        pre_roll = session.capture_stream.read_block(capture_timeout_seconds)
+        if pre_roll.overflowed:
+            raise RuntimeError("USB microphone overflow occurred during pre-roll.")
+        if pre_roll.samples.size != block_size_frames:
+            raise RuntimeError("USB microphone callback block size changed during pre-roll.")
+
+        feeder = PeriodicStimulusFeeder(
+            periodic_samples,
+            output_channels=session.output_channels,
+            active_channel=active_output_channel,
+        )
+        prime = PrimePeriodicPlayback().execute(
+            session.playback_stream,
+            feeder,
+            block_size_frames=block_size_frames,
+            preload_blocks=preload_blocks,
+        )
+        if prime.frames_queued > target_blocks * block_size_frames:
+            raise RuntimeError("Playback prefill exceeds the requested acquisition duration.")
+
+        monitor = AudioClockMonitor(rate)
+        captured: list[np.ndarray] = []
+        capture_blocks = 0
+        timing_blocks = 0
+        capture_overflow = False
+        playback_underflow = False
+        captured_frames = 0
+        queued_blocks = preload_blocks
+
+        try:
+            while captured_frames < target_frames:
+                block = session.capture_stream.read_block(capture_timeout_seconds)
+                if block.samples.size != block_size_frames:
+                    raise RuntimeError("USB microphone callback block size changed during acquisition.")
+                capture_blocks += 1
+                if block.overflowed:
+                    capture_overflow = True
+                    raise RuntimeError("USB microphone callback overflow; acquisition rejected.")
+                monitor.add_capture_block(block)
+                remaining = target_frames - captured_frames
+                captured.append(np.array(block.samples[:remaining], copy=True))
+                captured_frames += min(remaining, block.samples.size)
+
+                # Keep the DAC queue supplied while ADC callbacks are drained.
+                if queued_blocks < target_blocks:
+                    next_frames = feeder.next_block(block_size_frames)
+                    if session.playback_stream.write(next_frames):
+                        raise RuntimeError("DAC playback queue overflow; acquisition rejected.")
+                    queued_blocks += 1
+
+                # Drain all currently available DAC timing observations without
+                # blocking the capture cadence. The timeout is intentionally tiny.
+                while True:
+                    try:
+                        timing = session.playback_stream.read_timing_block(0.001)
+                    except (TimeoutError, RuntimeError):
+                        break
+                    if timing.underflowed:
+                        playback_underflow = True
+                        raise RuntimeError("DAC playback underflow; acquisition rejected.")
+                    monitor.add_playback_block(timing)
+                    timing_blocks += 1
+
+            # Collect timing callbacks already queued after the last capture block.
+            while True:
+                try:
+                    timing = session.playback_stream.read_timing_block(0.001)
+                except (TimeoutError, RuntimeError):
+                    break
+                if timing.underflowed:
+                    playback_underflow = True
+                    raise RuntimeError("DAC playback underflow; acquisition rejected.")
+                monitor.add_playback_block(timing)
+                timing_blocks += 1
+        finally:
+            # The owning MeasurementAudioSession remains responsible for close;
+            # this use case does not unexpectedly tear down caller-owned streams.
+            pass
+
+        capture_diagnostics = getattr(session.capture_stream, "diagnostics", None)
+        playback_diagnostics = getattr(session.playback_stream, "diagnostics", None)
+        if capture_diagnostics is not None and (
+            getattr(capture_diagnostics, "dropped_blocks", 0)
+            or getattr(capture_diagnostics, "dropped_frames", 0)
+            or getattr(capture_diagnostics, "malformed_blocks", 0)
+        ):
+            raise RuntimeError("USB capture callback loss detected; acquisition rejected.")
+        if playback_diagnostics is not None and (
+            getattr(playback_diagnostics, "dropped_input_blocks", 0)
+            or getattr(playback_diagnostics, "dropped_input_frames", 0)
+            or getattr(playback_diagnostics, "underrun_blocks", 0)
+            or getattr(playback_diagnostics, "underrun_frames", 0)
+            or getattr(playback_diagnostics, "dropped_timing_blocks", 0)
+        ):
+            raise RuntimeError("DAC callback loss detected; acquisition rejected.")
+
+        measured = np.concatenate(captured).astype(np.float32, copy=False)
+        measured = measured[:target_frames]
+        return PeriodicAcquisitionResult(
+            measured_samples=measured,
+            pre_roll_samples=pre_roll.samples,
+            capture_block_count=capture_blocks,
+            playback_timing_block_count=timing_blocks,
+            requested_duration_seconds=duration_seconds,
+            actual_capture_duration_seconds=measured.size / rate,
+            sample_rate_hz=rate,
+            clock_diagnostics=monitor.diagnostics(),
+            capture_overflowed=capture_overflow,
+            playback_underflowed=playback_underflow,
+        )
