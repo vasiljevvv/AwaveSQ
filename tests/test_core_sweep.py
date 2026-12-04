@@ -852,6 +852,28 @@ def test_direct_arrival_detects_weak_wave_before_much_stronger_reflection() -> N
     assert threshold_fraction == pytest.approx(0.25, abs=1e-6)
 
 
+def test_direct_arrival_accepts_six_db_confidence_boundary() -> None:
+    impulse = np.zeros(20_000, dtype=np.float64)
+    impulse[4_800] = 10.0 ** (-34.0 / 20.0)
+    impulse[5_100] = 1.0
+    onset, confidence_db, threshold_fraction = sweep._estimate_direct_arrival(
+        impulse, 4_800, 48_000, search_window_ms=20.0
+    )
+    assert onset == pytest.approx(4_799.5, abs=0.1)
+    assert confidence_db == pytest.approx(6.0, abs=0.1)
+    assert threshold_fraction == pytest.approx(0.5, abs=1e-6)
+
+
+def test_direct_arrival_rejects_below_six_db_confidence_boundary() -> None:
+    impulse = np.zeros(20_000, dtype=np.float64)
+    impulse[4_800] = 10.0 ** (-35.0 / 20.0)
+    impulse[5_100] = 1.0
+    with pytest.raises(ValueError, match="Недостаточная достоверность"):
+        sweep._estimate_direct_arrival(
+            impulse, 4_800, 48_000, search_window_ms=20.0
+        )
+
+
 def test_direct_arrival_threshold_is_raised_by_prearrival_noise() -> None:
     impulse = np.zeros(20_000, dtype=np.float64)
     rng = np.random.default_rng(20261204)
