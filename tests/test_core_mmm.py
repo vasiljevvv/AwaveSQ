@@ -402,11 +402,13 @@ def test_periodic_mmm_defaults_to_rectangular_window() -> None:
     period = generate_periodic_pink_noise(sample_rate, 65_536 / sample_rate)
     reference = np.tile(period, 4)
     measured = 0.5 * reference
-    _, _, response, segments = analyze_mmm_recording(
+    _, raw_response, normalized_response, segments = analyze_mmm_recording(
         measured, reference, sample_rate, segment_length=65_536, hop_length=65_536
     )
     assert segments == 4
-    assert np.nanmedian(response) == pytest.approx(-6.0206, abs=0.15)
+    # Constant gain is present in the raw transfer, then removed by shape normalization.
+    assert np.nanmedian(raw_response) == pytest.approx(-6.0206, abs=0.15)
+    assert np.nanmedian(normalized_response) == pytest.approx(0.0, abs=0.15)
 
 
 def test_mmm_settings_use_rectangular_window_by_default() -> None:
