@@ -293,3 +293,10 @@ Remaining measurement limitations include the absence of a verified absolute ADC
 - Corrected the onset-estimator docstring to match the implemented 1% relative threshold and 8-MAD pre-arrival noise gate.
 - Added a pair of deterministic tests at the 6 dB acceptance boundary: a direct wave 34 dB below the strongest reflection is accepted, while a 35 dB weaker direct wave is rejected.
 - These tests characterize the software confidence rule in a quiet synthetic recording. They do not establish an acoustic detection limit in a vehicle cabin; the actual limit depends on the pre-arrival noise estimate and inverse-sweep kernel.
+
+### Complex Sweep transfer regression — 2026-12-04
+
+- Added a deterministic synthetic regression that convolves a generated logarithmic Sweep with a known impulse response containing a 32.35-sample fractional direct delay and a later reflection.
+- The test deconvolves the recording and compares the recovered complex transfer function with the known system transfer over a reliable mid-band, allowing one fitted complex scalar to isolate transfer-shape error from overall calibration gain.
+- Acceptance limits: direct-peak timing within 0.3 sample and relative complex-transfer error below 8% over 500 Hz–12 kHz where the reference response is sufficiently strong.
+- This is a software regression only. Independent ADC/DAC clock drift and physical USB timing remain separate validation items.
