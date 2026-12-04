@@ -139,6 +139,20 @@ ConvertTo-Json -InputObject $items -Depth 4 -Compress
         return tuple(endpoints)
 
 
+def _extract_usb_serial_number(transport_id: str, explicit_serial: str | None) -> str | None:
+    """Prefer the PnP serial property; accept only serial-shaped instance suffixes.
+
+    Windows synthesizes location-based instance suffixes containing '&' when
+    a USB device has no serial. Those must never be treated as hardware serials.
+    """
+    if explicit_serial and explicit_serial.strip():
+        return explicit_serial.strip()
+    suffix = transport_id.rsplit("\\", 1)[-1].strip()
+    if len(suffix) >= 3 and not any(character in suffix for character in "& #"):
+        return suffix
+    return None
+
+
 def _normalise_name(value: str) -> str:
     return " ".join(value.casefold().split())
 
@@ -323,7 +337,7 @@ class WindowsAudioBackend:
                 usb_transport_id=transport,
                 vendor_id=int(ids.group(1), 16),
                 product_id=int(ids.group(2), 16),
-                serial_number=endpoint.usb_serial_number,
+                serial_number=_extract_usb_serial_number(transport, endpoint.usb_serial_number),
                 default_sample_rate_hz=default_rate if default_rate in rates else None,
                 manufacturer=endpoint.usb_manufacturer,
                 product=endpoint.usb_product,
