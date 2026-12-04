@@ -67,7 +67,7 @@ def main() -> int:
             return
         window.set_audio_ports(backend, backend)
 
-    QTimer.singleShot(0, initialize_audio_backend)
+    QTimer.singleShot(150, initialize_audio_backend)
     return application.exec()
 
 
