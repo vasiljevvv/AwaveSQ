@@ -42,6 +42,8 @@ At 48 kHz, a 65,536-sample analysis window has 0.732 Hz FFT-bin spacing. The exi
 
 The current 4,096-sample hop at 48 kHz is 85.3 ms and overlaps a 65,536-sample window by 93.75%. The raw segment count is not the number of statistically independent averages. UI labels and quality reports must distinguish processed segments from effective independent averages; they must not present the segment count as independent statistical confidence.
 
+AwaveSQ now estimates an effective number of Welch averages from the normalized overlap correlation of the Hann windows. The UI reports both processed segments and this estimate. It is a statistical diagnostic under stationary-signal assumptions, not a confidence interval; moving-microphone MMM is spatially non-stationary, so it must not be used as a substitute for position coverage or repeat measurements.
+
 MMM is a spatial/time average. Moving the omnidirectional EM-01 smoothly through the defined listening region is intentional. Temporal coherence can fall because the microphone moves through different acoustic positions; it is a diagnostic, not a stand-alone reason to reject the MMM response. Do not confuse MMM spatial averaging with a stationary single-position transfer-function measurement.
 
 ## Sweep
