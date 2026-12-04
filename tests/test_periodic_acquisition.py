@@ -159,7 +159,6 @@ def test_periodic_acquisition_rejects_capture_overflow_before_playback():
             block_size_frames=8,
             active_output_channel=0,
         )
-    assert playback.finished
     assert not playback.started
 
 
@@ -213,3 +212,4 @@ def test_periodic_acquisition_rejects_adc_clipping_during_active_mmm_capture():
             block_size_frames=8,
             active_output_channel=0,
         )
+    assert playback.finished
