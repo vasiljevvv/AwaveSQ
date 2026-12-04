@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import platform
+from types import SimpleNamespace
 from typing import Any
 
 import numpy as np
@@ -9,6 +10,7 @@ import pytest
 from awavesq.infrastructure.windows_audio import (
     AudioBackendError,
     WindowsAudioBackend,
+    _WindowsPnpEnumerator,
     _CaptureStream,
     _PlaybackStream,
     _PnpEndpoint,
@@ -218,3 +220,60 @@ def test_backend_ignores_non_wasapi_duplicate_devices(monkeypatch: pytest.Monkey
     backend = WindowsAudioBackend(audio_api=audio, pnp_enumerator=FakePnp())
     microphones = backend.list_microphones()
     assert len(microphones) == 1
+
+
+
+def test_pnp_enumerator_maps_endpoint_to_usb_parent(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(platform, "system", lambda: "Windows")
+    payload = [{
+        "FriendlyName": "USB Measurement Mic",
+        "InstanceId": "SWD\\MMDEVAPI\\{ENDPOINT}",
+        "ParentChain": [
+            "USB\\VID_1234&PID_5678\\SERIAL",
+            "USB\\ROOT_HUB30\\1",
+        ],
+    }]
+    monkeypatch.setattr(
+        "awavesq.infrastructure.windows_audio.subprocess.run",
+        lambda *args, **kwargs: SimpleNamespace(stdout=__import__("json").dumps(payload)),
+    )
+    endpoints = _WindowsPnpEnumerator().enumerate()
+    assert len(endpoints) == 1
+    assert endpoints[0].endpoint_instance_id == "SWD\\MMDEVAPI\\{ENDPOINT}"
+    assert endpoints[0].usb_transport_id == "USB\\VID_1234&PID_5678\\SERIAL"
+
+
+def test_pnp_enumerator_leaves_non_usb_parent_unverified(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(platform, "system", lambda: "Windows")
+    payload = {
+        "FriendlyName": "Built-in Microphone",
+        "InstanceId": "SWD\\MMDEVAPI\\{ENDPOINT}",
+        "ParentChain": ["HDAUDIO\\FUNC_01&VEN_10EC&DEV_0256"],
+    }
+    monkeypatch.setattr(
+        "awavesq.infrastructure.windows_audio.subprocess.run",
+        lambda *args, **kwargs: SimpleNamespace(stdout=__import__("json").dumps(payload)),
+    )
+    endpoints = _WindowsPnpEnumerator().enumerate()
+    assert len(endpoints) == 1
+    assert endpoints[0].usb_transport_id is None
+
+
+def test_capture_stream_rejects_short_read() -> None:
+    stream = _CaptureStream(
+        FakeStream(raw=np.array([[0.1, 0.2]], dtype=np.float32).tobytes()),
+        2,
+        0,
+    )
+    with pytest.raises(AudioBackendError, match="returned 1 frames"):
+        stream.read(2)
+
+
+def test_backend_probes_real_supported_sample_rates(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(platform, "system", lambda: "Windows")
+    audio = FakeAudioApi()
+    audio.reject_rates.add(96_000)
+    backend = WindowsAudioBackend(audio_api=audio, pnp_enumerator=FakePnp())
+    rates = backend.list_microphones()[0].sample_rates_hz
+    assert 96_000 not in rates
+    assert 48_000 in rates
