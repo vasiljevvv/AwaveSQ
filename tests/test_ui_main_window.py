@@ -164,7 +164,8 @@ def test_unverified_portaudio_inputs_remain_selectable_but_untrusted(application
     assert window.usb_microphone_combo.currentData() == "portaudio:4"
     assert window._selected_input_candidate().device_id == "portaudio:4"
     assert window._selected_microphone_descriptor() is None
-    assert "USB-идентичность пока не подтверждена" in window.calibration_status_label.text()
+    assert "USB-идентичность пока не подтверждена" in window.microphone_calibration_detail_label.text()
+    assert window.calibration_status_label.text() == "Калибровка: не назначена"
     assert "Входов PortAudio: 1" in window.audio_devices_detail_label.text()
     window.close()
 
