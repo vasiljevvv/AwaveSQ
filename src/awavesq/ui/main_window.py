@@ -1317,6 +1317,8 @@ class AwaveSQMainWindow(QMainWindow):
             else:
                 timing_reference_id = None
                 timing_session_id = None
+                self._sweep_session_id = None
+                self._sweep_session_context = None
                 self.sweep_session_hint.setText(
                     "Опорный динамик не привязан к конфигурации проекта. Sweep сохранится, "
                     "но фазовое согласование с другими замерами будет недоступно."
