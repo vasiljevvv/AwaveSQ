@@ -716,6 +716,11 @@ def test_sweep_analysis_dataset_is_saved_and_restored(application, tmp_path) -> 
         magnitude_valid_mask=np.array([True, True, True]),
     )
     analysis_id = window._persist_sweep_analysis(source_id, 48_000, result)
+    # Simulate an older archive whose stored group-delay mask only tracked
+    # finite values and did not exclude phase-invalid derivative stencils.
+    legacy_analysis = window._measurement_arrays[analysis_id].copy()
+    legacy_analysis[:, 6] = 1.0
+    window._measurement_arrays[analysis_id] = legacy_analysis
     impulse_id = window._register_acquired_measurement(
         name="Sweep IR time series",
         kind="impulse",
