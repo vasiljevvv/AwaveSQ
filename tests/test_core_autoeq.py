@@ -247,3 +247,56 @@ def test_autoeq_smooths_measurement_without_modifying_target_curve() -> None:
     )
     expected = interpolate_target(target, result.frequencies_hz)
     np.testing.assert_allclose(result.target_db, expected, rtol=0.0, atol=1e-12)
+
+
+def test_autoeq_excludes_narrow_deep_cancellation_from_boost_fitting() -> None:
+    frequencies = np.geomspace(20.0, 20_000.0, 1_200)
+    notch = peaking_eq(48_000, 1_000.0, -18.0, 8.0)
+    measured = magnitude_db(frequency_response([notch], frequencies, 48_000))
+    result = design_auto_eq(
+        frequencies,
+        measured,
+        _flat_target(),
+        AutoEqSettings(
+            frequency_min_hz=100.0,
+            frequency_max_hz=10_000.0,
+            max_filters=8,
+            max_boost_db=3.0,
+            smoothing_octaves=1.0 / 24.0,
+            max_nfev=100,
+        ),
+    )
+    assert result.cancellation_mask is not None
+    around_notch = (
+        (result.frequencies_hz >= 900.0)
+        & (result.frequencies_hz <= 1_100.0)
+    )
+    assert np.any(result.cancellation_mask & around_notch)
+    assert not any(
+        item.gain_db > 0.1
+        and abs(np.log2(item.frequency_hz / 1_000.0)) < 1.0 / 6.0
+        for item in result.filters
+    )
+    assert result.valid_mask is not None
+    assert np.all(result.valid_mask[around_notch])
+    assert np.all(np.isfinite(result.corrected_db[around_notch]))
+
+
+def test_autoeq_does_not_classify_a_broad_response_dip_as_a_narrow_cancellation() -> None:
+    frequencies = np.geomspace(20.0, 20_000.0, 1_200)
+    broad_dip = peaking_eq(48_000, 1_000.0, -10.0, 0.5)
+    measured = magnitude_db(frequency_response([broad_dip], frequencies, 48_000))
+    result = design_auto_eq(
+        frequencies,
+        measured,
+        _flat_target(),
+        AutoEqSettings(
+            frequency_min_hz=100.0,
+            frequency_max_hz=10_000.0,
+            max_filters=3,
+            smoothing_octaves=1.0 / 24.0,
+            max_nfev=80,
+        ),
+    )
+    assert result.cancellation_mask is not None
+    assert not np.any(result.cancellation_mask)
