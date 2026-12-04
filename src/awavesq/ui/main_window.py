@@ -1257,6 +1257,8 @@ class AwaveSQMainWindow(QMainWindow):
                         "speaker_id": speaker_id,
                         "speaker_class": speaker_class,
                         "speaker_name": speaker_name,
+                        "speaker_acoustic_hpf_hz": speaker_hpf_hz,
+                        "speaker_acoustic_lpf_hz": speaker_lpf_hz,
                     }
                 settings = SweepSettings(
                     sample_rate_hz=preferred_rate,
@@ -1345,6 +1347,8 @@ class AwaveSQMainWindow(QMainWindow):
                     "speaker_id": speaker_id,
                     "speaker_class": speaker_class,
                     "speaker_name": speaker_name,
+                    "speaker_acoustic_hpf_hz": result.get("speaker_acoustic_hpf_hz"),
+                    "speaker_acoustic_lpf_hz": result.get("speaker_acoustic_lpf_hz"),
                     "analysis_status": "accepted" if analysis is not None else "rejected",
                     "analysis_error": result.get("analysis_error"),
                     "working_band_hz": [float(x) for x in result["working_band_hz"]],
