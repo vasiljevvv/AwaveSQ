@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import pytest
+
 from awavesq.application.measurement_compatibility import (
     validate_mmm_compatibility,
     validate_sweep_compatibility,
