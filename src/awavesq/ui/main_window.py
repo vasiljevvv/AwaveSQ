@@ -780,28 +780,35 @@ class AwaveSQMainWindow(QMainWindow):
         return page
 
     def _refresh_audio_devices(self) -> None:
-        """Refresh real device lists through injected application ports."""
+        """Refresh microphone and playback lists independently.
+
+        A failure in USB/PnP microphone discovery must never suppress otherwise
+        available Windows playback endpoints.
+        """
         self.usb_microphone_combo.clear()
         self.audio_output_combo.clear()
+        self._known_microphones = ()
+        self._known_outputs = ()
         if self._usb_microphone_port is None or self._audio_output_port is None:
             self.audio_devices_detail_label.setText(
-                "Windows audio backend недоступен. Требуется USB-микрофон; встроенные и аналоговые входы не поддерживаются."
+                "Windows audio backend недоступен. Проверьте установку desktop audio dependencies."
             )
-            return
-        try:
-            microphones = self._usb_microphone_port.list_microphones()
-            outputs = self._audio_output_port.list_outputs()
-            self._known_microphones = microphones
-            self._known_outputs = outputs
-        except Exception as exc:
-            self._known_microphones = ()
-            self._known_outputs = ()
-            self.audio_devices_detail_label.setText(
-                f"Не удалось обновить устройства: {type(exc).__name__}: {exc}"
-            )
-            self.audio_status_label.setText("Audio I/O: ошибка обнаружения")
+            self.audio_status_label.setText("Audio I/O: backend недоступен")
             return
 
+        microphone_error = None
+        output_error = None
+        try:
+            self._known_microphones = self._usb_microphone_port.list_microphones()
+        except Exception as exc:
+            microphone_error = f"{type(exc).__name__}: {exc}"
+        try:
+            self._known_outputs = self._audio_output_port.list_outputs()
+        except Exception as exc:
+            output_error = f"{type(exc).__name__}: {exc}"
+
+        microphones = self._known_microphones
+        outputs = self._known_outputs
         for device in microphones:
             rates = ", ".join(f"{rate // 1000:g} kHz" for rate in device.sample_rates_hz)
             usb_id = (
@@ -837,23 +844,34 @@ class AwaveSQMainWindow(QMainWindow):
                 device.device_id,
             )
 
-        detected_profiles = [
-            detect_usb_microphone_profile(device)
-            for device in microphones
-        ]
-        em01_count = sum(profile is not None and profile.profile_id == "eversolo-em-01"
-                         for profile in detected_profiles)
-        self.audio_devices_detail_label.setText(
-            f"USB-микрофонов: {len(microphones)} (Eversolo EM-01: {em01_count}). "
-            f"Выходов воспроизведения: {len(outputs)}. "
-            "Для EM-01 требуется моно 24 бит / 48 кГц через WASAPI Exclusive; "
-            "остальные USB-микрофоны показывают проверенные драйвером режимы. Устройства не открыты."
+        detected_profiles = [detect_usb_microphone_profile(device) for device in microphones]
+        em01_count = sum(
+            profile is not None and profile.profile_id == "eversolo-em-01"
+            for profile in detected_profiles
         )
+        details = [
+            f"USB-микрофонов: {len(microphones)} (Eversolo EM-01: {em01_count}).",
+            f"Выходов воспроизведения: {len(outputs)}.",
+        ]
+        if microphone_error:
+            details.append(f"Ошибка обнаружения микрофона: {microphone_error}")
+        if output_error:
+            details.append(f"Ошибка обнаружения выхода: {output_error}")
+        if not microphone_error:
+            details.append(
+                "Для EM-01 требуется моно 24 бит / 48 кГц через WASAPI Exclusive; "
+                "остальные USB-микрофоны показывают проверенные драйвером режимы."
+            )
+        details.append("Обнаружение не открывает аудиопотоки.")
+        self.audio_devices_detail_label.setText(" ".join(details))
         self.audio_status_label.setText(
             f"USB mic: {len(microphones)} · Audio out: {len(outputs)}"
+            if not microphone_error and not output_error
+            else "Audio I/O: частичная ошибка обнаружения"
         )
         self.audio_status_label.setToolTip(
-            "Обнаружение завершено. Аудиопотоки не открыты; они запускаются только при старте MMM или Sweep. Статус не подтверждает акустическую точность."
+            "Обнаружение завершено. Аудиопотоки открываются только при старте MMM или Sweep; "
+            "статус обнаружения не подтверждает акустическую точность."
         )
         self._update_calibration_status()
         self._update_measurement_preparation_environment()
