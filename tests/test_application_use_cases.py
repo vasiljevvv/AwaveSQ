@@ -202,3 +202,30 @@ def test_mmm_calibration_range_is_carried_into_validity_mask() -> None:
     assert not result.valid_mask[outside_calibration].any()
     assert np.isnan(result.normalized_response_db[outside_calibration]).all()
     assert result.valid_mask.any()
+
+
+
+def test_analyze_mmm_does_not_interpolate_coherence_across_unexcited_bands() -> None:
+    rng = np.random.default_rng(20261213)
+    reference_block = rng.standard_normal(8_192)
+    spectrum = np.fft.rfft(reference_block)
+    block_frequencies = np.fft.rfftfreq(reference_block.size, 1.0 / 48_000)
+    spectrum[block_frequencies > 2_000.0] = 0.0
+    reference_block = np.fft.irfft(spectrum, n=8_192)
+    reference = np.tile(reference_block, 16)
+    measured = 0.5 * reference
+    result = AnalyzeMmm().execute(
+        measured,
+        reference,
+        MmmSettings(
+            segment_length_samples=8_192,
+            hop_length_samples=4_096,
+        ),
+    )
+    assert result.coherence_valid_mask.any()
+    assert not result.coherence_valid_mask[
+        result.frequencies_hz > 3_000.0
+    ].any()
+    assert np.isnan(
+        result.temporal_coherence[~result.coherence_valid_mask]
+    ).all()
