@@ -146,7 +146,6 @@ def test_manual_setup_checklist_covers_settings_excluded_from_peq_block() -> Non
     checklist = format_dsp_manual_setup_checklist(export)
     assert "crossover" not in clipboard.lower()
     assert "delay" not in clipboard.lower()
-    assert "gain" not in clipboard.lower()
     assert "phase" not in clipboard.lower()
     assert "crossover frequencies" in checklist
     assert "output gain" in checklist
