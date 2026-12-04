@@ -77,6 +77,19 @@ from awavesq.ui.theme import apply_dark_theme
 from awavesq.ui.workspace_pages import build_workspace_page
 
 
+def _phase_plot_valid_mask(phase_degrees: np.ndarray, valid_mask: np.ndarray) -> np.ndarray:
+    """Mask wrapped-phase discontinuities so plots never draw false diagonals."""
+    phase = np.asarray(phase_degrees, dtype=np.float64)
+    valid = np.asarray(valid_mask, dtype=bool)
+    if phase.ndim != 1 or valid.shape != phase.shape:
+        raise ValueError("Phase values and validity mask must be matching 1D arrays.")
+    plot_valid = valid.copy() & np.isfinite(phase)
+    wrap_indices = np.flatnonzero(np.abs(np.diff(phase)) > 180.0)
+    plot_valid[wrap_indices] = False
+    plot_valid[wrap_indices + 1] = False
+    return plot_valid
+
+
 class AwaveSQMainWindow(QMainWindow):
     """Project shell with explicit create/open/save and honest feature status."""
 
@@ -509,12 +522,7 @@ class AwaveSQMainWindow(QMainWindow):
             else np.isfinite(result.phase_rad)
         )
         phase_degrees = np.degrees(np.asarray(result.phase_rad, dtype=np.float64))
-        phase_plot_valid = phase_valid.copy() & np.isfinite(phase_degrees)
-        # Wrapped phase is discontinuous at +/-180 degrees. Break the plotted
-        # polyline on both sides of each wrap instead of drawing a false diagonal.
-        wrap_indices = np.flatnonzero(np.abs(np.diff(phase_degrees)) > 180.0)
-        phase_plot_valid[wrap_indices] = False
-        phase_plot_valid[wrap_indices + 1] = False
+        phase_plot_valid = _phase_plot_valid_mask(phase_degrees, phase_valid)
         phase_trace = XYTrace(
             label=f"{label} — фаза",
             x_values=tuple(result.frequencies_hz),
@@ -1720,11 +1728,12 @@ class AwaveSQMainWindow(QMainWindow):
                 mask = values[:, 4] > 0.5
                 phase_mask = values[:, 5] > 0.5
                 phase_values = np.degrees(values[:, 2])
+                phase_plot_valid = _phase_plot_valid_mask(phase_values, phase_mask)
                 phase_traces.append(XYTrace(
                     label=f"{record.name} — фаза",
                     x_values=tuple(values[:, 0]),
                     y_values=tuple(phase_values),
-                    valid_mask=tuple(phase_mask & np.isfinite(phase_values)),
+                    valid_mask=tuple(phase_plot_valid),
                     color="#a78bfa",
                 ))
                 traces.append(FrequencyTrace(
