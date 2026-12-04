@@ -390,7 +390,7 @@ class AwaveSQMainWindow(QMainWindow):
 
         heading = QLabel("Анализ")
         heading.setObjectName("pageTitle")
-        description = QLabel("АЧХ · фаза · импульсная характеристика")
+        description = QLabel("АЧХ · фаза · групповая задержка · импульсная характеристика")
         description.setObjectName("muted")
         layout.addWidget(heading)
         layout.addWidget(description)
@@ -442,8 +442,16 @@ class AwaveSQMainWindow(QMainWindow):
             x_ticks=((0.0, "0"), (5.0, "5"), (10.0, "10"), (20.0, "20"), (30.0, "30"), (40.0, "40"), (50.0, "50")),
             y_ticks=((-1.0, "-1"), (-0.5, "-0.5"), (0.0, "0"), (0.5, "0.5"), (1.0, "1")),
         )
+        self.group_delay_plot = XYPlot(
+            x_label="Частота, Гц",
+            y_label="Групповая задержка, мс",
+            x_range=(20.0, 20_000.0),
+            y_range=(-10.0, 10.0),
+            x_scale="log",
+        )
         self.analysis_tabs.addTab(self.analysis_plot, "АЧХ")
         self.analysis_tabs.addTab(self.phase_plot, "Фаза")
+        self.analysis_tabs.addTab(self.group_delay_plot, "Групповая задержка")
         self.analysis_tabs.addTab(self.impulse_plot, "Импульсная")
         layout.addWidget(self.analysis_tabs, 1)
         self.analysis_autoscale_button.clicked.connect(lambda _checked=False: self.analysis_plot.autoscale_level())
@@ -453,6 +461,7 @@ class AwaveSQMainWindow(QMainWindow):
     def _reset_analysis_view(self) -> None:
         self.analysis_plot.reset_view()
         self.phase_plot.reset_view()
+        self.group_delay_plot.reset_view()
         self.impulse_plot.reset_view()
 
     def display_mmm_result(
@@ -531,6 +540,29 @@ class AwaveSQMainWindow(QMainWindow):
             color="#a78bfa",
         )
         self.phase_plot.set_traces((*self.phase_plot.traces, phase_trace))
+        group_delay_values = np.asarray(result.group_delay_ms, dtype=np.float64)
+        group_delay_valid = np.isfinite(group_delay_values) & np.isfinite(result.frequencies_hz)
+        group_delay_trace = XYTrace(
+            label=f"{label} — групповая задержка",
+            x_values=tuple(result.frequencies_hz),
+            y_values=tuple(group_delay_values),
+            valid_mask=tuple(group_delay_valid),
+            color="#f59e0b",
+        )
+        all_group_delay_traces = (*self.group_delay_plot.traces, group_delay_trace)
+        group_delay_samples = [
+            value for item in all_group_delay_traces
+            for value, valid in zip(item.y_values, item.valid_mask, strict=True) if valid
+        ]
+        if group_delay_samples:
+            delay_min, delay_max = min(group_delay_samples), max(group_delay_samples)
+            delay_padding = max((delay_max - delay_min) * 0.08, 0.01)
+            self.group_delay_plot.set_ranges(
+                (20.0, 20_000.0),
+                (delay_min - delay_padding, delay_max + delay_padding),
+                remember=True,
+            )
+        self.group_delay_plot.set_traces(all_group_delay_traces)
         impulse_time_ms = np.asarray(result.impulse_time_seconds, dtype=np.float64) * 1000.0
         impulse_values = np.asarray(result.impulse_response, dtype=np.float64)
         impulse_valid = np.isfinite(impulse_time_ms) & np.isfinite(impulse_values)
@@ -1700,10 +1732,12 @@ class AwaveSQMainWindow(QMainWindow):
             return
         traces = []
         phase_traces = []
+        group_delay_traces = []
         impulse_traces = []
         summaries = []
         self.analysis_plot.set_traces(())
         self.phase_plot.set_traces(())
+        self.group_delay_plot.set_traces(())
         self.impulse_plot.set_traces(())
         for record in self._project.measurements:
             if record.data_role not in {"mmm_analysis", "sweep_analysis", "sweep_impulse"}:
@@ -1739,6 +1773,15 @@ class AwaveSQMainWindow(QMainWindow):
                 traces.append(FrequencyTrace(
                     label=record.name, frequency_hz=tuple(values[:, 0]),
                     level_db=tuple(values[:, 1]), valid_mask=tuple(mask), color="#e3a34b",
+                ))
+                group_delay_values = values[:, 3]
+                group_delay_mask = (values[:, 6] > 0.5) & np.isfinite(group_delay_values)
+                group_delay_traces.append(XYTrace(
+                    label=f"{record.name} — групповая задержка",
+                    x_values=tuple(values[:, 0]),
+                    y_values=tuple(group_delay_values),
+                    valid_mask=tuple(group_delay_mask),
+                    color="#f59e0b",
                 ))
                 phase_count = int(np.count_nonzero(values[:, 5] > 0.5))
                 group_delay_count = int(np.count_nonzero(values[:, 6] > 0.5))
@@ -1789,6 +1832,19 @@ class AwaveSQMainWindow(QMainWindow):
             self.analysis_plot.set_traces(tuple(traces))
         if phase_traces:
             self.phase_plot.set_traces(tuple(phase_traces))
+        if group_delay_traces:
+            group_delay_values = [
+                value for trace in group_delay_traces
+                for value, valid in zip(trace.y_values, trace.valid_mask, strict=True) if valid
+            ]
+            if group_delay_values:
+                delay_min, delay_max = min(group_delay_values), max(group_delay_values)
+                delay_padding = max((delay_max - delay_min) * 0.08, 0.01)
+                self.group_delay_plot.set_ranges(
+                    (20.0, 20_000.0),
+                    (delay_min - delay_padding, delay_max + delay_padding),
+                )
+            self.group_delay_plot.set_traces(tuple(group_delay_traces))
         if impulse_traces:
             x_min = min(trace.x_values[0] for trace in impulse_traces)
             x_max = max(trace.x_values[-1] for trace in impulse_traces)
