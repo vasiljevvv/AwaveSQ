@@ -333,8 +333,8 @@ def test_backend_detects_eversolo_em01_and_locks_native_mono_48khz(
             "enumerate": lambda self: (
                 _PnpEndpoint(
                     "Eversolo EM-01",
-                    r"SWD\\MMDEVAPI\\{EM01}",
-                    r"USB\\VID_1234&PID_5678\\EM01SERIAL",
+                    r"SWD\MMDEVAPI\{EM01}",
+                    r"USB\VID_1234&PID_5678\EM01SERIAL",
                     "Eversolo",
                     "EM-01",
                 ),
@@ -360,7 +360,7 @@ def test_unknown_usb_audio_product_is_not_misidentified_as_em01() -> None:
         name="USB Audio Device",
         sample_rates_hz=(48_000,),
         input_channels=1,
-        usb_transport_id=r"USB\\VID_1234&PID_5678\\SERIAL",
+        usb_transport_id=r"USB\VID_1234&PID_5678\SERIAL",
         manufacturer="Generic",
         product="USB Audio Device",
     )
