@@ -319,6 +319,7 @@ class AwaveSQMainWindow(QMainWindow):
                 ("Sweep", "Свип, акустическая временная опора, clock drift и IR gate.", "Запуск измерения пока недоступен"),
             ),
         )
+        overview.setMaximumHeight(270)
         layout.addWidget(overview)
         table_title = QLabel("Измерения в текущем проекте")
         table_title.setStyleSheet("font-size: 12pt; font-weight: 650;")
