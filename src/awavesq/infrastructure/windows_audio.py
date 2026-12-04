@@ -272,6 +272,7 @@ class WindowsAudioBackend:
                 usb_transport_id=transport,
                 vendor_id=int(ids.group(1), 16),
                 product_id=int(ids.group(2), 16),
+                serial_number=transport.rsplit("\\\\", 1)[-1],
                 default_sample_rate_hz=default_rate if default_rate in rates else None,
             )
             result.append(descriptor)
