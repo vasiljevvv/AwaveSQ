@@ -149,7 +149,10 @@ class AutoLevelSetup:
                 snr_passed = bool(snr.passed)
                 if peak_dbfs > self.maximum_recording_peak_dbfs:
                     next_level = level - self.step_db
-                elif not snr_passed:
+                elif not snr_passed or (
+                    peak_dbfs < self.target_peak_dbfs - 3.0
+                    and level < self.maximum_level_dbfs
+                ):
                     next_level = level + self.step_db
                 else:
                     accepted = AutoLevelChannelResult(
