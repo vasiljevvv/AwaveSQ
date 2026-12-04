@@ -71,6 +71,7 @@ class AwaveSQMainWindow(QMainWindow):
         self._calibration_store = calibration_store
         self._selected_calibration = None
         self._selected_microphone = None
+        self._known_microphones = ()
         self._project_session = project_session or ActiveProjectSession()
         self._project: Project | None = None
         self._measurement_arrays: dict[str, np.ndarray] = {}
@@ -455,7 +456,9 @@ class AwaveSQMainWindow(QMainWindow):
         try:
             microphones = self._usb_microphone_port.list_microphones()
             outputs = self._audio_output_port.list_outputs()
+            self._known_microphones = microphones
         except Exception as exc:
+            self._known_microphones = ()
             self.audio_devices_detail_label.setText(
                 f"Не удалось обновить устройства: {type(exc).__name__}: {exc}"
             )
@@ -515,8 +518,7 @@ class AwaveSQMainWindow(QMainWindow):
         if not selected_id:
             return None
         return next(
-            (item for item in self._usb_microphone_port.list_microphones()
-             if item.device_id == selected_id),
+            (item for item in self._known_microphones if item.device_id == selected_id),
             None,
         )
 
