@@ -435,11 +435,32 @@ def test_acquired_capture_is_added_to_project_and_persisted(application, tmp_pat
         kind="mmm",
         sample_rate_hz=48_000,
         samples=samples,
+        microphone_device_id="usb-mic-001",
+        output_device_id="wasapi-out-002",
+        microphone_channel=0,
+        output_channel=1,
+        calibration_file_sha256="a" * 64,
+        orientation_degrees=90,
+        analog_gain_db=None,
+        capture_block_count=4,
+        first_adc_frame_index=128,
+        stimulus_sha256="b" * 64,
     )
 
     assert window.active_project is not None
-    assert window.active_project.measurements[0].measurement_id == measurement_id
-    assert window.active_project.measurements[0].sample_count == samples.size
+    record = window.active_project.measurements[0]
+    assert record.measurement_id == measurement_id
+    assert record.sample_count == samples.size
+    assert record.microphone_device_id == "usb-mic-001"
+    assert record.output_device_id == "wasapi-out-002"
+    assert record.microphone_channel == 0
+    assert record.output_channel == 1
+    assert record.calibration_file_sha256 == "a" * 64
+    assert record.orientation_degrees == 90
+    assert record.analog_gain_db is None
+    assert record.capture_block_count == 4
+    assert record.first_adc_frame_index == 128
+    assert record.stimulus_sha256 == "b" * 64
     assert window._dirty is True
     assert np.array_equal(window._measurement_arrays[measurement_id], samples)
 
@@ -449,7 +470,13 @@ def test_acquired_capture_is_added_to_project_and_persisted(application, tmp_pat
     reopened = AwaveSQMainWindow(storage=ProjectArchiveStorage())
     assert reopened._open_from_path(path) is True
     assert reopened.active_project is not None
-    assert reopened.active_project.measurements[0].kind == "mmm"
+    restored = reopened.active_project.measurements[0]
+    assert restored.kind == "mmm"
+    assert restored.microphone_device_id == "usb-mic-001"
+    assert restored.output_device_id == "wasapi-out-002"
+    assert restored.calibration_file_sha256 == "a" * 64
+    assert restored.orientation_degrees == 90
+    assert restored.first_adc_frame_index == 128
     assert np.array_equal(reopened._measurement_arrays[measurement_id], samples)
 
     window.close()
