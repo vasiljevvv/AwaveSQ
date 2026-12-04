@@ -7,6 +7,7 @@ outside the core.
 from __future__ import annotations
 
 from dataclasses import dataclass
+import math
 from numbers import Real
 
 import numpy as np
@@ -47,6 +48,56 @@ def reference_band_for_speaker(speaker_class: str | None) -> tuple[float, float]
         "speaker_class must be wideband, fullrange, tweeter, midrange, "
         "midbass, coaxial or subwoofer."
     )
+
+
+def working_band_for_speaker(
+    speaker_class: str | None,
+    sample_rate_hz: int,
+    acoustic_hpf_hz: float | None = None,
+    acoustic_lpf_hz: float | None = None,
+) -> tuple[float, float]:
+    """Choose an SNR-check band inside the selected driver's expected passband."""
+    key = str(speaker_class or "").strip().lower()
+    default_bands = {
+        "": (100.0, 20_000.0),
+        "wideband": (100.0, 20_000.0),
+        "fullrange": (100.0, 20_000.0),
+        "coaxial": (100.0, 20_000.0),
+        "tweeter": (5_000.0, 20_000.0),
+        "midrange": (60.0, 500.0),
+        "midbass": (60.0, 500.0),
+        "sub": (20.0, 100.0),
+        "subwoofer": (20.0, 100.0),
+    }
+    try:
+        low_hz, high_hz = default_bands[key]
+    except KeyError as error:
+        raise ValueError(
+            "speaker_class must be wideband, fullrange, tweeter, midrange, "
+            "midbass, coaxial or subwoofer."
+        ) from error
+    if isinstance(sample_rate_hz, bool) or not isinstance(sample_rate_hz, int) or sample_rate_hz < 8_000:
+        raise ValueError("MMM working-band sample rate must be at least 8000 Hz.")
+    nyquist_hz = sample_rate_hz / 2.0
+    high_hz = min(high_hz, nyquist_hz)
+    for name, value in (
+        ("acoustic_hpf_hz", acoustic_hpf_hz),
+        ("acoustic_lpf_hz", acoustic_lpf_hz),
+    ):
+        if value is not None and (
+            isinstance(value, bool) or not isinstance(value, Real) or not math.isfinite(float(value))
+            or float(value) <= 0.0
+        ):
+            raise ValueError(f"{name} must be a positive finite frequency when supplied.")
+    if acoustic_hpf_hz is not None:
+        low_hz = max(low_hz, float(acoustic_hpf_hz) * 1.25)
+    if acoustic_lpf_hz is not None:
+        high_hz = min(high_hz, float(acoustic_lpf_hz) * 0.8)
+    if low_hz >= high_hz:
+        raise ValueError(
+            "The selected MMM working band does not fit the configured acoustic passband."
+        )
+    return (float(low_hz), float(high_hz))
 
 
 def generate_periodic_pink_noise(
