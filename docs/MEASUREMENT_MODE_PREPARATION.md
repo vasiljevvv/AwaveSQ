@@ -51,4 +51,17 @@ Changing mode resets all preparation confirmations. The software cannot infer ph
 
 The Measurement workspace now presents a mode-specific preparation panel tied to the selected MMM/Sweep mode. Switching the mode clears the physical confirmation. The MMM panel instructs the operator to move the microphone smoothly through the head/ear listening area; the Sweep panel instructs the operator to secure the microphone on a stable stand at one fixed listening point and invalidate/repeat a take after any movement.
 
-The panel does not claim that physical conditions are sensor-verified. It records an explicit operator confirmation only. USB microphone presence and loaded calibration are reflected from the current device/calibration state. Output routing and ambient-noise preflight deliberately remain unconfirmed until their actual verification/acquisition workflows are connected. Consequently, the panel cannot mark a measurement as fully ready and does not expose a false start-ready state. Actual MMM/Sweep acquisition buttons are still not wired to this panel.
+The panel does not claim that physical conditions are sensor-verified. It records explicit operator confirmations only. USB microphone presence and loaded calibration are reflected from the current device/calibration state.
+
+The shared acoustic preflight is now wired to the Windows USB audio backend:
+- It opens the selected USB microphone and the independent playback endpoint at one common supported sample rate.
+- For each available output channel, it captures a 5-second quiet baseline, then plays an exact periodic pink-noise probe at -30 dBFS peak and captures 8 seconds of active response.
+- Baseline and active recordings must match microphone identity, input channel, sample rate, analog-gain metadata, calibration-file SHA-256 and orientation.
+- The active capture must exceed the background by at least 30 dB in every valid 1/48-octave analysis band in the selected 20 Hz–20 kHz working range. Invalid/under-noise bands, clipping, callback loss, frame gaps, non-monotonic timestamps, DAC underruns and incomplete callback coverage fail the test.
+- The probe is run independently through every available output channel. The UI then requires the operator to confirm that the signal was heard from the intended speaker group(s); acoustic SNR alone cannot identify the physical speaker or prove the DSP's internal routing.
+- Input gain is recorded as unknown (None) because the application does not control or read back microphone analog gain. The operator must keep gain and system volume unchanged throughout the baseline/probe sequence.
+- The test runs in a worker thread. Device/mode/calibration controls are locked while it runs, and the window cannot close while it owns live audio streams.
+
+A successful SNR result sets the noise-preflight gate. Output routing is marked verified only after the operator's separate listening confirmation. Changing microphone, output device, calibration/orientation or measurement mode invalidates the result. MMM/Sweep physical confirmations remain separate and are reset on mode changes.
+
+The remaining limitation is explicit: the desktop does not yet start MMM or Sweep acquisition from this checklist, and the application does not automatically detect microphone motion or identify a speaker. MeasurementPreparation.require_ready() remains the mandatory gate for future acquisition entry points. Physical acceptance with the Eversolo EM-01, Windows WASAPI endpoints and the actual DSP/speaker routing is still required.
