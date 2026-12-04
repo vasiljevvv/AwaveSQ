@@ -1654,7 +1654,12 @@ class AwaveSQMainWindow(QMainWindow):
         if self._project is None:
             return
         traces = []
+        phase_traces = []
+        impulse_traces = []
         summaries = []
+        self.analysis_plot.set_traces(())
+        self.phase_plot.set_traces(())
+        self.impulse_plot.set_traces(())
         for record in self._project.measurements:
             if record.data_role not in {"mmm_analysis", "sweep_analysis", "sweep_impulse"}:
                 continue
@@ -1678,13 +1683,13 @@ class AwaveSQMainWindow(QMainWindow):
                 mask = values[:, 4] > 0.5
                 phase_mask = values[:, 5] > 0.5
                 phase_values = np.degrees(values[:, 2])
-                self.phase_plot.set_traces((XYTrace(
+                phase_traces.append(XYTrace(
                     label=f"{record.name} — фаза",
                     x_values=tuple(values[:, 0]),
                     y_values=tuple(phase_values),
                     valid_mask=tuple(phase_mask & np.isfinite(phase_values)),
                     color="#a78bfa",
-                ),))
+                ))
                 traces.append(FrequencyTrace(
                     label=record.name, frequency_hz=tuple(values[:, 0]),
                     level_db=tuple(values[:, 1]), valid_mask=tuple(mask), color="#e3a34b",
@@ -1722,13 +1727,13 @@ class AwaveSQMainWindow(QMainWindow):
                     self.impulse_plot.set_ranges(
                         (x_min, x_max), (y_low, y_high), x_ticks=x_ticks, y_ticks=y_ticks
                     )
-                    self.impulse_plot.set_traces((XYTrace(
+                    impulse_traces.append(XYTrace(
                         label=record.name,
                         x_values=tuple(time_ms),
                         y_values=tuple(amplitude),
                         valid_mask=tuple(finite),
                         color="#4ade80",
-                    ),))
+                    ))
                 summaries.append(
                     f"IR из проекта: {values.shape[0]} отсчётов; "
                     f"временной диапазон {values[0, 0] * 1000:.3f}…{values[-1, 0] * 1000:.3f} ms; "
@@ -1736,6 +1741,25 @@ class AwaveSQMainWindow(QMainWindow):
                 )
         if traces:
             self.analysis_plot.set_traces(tuple(traces))
+        if phase_traces:
+            self.phase_plot.set_traces(tuple(phase_traces))
+        if impulse_traces:
+            x_min = min(trace.x_values[0] for trace in impulse_traces)
+            x_max = max(trace.x_values[-1] for trace in impulse_traces)
+            y_values = [
+                value for trace in impulse_traces
+                for value, valid in zip(trace.y_values, trace.valid_mask, strict=True)
+                if valid
+            ]
+            y_min, y_max = min(y_values), max(y_values)
+            padding = max((y_max - y_min) * 0.08, 1e-9)
+            y_low, y_high = y_min - padding, y_max + padding
+            self.impulse_plot.set_ranges(
+                (x_min, x_max), (y_low, y_high),
+                x_ticks=tuple((float(value), f"{value:.2f}") for value in np.linspace(x_min, x_max, 6)),
+                y_ticks=tuple((float(value), f"{value:.3g}") for value in np.linspace(y_low, y_high, 5)),
+            )
+            self.impulse_plot.set_traces(tuple(impulse_traces))
         if summaries:
             self.analysis_quality_label.setText("\n".join(summaries))
 
