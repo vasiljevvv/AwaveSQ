@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import hashlib
+
 import numpy as np
 import pytest
 
@@ -26,7 +28,12 @@ def _alignment(valid: bool = True) -> AudioClockAlignment:
     )
 
 
-def _acquisition(samples: np.ndarray, *, alignment_valid: bool = True) -> PeriodicAcquisitionResult:
+def _acquisition(
+    samples: np.ndarray,
+    stimulus,
+    *,
+    alignment_valid: bool = True,
+) -> PeriodicAcquisitionResult:
     clock = ClockDriftEstimate(
         48_000, 48_000.0, 0.0, 0.01, 21, 5.0, True
     )
@@ -42,6 +49,13 @@ def _acquisition(samples: np.ndarray, *, alignment_valid: bool = True) -> Period
         measured_samples=samples,
         pre_roll_samples=np.zeros(512, dtype=np.float32),
         measured_first_frame_index=512,
+        microphone_device_id="usb-em01",
+        output_device_id="wasapi-dsp-output",
+        microphone_channel=0,
+        active_output_channel=1,
+        output_channels=2,
+        periodic_stimulus_sha256=hashlib.sha256(stimulus.periodic_samples.tobytes()).hexdigest(),
+        periodic_stimulus_samples=stimulus.periodic_samples.size,
         capture_block_count=4,
         playback_timing_block_count=20,
         requested_duration_seconds=samples.size / 48_000,
@@ -64,7 +78,7 @@ def test_acquired_mmm_reconstructs_reference_and_analyzes_measurement():
     expected_reference = stimulus.periodic_samples[
         (np.arange(2048, dtype=np.int64) + 512) % 1024
     ]
-    acquisition = _acquisition(expected_reference.copy())
+    acquisition = _acquisition(expected_reference.copy(), stimulus)
 
     result = AnalyzeAcquiredMmm().execute(acquisition, stimulus, settings)
 
@@ -82,7 +96,7 @@ def test_acquired_mmm_refuses_invalid_adc_dac_timeline_alignment():
         hop_length_samples=512,
     )
     stimulus = CreateMmmStimulus().execute(settings)
-    acquisition = _acquisition(np.ones(2048, dtype=np.float32), alignment_valid=False)
+    acquisition = _acquisition(np.ones(2048, dtype=np.float32), stimulus, alignment_valid=False)
 
     with pytest.raises(ValueError, match="not accurate enough"):
         AnalyzeAcquiredMmm().execute(acquisition, stimulus, settings)
@@ -100,7 +114,7 @@ def test_acquired_mmm_rejects_clipped_adc_samples():
     expected_reference = stimulus.periodic_samples[
         (np.arange(2048, dtype=np.int64) + 512) % 1024
     ]
-    acquisition = _acquisition((expected_reference * 5.0).astype(np.float32))
+    acquisition = _acquisition((expected_reference * 5.0).astype(np.float32), stimulus)
 
     with pytest.raises(ValueError, match="Clipped ADC or DAC reference"):
         AnalyzeAcquiredMmm().execute(acquisition, stimulus, settings)
