@@ -273,3 +273,10 @@ Remaining measurement limitations include the absence of a verified absolute ADC
 
 
 - Phase lookup for crossover alignment now also checks the magnitude-validity mask at both interpolation support bins. A manually supplied phase-valid flag cannot override an invalid/low-SNR response magnitude.
+
+
+### A10D phase-alignment feasibility
+
+- The crossover-pair application workflow now checks the signed relative delay recommendation against the Awave A10D 15 ms per-channel delay capability before predicting or presenting an alignment.
+- If the required relative delay exceeds the processor's achievable 0…15 ms channel-delay difference, the workflow refuses the recommendation with the required and available values instead of returning an unimplementable setting.
+- Regression coverage includes a synthetic 16 ms relative-arrival case. This validates the software capability gate; it does not characterize real A10D delay behavior.
