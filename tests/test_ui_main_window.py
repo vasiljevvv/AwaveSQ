@@ -44,6 +44,7 @@ class FakeUsbMicrophonePort:
                 serial_number="SERIAL",
                 manufacturer="Eversolo",
                 product="EM-01",
+                exclusive_mode_supported=True,
             ),
         )
 
