@@ -84,6 +84,7 @@ def test_pair_alignment_rejects_invalid_phase_rotation_before_recommending_delay
             phase_rotation_deg={"reference": rotation},
         )
 
+
 def test_pair_alignment_rejects_recommendation_that_exceeds_absolute_a10d_delay() -> None:
     with pytest.raises(ValueError, match="абсолютный диапазон задержки"):
         AnalyzeCrossoverPair().execute(
