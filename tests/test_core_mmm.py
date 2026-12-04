@@ -392,3 +392,25 @@ def test_effective_mmm_averages_rejects_invalid_hop() -> None:
 
     with pytest.raises(ValueError, match="cannot exceed"):
         estimate_effective_averages(4, 1024, 2048)
+
+
+def test_periodic_mmm_defaults_to_rectangular_window() -> None:
+    from awavesq.core.mmm import analyze_mmm_recording
+
+    sample_rate = 48_000
+    period = generate_periodic_pink_noise(sample_rate, 65_536 / sample_rate)
+    reference = np.tile(period, 4)
+    measured = 0.5 * reference
+    _, _, response, segments = analyze_mmm_recording(
+        measured, reference, sample_rate, segment_length=65_536, hop_length=65_536
+    )
+    assert segments == 4
+    assert np.nanmedian(response) == pytest.approx(-6.0206, abs=0.15)
+
+
+def test_mmm_settings_use_rectangular_window_by_default() -> None:
+    from awavesq.domain.measurement import MmmSettings
+
+    assert MmmSettings().window_type == "rectangular"
+    with pytest.raises(ValueError, match="window_type"):
+        MmmSettings(window_type="blackman")
