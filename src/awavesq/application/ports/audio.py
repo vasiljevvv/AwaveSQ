@@ -122,6 +122,30 @@ class AudioCaptureBlock:
         if not isinstance(self.overflowed, bool):
             raise TypeError("overflowed must be a boolean.")
 
+
+@dataclass(frozen=True, slots=True)
+class AudioPlaybackTimingBlock:
+    """Immutable DAC callback timing observation for one rendered output block."""
+
+    first_frame_index: int
+    frame_count: int
+    dac_time_ns: int
+    stream_current_time_ns: int
+    callback_monotonic_ns: int
+    underflowed: bool
+
+    def __post_init__(self) -> None:
+        for name in (
+            "first_frame_index", "frame_count", "dac_time_ns",
+            "stream_current_time_ns", "callback_monotonic_ns",
+        ):
+            value = getattr(self, name)
+            minimum = 1 if name == "frame_count" else 0
+            if isinstance(value, bool) or not isinstance(value, int) or value < minimum:
+                raise ValueError(f"{name} must be an integer greater than or equal to {minimum}.")
+        if not isinstance(self.underflowed, bool):
+            raise TypeError("underflowed must be a boolean.")
+
 @runtime_checkable
 class UsbMicrophoneCaptureStream(Protocol):
     """Capture stream from one verified USB measurement microphone."""
@@ -145,7 +169,11 @@ class AudioPlaybackStream(Protocol):
     """Playback stream for a separately selected output endpoint."""
 
     def write(self, frames: np.ndarray) -> int:
-        """Write frames and return backend status flags (including underruns)."""
+        """Queue frames for callback playback; return queue-overrun status flags."""
+        ...
+
+    def read_timing_block(self, timeout_seconds: float = 5.0) -> AudioPlaybackTimingBlock:
+        """Return one DAC callback timing observation."""
         ...
 
     def close(self) -> None:
