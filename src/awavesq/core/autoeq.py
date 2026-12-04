@@ -105,7 +105,10 @@ class AutoEqResult:
             mask.setflags(write=False)
             object.__setattr__(self, "valid_mask", mask)
         if self.cancellation_mask is not None:
-            cancellations = np.array(self.cancellation_mask, dtype=bool, copy=True)
+            raw_cancellations = np.asarray(self.cancellation_mask)
+            if raw_cancellations.dtype.kind != "b":
+                raise TypeError("AutoEQ cancellation mask must contain booleans.")
+            cancellations = np.array(raw_cancellations, dtype=bool, copy=True)
             if cancellations.shape != self.frequencies_hz.shape:
                 raise ValueError("AutoEQ cancellation mask must match the frequency axis.")
             if self.valid_mask is not None and np.any(cancellations & ~self.valid_mask):
