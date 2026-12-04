@@ -497,10 +497,18 @@ class AwaveSQMainWindow(QMainWindow):
             y_min, y_max = float(np.min(valid_values)), float(np.max(valid_values))
             y_span = max(y_max - y_min, 1e-9)
             padding = y_span * 0.08
-            self.impulse_plot._x_min = x_min
-            self.impulse_plot._x_max = x_max
-            self.impulse_plot._y_min = y_min - padding
-            self.impulse_plot._y_max = y_max + padding
+            y_low, y_high = y_min - padding, y_max + padding
+            x_ticks = tuple(
+                (float(value), f"{value:.2f}")
+                for value in np.linspace(x_min, x_max, 6)
+            )
+            y_ticks = tuple(
+                (float(value), f"{value:.3g}")
+                for value in np.linspace(y_low, y_high, 5)
+            )
+            self.impulse_plot.set_ranges(
+                (x_min, x_max), (y_low, y_high), x_ticks=x_ticks, y_ticks=y_ticks
+            )
             self.impulse_plot.set_traces((XYTrace(
                 label=f"{label} — IR",
                 x_values=tuple(impulse_time_ms),
@@ -1702,10 +1710,18 @@ class AwaveSQMainWindow(QMainWindow):
                         x_max = x_min + 1e-6
                     y_min, y_max = float(np.min(valid_amplitude)), float(np.max(valid_amplitude))
                     padding = max((y_max - y_min) * 0.08, 1e-9)
-                    self.impulse_plot._x_min = x_min
-                    self.impulse_plot._x_max = x_max
-                    self.impulse_plot._y_min = y_min - padding
-                    self.impulse_plot._y_max = y_max + padding
+                    y_low, y_high = y_min - padding, y_max + padding
+                    x_ticks = tuple(
+                        (float(value), f"{value:.2f}")
+                        for value in np.linspace(x_min, x_max, 6)
+                    )
+                    y_ticks = tuple(
+                        (float(value), f"{value:.3g}")
+                        for value in np.linspace(y_low, y_high, 5)
+                    )
+                    self.impulse_plot.set_ranges(
+                        (x_min, x_max), (y_low, y_high), x_ticks=x_ticks, y_ticks=y_ticks
+                    )
                     self.impulse_plot.set_traces((XYTrace(
                         label=record.name,
                         x_values=tuple(time_ms),
