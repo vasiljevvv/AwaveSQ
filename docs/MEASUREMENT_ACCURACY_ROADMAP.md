@@ -156,3 +156,6 @@ rebuilt from the latest head before distribution.
 - The ADC and DAC frame counters are fitted independently. The estimator reports each stream's inferred frame-zero monotonic time, measured rate, residual RMS and extrapolated origin uncertainty.
 - The alignment result estimates the DAC frame position corresponding to ADC frame zero and exposes an uncertainty in DAC samples. It is marked valid only when both stream fits pass their observation/span/residual gates and combined origin uncertainty is at most two samples.
 - This is a software estimate from callback timing, not a hardware loopback calibration. It must be validated on the target USB microphone, WASAPI mode and playback endpoint before enabling phase-sensitive Sweep processing. A failed/uncertain alignment must remain diagnostic and must not be silently promoted to a valid timing reference.
+
+
+- Follow-up precision correction: ADC and DAC `callback_monotonic_ns` are now sampled at the very beginning of each PortAudio callback, before array conversion/copying or output rendering. This minimizes software-processing delay between the PortAudio `currentTime` observation and the host monotonic timestamp used by the cross-stream timeline estimator.
