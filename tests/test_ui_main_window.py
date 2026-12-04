@@ -375,3 +375,24 @@ def test_measurement_ui_sweep_preflight_rejects_mono_playback(application) -> No
     assert "Формат несовместим" in window.measurement_preflight_label.text()
     assert "requires stereo playback" in window.measurement_preflight_label.text()
     window.close()
+
+
+
+def test_measurement_mode_selector_switches_dedicated_preparation_page_and_resets(application):
+    window = AwaveSQMainWindow(storage=ProjectArchiveStorage())
+
+    panel = window.measurement_preparation_panel
+    panel.physical_confirmation.setChecked(True)
+    assert panel.preparation.checks.mmm_movement_procedure_confirmed
+
+    window.measurement_mode_combo.setCurrentIndex(1)
+    assert panel.mode.value == "sweep"
+    assert panel.pages.currentIndex() == 1
+    assert not panel.physical_confirmation.isChecked()
+    assert "фиксированной точке" in panel.heading.text()
+
+    window.measurement_mode_combo.setCurrentIndex(0)
+    assert panel.mode.value == "mmm"
+    assert panel.pages.currentIndex() == 0
+    assert not panel.physical_confirmation.isChecked()
+    window.close()
