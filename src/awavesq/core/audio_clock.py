@@ -323,6 +323,7 @@ def build_periodic_reference_on_capture_timeline(
     capture_first_frame_index: int,
     capture_frame_count: int,
     alignment: AudioClockAlignment,
+    maximum_uncertainty_samples: float = 2.0,
 ) -> np.ndarray:
     """Resample the known DAC period onto the measured ADC sample timeline.
 
@@ -347,6 +348,19 @@ def build_periodic_reference_on_capture_timeline(
         raise ValueError("capture_frame_count must be a positive integer.")
     if not alignment.valid:
         raise ValueError("A valid ADC/DAC timeline alignment is required for periodic reference reconstruction.")
+    if (
+        not np.isfinite(maximum_uncertainty_samples)
+        or maximum_uncertainty_samples <= 0.0
+    ):
+        raise ValueError("maximum_uncertainty_samples must be positive and finite.")
+    uncertainty = estimate_alignment_uncertainty_samples(
+        capture_first_frame_index, capture_frame_count, alignment
+    )
+    if uncertainty > maximum_uncertainty_samples:
+        raise ValueError(
+            f"ADC/DAC reference alignment uncertainty is {uncertainty:.3f} samples; "
+            f"limit is {maximum_uncertainty_samples:.3f}."
+        )
     if alignment.capture.nominal_sample_rate_hz != alignment.playback.nominal_sample_rate_hz:
         raise ValueError("ADC/DAC nominal sample rates must match.")
     capture_rate = alignment.capture.measured_sample_rate_hz
