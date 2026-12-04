@@ -622,10 +622,18 @@ class AwaveSQMainWindow(QMainWindow):
             )
             return
         mode = self.measurement_mode_combo.currentData()
+        calibration_range = (
+            (
+                self._selected_calibration.assignment.minimum_frequency_hz,
+                self._selected_calibration.assignment.maximum_frequency_hz,
+            )
+            if self._selected_calibration is not None else None
+        )
         if mode == "mmm":
             report = validate_mmm_compatibility(
                 microphone, output, MmmSettings(),
                 calibration_loaded=self._selected_calibration is not None,
+                calibration_range_hz=calibration_range,
             )
         else:
             report = validate_sweep_compatibility(
