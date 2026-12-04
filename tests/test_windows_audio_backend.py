@@ -199,7 +199,7 @@ def test_microphone_diagnostics_explain_unmatched_wasapi_endpoint(
     report = backend.diagnose_microphone_discovery()
 
     assert "PortAudio input endpoints: 2" in report
-    assert "WASAPI USB PnP endpoints: 1" in report
+    assert "USB PnP endpoints: 1" in report
     assert "PortAudio[0]: USB Measurement Mic" in report
     assert "USB PnP identity matches: 0" in report
     assert "no unique PortAudio-to-PnP identity match" in report
@@ -418,6 +418,47 @@ def test_backend_uses_unique_mme_usb_input_when_wasapi_input_is_unavailable(
     assert microphones[0].name == "USB Measurement Mic"
     assert microphones[0].vendor_id == 0x1234
     assert microphones[0].sample_rates_hz
+
+
+def test_em01_mme_fallback_is_visible_and_uses_validated_shared_capture(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(platform, "system", lambda: "Windows")
+    audio = FakeAudioApi()
+    audio.devices[0]["name"] = "Eversolo EM-01"
+    audio.devices[0]["hostapi"] = 1
+    pnp = type(
+        "EversoloPnp",
+        (),
+        {
+            "enumerate": lambda self: (
+                _PnpEndpoint(
+                    "Eversolo EM-01",
+                    r"SWD\MMDEVAPI\{EM01}",
+                    r"USB\VID_1234&PID_5678\EM01SERIAL",
+                    "Eversolo",
+                    "EM-01",
+                    "EM01SERIAL",
+                ),
+            )
+        },
+    )()
+    backend = WindowsAudioBackend(audio_api=audio, pnp_enumerator=pnp)
+
+    microphones = backend.list_microphones()
+
+    assert len(microphones) == 1
+    microphone = microphones[0]
+    assert microphone.sample_rates_hz == (48_000,)
+    assert microphone.exclusive_mode_supported is False
+    capture = backend.open_capture(
+        microphone.device_id,
+        sample_rate_hz=48_000,
+        channel=0,
+        block_size_frames=256,
+    )
+    assert capture.read_block(timeout_seconds=0.1).samples.size == 2
+    capture.close()
 
 
 def test_backend_ignores_non_wasapi_duplicate_devices(monkeypatch: pytest.MonkeyPatch) -> None:
