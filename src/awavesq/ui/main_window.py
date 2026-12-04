@@ -6,6 +6,8 @@ capture, measurement analysis and device writes are deliberately not simulated.
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import replace
+from datetime import UTC, datetime
 from pathlib import Path
 import sys
 from uuid import uuid4
@@ -55,7 +57,7 @@ from awavesq.application.measurement_compatibility import (
 )
 from awavesq.domain.measurement import MeasurementSettings, MmmSettings, SweepSettings
 from awavesq.infrastructure.microphone_calibration_store import MicrophoneCalibrationStore
-from awavesq.domain.project import Project
+from awavesq.domain.project import Project, ProjectMeasurement
 from awavesq.ui.agent_status import AgentStatusWidget
 from awavesq.ui.measurement_preparation_panel import MeasurementPreparationPanel
 from awavesq.ui.measurement_task import MeasurementTask
@@ -120,7 +122,8 @@ class AwaveSQMainWindow(QMainWindow):
         self.audio_status_label = QLabel("Audio I/O: не подключено")
         self.audio_status_label.setObjectName("muted")
         self.audio_status_label.setToolTip(
-            "USB-устройства обнаруживаются. Программные сценарии MMM/Sweep реализованы; запуск измерительной сессии из UI ещё не подключён."
+            "MMM и Sweep запускают реальный USB-захват. Статус показывает только обнаружение устройств, "
+            "а не подтверждение точности измерительного тракта."
         )
         self.calibration_status_label = QLabel("Калибровка: не выбрана")
         self.calibration_status_label.setObjectName("muted")
@@ -1039,7 +1042,12 @@ class AwaveSQMainWindow(QMainWindow):
         acquisition = result["acquisition"]
         mode = result.get("mode", "unknown")
         if mode == "mmm":
-            self._measurement_arrays["last_mmm_capture"] = acquisition.measured_samples
+            self._register_acquired_measurement(
+                name="MMM — исходная запись",
+                kind="mmm",
+                sample_rate_hz=acquisition.sample_rate_hz,
+                samples=acquisition.measured_samples,
+            )
             metrics = acquisition.capture_level_metrics
             analysis = result.get("analysis")
             summary = (
@@ -1052,9 +1060,25 @@ class AwaveSQMainWindow(QMainWindow):
             else:
                 summary += "Захват сохранён в оперативной сессии, но анализ отклонён: " + result.get("analysis_error", "неизвестная причина")
         else:
-            self._measurement_arrays["last_sweep_capture"] = acquisition.recording_samples
+            self._register_acquired_measurement(
+                name="Sweep — исходная запись",
+                kind="sweep",
+                sample_rate_hz=acquisition.sample_rate_hz,
+                samples=acquisition.recording_samples,
+                timing_reference_id=result.get("timing_reference_id"),
+                timing_session_id=result.get("timing_session_id"),
+            )
             analysis = result.get("analysis")
             metrics = acquisition.capture_level_metrics
+            if analysis is not None:
+                self._register_acquired_measurement(
+                    name="Sweep — импульсная характеристика",
+                    kind="impulse",
+                    sample_rate_hz=acquisition.sample_rate_hz,
+                    samples=analysis.impulse_response,
+                    timing_reference_id=result.get("timing_reference_id"),
+                    timing_session_id=result.get("timing_session_id"),
+                )
             summary = (
                 f"Sweep: USB-захват завершён. {acquisition.sample_rate_hz} Hz, "
                 f"{acquisition.recording_samples.size} отсчётов, пик {metrics.peak_dbfs:.1f} dBFS, "
@@ -1069,6 +1093,44 @@ class AwaveSQMainWindow(QMainWindow):
                 summary += "Захват сохранён в оперативной сессии, анализ отклонён: " + result.get("analysis_error", "неизвестная причина")
         self.measurement_preflight_label.setText(summary)
         QMessageBox.information(self, "Результат измерения", summary)
+
+    def _register_acquired_measurement(
+        self,
+        *,
+        name: str,
+        kind: str,
+        sample_rate_hz: int,
+        samples: np.ndarray,
+        timing_reference_id: str | None = None,
+        timing_session_id: str | None = None,
+    ) -> str:
+        """Attach an immutable raw capture/IR array to the active project snapshot."""
+        values = np.asarray(samples, dtype=np.float64)
+        if values.ndim != 1 or values.size < 1 or not np.isfinite(values).all():
+            raise ValueError("A persisted measurement must be a finite, non-empty mono array.")
+        if self._project is None:
+            self._project = Project(name="Измерения")
+        measurement_id = str(uuid4())
+        record = ProjectMeasurement(
+            measurement_id=measurement_id,
+            name=name,
+            kind=kind,
+            sample_rate_hz=sample_rate_hz,
+            sample_count=int(values.size),
+            channel_count=1,
+            timing_reference_id=timing_reference_id,
+            timing_session_id=timing_session_id,
+        )
+        self._measurement_arrays[measurement_id] = np.array(values, copy=True)
+        self._project = replace(
+            self._project,
+            modified_at=datetime.now(UTC).isoformat(),
+            measurements=(*self._project.measurements, record),
+        )
+        self._project_session.set_active_project(self._project)
+        self._dirty = True
+        self._refresh()
+        return measurement_id
 
     def _on_measurement_run_failed(self, message: str) -> None:
         self.measurement_preflight_label.setText(f"Измерение завершилось ошибкой: {message}")
@@ -1311,9 +1373,10 @@ class AwaveSQMainWindow(QMainWindow):
             f"ID проекта: {project.project_id}\n"
             f"Версия схемы: {project.schema_version}\n"
             f"Массивов измерений загружено: {len(self._measurement_arrays)}\n"
-            f"Путь: {self._project_path or 'ещё не сохранён'}\n\n"
-            "Пока нет подключённого аудиозахвата. Открытие и сохранение архивов "
-            ".awavesq работают через существующий слой хранения."
+            f"Путь: {self._project_path or 'ещё не сохранён'}\n"
+            f"Состояние: {'есть несохранённые изменения' if self._dirty else 'сохранён'}\n\n"
+            "Исходные записи MMM/Sweep и рассчитанные Sweep IR сохраняются в архиве "
+            ".awavesq вместе с метаданными измерений."
         )
 
         self.measurements_table.setRowCount(len(project.measurements))
