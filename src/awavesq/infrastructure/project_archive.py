@@ -313,6 +313,7 @@ def _project_from_manifest(manifest: dict[str, Any]) -> Project:
                 recommended_preamp_db=item["recommended_preamp_db"],
                 converged=item["converged"],
                 optimizer_evaluations=item["optimizer_evaluations"],
+                valid_mask=tuple(item.get("valid_mask", ())),
             )
             for item in autoeq_results
         ),
