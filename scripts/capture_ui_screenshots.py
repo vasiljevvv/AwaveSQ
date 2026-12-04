@@ -9,14 +9,12 @@ from __future__ import annotations
 import argparse
 import os
 from pathlib import Path
-import sys
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from awavesq.infrastructure.project_storage import ProjectArchiveStorage  # noqa: E402
-from awavesq.ui.launch_app import main as launch_main  # noqa: E402
 from awavesq.ui.main_window import AwaveSQMainWindow  # noqa: E402
 
 
