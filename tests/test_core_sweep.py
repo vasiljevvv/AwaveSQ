@@ -560,8 +560,8 @@ def test_coherent_sum_rejects_boolean_gain_and_complex_measurement_arrays() -> N
         )
     base = _analysis(0.0)
     complex_analysis = sweep.SweepAnalysis(
-        frequencies_hz=base.frequencies_hz.astype(np.complex128) + 1j,
-        magnitude_db=base.magnitude_db,
+        frequencies_hz=base.frequencies_hz,
+        magnitude_db=base.magnitude_db.astype(np.complex128) + 1j,
         phase_rad=base.phase_rad,
         group_delay_ms=base.group_delay_ms,
         impulse_response=base.impulse_response,
