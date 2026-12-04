@@ -99,6 +99,10 @@ class OpenMeasurementAudioSession:
             raise ValueError(
                 f"{profile.display_name} exposes only {profile.channels} measurement channel."
             )
+        if profile is not None and microphone.exclusive_mode_supported is not True:
+            raise ValueError(
+                f"{profile.display_name} requires verified WASAPI exclusive mode for native capture."
+            )
         if sample_rate_hz not in output.sample_rates_hz:
             raise ValueError("Selected playback endpoint does not support the requested sample rate.")
         if microphone_channel >= microphone.input_channels:
