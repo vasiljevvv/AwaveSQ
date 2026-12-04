@@ -78,3 +78,25 @@ row; acoustic controls are currently visible in the configuration table.
 A dedicated speaker inspector and a curated target-curve library remain follow-up
 UI work. The curve editor requires explicit user-entered points and does not
 silently assign a generic target.
+
+## TXT target-curve format
+
+The project wizard accepts a user-supplied `.txt` file. Each data row contains exactly two columns:
+
+1. Frequency in Hz.
+2. Target level in dB.
+
+Example:
+
+```text
+# Frequency_Hz Level_dB
+20  12.0
+31.5 10.0
+50  8.0
+100 5.0
+1000 0.0
+10000 1.0
+20000 2.0
+```
+
+Columns may be separated by spaces, tabs, commas, semicolons or colons. A single header row is accepted; blank lines and lines beginning with `#` or `//` are ignored. Frequencies must be finite, positive and strictly increasing. Levels must be finite and within ±100 dB. At least two valid data points are required. The importer does not sort, interpolate, smooth or silently repair the supplied curve. The validated numeric curve is stored in the project archive, so the original TXT file is not required when reopening the project.
