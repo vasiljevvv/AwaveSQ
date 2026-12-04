@@ -8,6 +8,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from pathlib import Path
 import sys
+from uuid import uuid4
 
 import numpy as np
 
@@ -32,7 +33,14 @@ from PySide6.QtWidgets import (
 )
 
 from awavesq.application.project_session import ActiveProjectSession
-from awavesq.application.use_cases.mmm import MmmAnalysisResult
+from awavesq.application.use_cases.mmm import (
+    MmmAnalysisResult,
+    AnalyzeAcquiredMmm,
+    CreateMmmStimulus,
+)
+from awavesq.application.use_cases.periodic_acquisition import RunPeriodicAcquisition
+from awavesq.application.use_cases.sweep import CreateSweepStimulus
+from awavesq.application.use_cases.sweep_acquisition import RunSweepAcquisition, AnalyzeAcquiredSweep
 from awavesq.application.use_cases.acoustic_preflight import RunAcousticPreflight
 from awavesq.application.use_cases.auto_level_setup import AutoLevelSetup, AutoLevelSetupResult
 from awavesq.application.use_cases.audio_devices import OpenMeasurementAudioSession
@@ -45,7 +53,7 @@ from awavesq.application.measurement_compatibility import (
     validate_mmm_compatibility,
     validate_sweep_compatibility,
 )
-from awavesq.domain.measurement import MmmSettings, SweepSettings
+from awavesq.domain.measurement import MeasurementSettings, MmmSettings, SweepSettings
 from awavesq.infrastructure.microphone_calibration_store import MicrophoneCalibrationStore
 from awavesq.domain.project import Project
 from awavesq.ui.agent_status import AgentStatusWidget
@@ -87,6 +95,7 @@ class AwaveSQMainWindow(QMainWindow):
         self._dirty = False
         self._provider_window: QWidget | None = None
         self._acoustic_preflight_task: MeasurementTask | None = None
+        self._measurement_task: MeasurementTask | None = None
 
         self.setWindowTitle("AwaveSQ")
         self.setMinimumSize(1080, 700)
@@ -247,6 +256,8 @@ class AwaveSQMainWindow(QMainWindow):
         self.measurement_mode_combo.currentIndexChanged.connect(self._on_measurement_mode_changed)
         self.measurement_preflight_button.clicked.connect(self._check_measurement_compatibility)
         self.run_acoustic_preflight_button.clicked.connect(self._run_acoustic_preflight)
+        self.run_mmm_button.clicked.connect(lambda: self._start_measurement_run("mmm"))
+        self.run_sweep_button.clicked.connect(lambda: self._start_measurement_run("sweep"))
 
         apply_dark_theme(self)
         self._refresh()
@@ -469,7 +480,13 @@ class AwaveSQMainWindow(QMainWindow):
         self.run_acoustic_preflight_button = QPushButton("Автонастройка уровней и проверка тракта")
         self.run_acoustic_preflight_button.setObjectName("runAcousticPreflightButton")
         preflight_layout.addWidget(self.run_acoustic_preflight_button)
-        self.measurement_preflight_label = QLabel("Перед измерением выполните проверку выбранного режима.")
+        self.run_mmm_button = QPushButton("Запустить MMM")
+        self.run_mmm_button.setObjectName("runMmmButton")
+        preflight_layout.addWidget(self.run_mmm_button)
+        self.run_sweep_button = QPushButton("Запустить Sweep")
+        self.run_sweep_button.setObjectName("runSweepButton")
+        preflight_layout.addWidget(self.run_sweep_button)
+        self.measurement_preflight_label = QLabel("MMM и Sweep можно запускать напрямую для проверки оборудования; предварительные проверки носят диагностический характер.")
         self.measurement_preflight_label.setObjectName("muted")
         self.measurement_preflight_label.setWordWrap(True)
         preflight_layout.addWidget(self.measurement_preflight_label, 1)
@@ -871,6 +888,180 @@ class AwaveSQMainWindow(QMainWindow):
         )
         self.audio_devices_detail_label.setToolTip(
             "Предварительная проверка формата не заменяет проверку уровней и аппаратный тест."
+        )
+
+    def _start_measurement_run(self, mode: str) -> None:
+        """Run the real USB acquisition path; readiness checklists are advisory only."""
+        if self._measurement_task is not None and self._measurement_task.is_running:
+            return
+        microphone = self._selected_microphone_descriptor()
+        output_id = self.audio_output_combo.currentData()
+        output = next((item for item in self._known_outputs if item.device_id == output_id), None)
+        if microphone is None or output is None:
+            QMessageBox.warning(
+                self, "Измерение",
+                "Для аппаратного теста выберите обнаруженный USB-микрофон и выход воспроизведения. "
+                "Если микрофон не появился в списке, обновите устройства и проверьте USB-подключение/драйвер.",
+            )
+            return
+        profile = detect_usb_microphone_profile(microphone)
+        common_rates = sorted(set(microphone.sample_rates_hz).intersection(output.sample_rates_hz))
+        preferred_rate = profile.native_sample_rate_hz if profile is not None else 48_000
+        if preferred_rate not in common_rates:
+            preferred_rate = next((rate for rate in (48_000, 44_100, 96_000, 88_200) if rate in common_rates), 0)
+        required_outputs = 2 if mode == "sweep" else min(2, output.output_channels)
+        if preferred_rate < 8_000 or output.output_channels < required_outputs:
+            QMessageBox.warning(
+                self, "Измерение",
+                f"Невозможно открыть тракт: нет общей частоты дискретизации или недостаточно выходных каналов. "
+                f"Микрофон: {microphone.sample_rates_hz}; выход: {output.sample_rates_hz}, "
+                f"каналов: {output.output_channels}.",
+            )
+            return
+        if mode == "sweep":
+            accepted = QMessageBox.question(
+                self, "Запуск Sweep",
+                "Sweep воспроизводит тестовый свип через оба выходных канала. "
+                "Жёстко закрепите микрофон в одной точке и не перемещайте его до завершения. "
+                "Убедитесь, что громкость безопасна. Калибровка и предварительная проверка маршрутизации "
+                "не обязательны для запуска, но их отсутствие будет отмечено в результате. Продолжить?",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
+                QMessageBox.StandardButton.Cancel,
+            )
+        else:
+            accepted = QMessageBox.question(
+                self, "Запуск MMM",
+                "MMM воспроизводит периодический розовый шум. Во время записи плавно перемещайте USB-микрофон "
+                "в зоне головы слушателя, проходя область обоих ушей. Убедитесь, что громкость безопасна. "
+                "Калибровка и предварительная проверка маршрутизации не обязательны для запуска, "
+                "но их отсутствие будет отмечено в результате. Продолжить?",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
+                QMessageBox.StandardButton.Cancel,
+            )
+        if accepted is not QMessageBox.StandardButton.Yes:
+            return
+
+        microphone_port, output_port = self._usb_microphone_port, self._audio_output_port
+        microphone_id, output_device_id = microphone.device_id, output.device_id
+        orientation = {"0deg": 0, "90deg": 90}.get(self.calibration_orientation_combo.currentData())
+        calibration_hash = (
+            self._selected_calibration.assignment.sha256
+            if self._selected_calibration is not None else None
+        )
+
+        def operation(cancel_event):
+            if cancel_event.is_set():
+                raise RuntimeError("Измерение отменено до открытия аудиопотоков.")
+            session = OpenMeasurementAudioSession(microphone_port, output_port).execute(
+                microphone_id=microphone_id,
+                output_id=output_device_id,
+                sample_rate_hz=preferred_rate,
+                microphone_channel=0,
+                output_channels=required_outputs,
+                block_size_frames=1_024,
+            )
+            try:
+                if mode == "mmm":
+                    settings = MmmSettings(
+                        acquisition=MeasurementSettings(sample_rate_hz=preferred_rate, output_channel=0),
+                        duration_seconds=10.0,
+                        segment_length_samples=65_536,
+                        hop_length_samples=4_096,
+                        window_type="rectangular",
+                    )
+                    stimulus = CreateMmmStimulus().execute(settings, speaker_class="wideband")
+                    acquisition = RunPeriodicAcquisition().execute(
+                        session, stimulus.periodic_samples,
+                        duration_seconds=stimulus.measurement_duration_seconds,
+                        block_size_frames=1_024,
+                        active_output_channel=0,
+                        calibration_file_sha256=calibration_hash,
+                        orientation_degrees=orientation,
+                    )
+                    try:
+                        analyzed = AnalyzeAcquiredMmm().execute(acquisition, stimulus, settings)
+                        return {"mode": "mmm", "acquisition": acquisition, "analysis": analyzed.analysis}
+                    except (ValueError, RuntimeError) as exc:
+                        return {"mode": "mmm", "acquisition": acquisition, "analysis_error": str(exc)}
+                settings = SweepSettings(sample_rate_hz=preferred_rate)
+                stimulus = CreateSweepStimulus().execute(settings)
+                acquisition = RunSweepAcquisition().execute(
+                    session, stimulus,
+                    block_size_frames=1_024,
+                    active_output_channels=(0, 1),
+                )
+                session_id = str(uuid4())
+                analysis = AnalyzeAcquiredSweep().execute(
+                    acquisition, stimulus,
+                    timing_reference_id=f"{output_device_id}:stereo-marker",
+                    timing_session_id=session_id,
+                )
+                return {"mode": "sweep", "acquisition": acquisition, "analysis": analysis}
+            finally:
+                session.close()
+
+        for control in (
+            self.run_mmm_button, self.run_sweep_button, self.run_acoustic_preflight_button,
+            self.usb_microphone_combo, self.audio_output_combo, self.refresh_audio_devices_button,
+            self.measurement_mode_combo, self.calibration_orientation_combo,
+            self.select_calibration_button, self.measurement_preflight_button,
+        ):
+            control.setEnabled(False)
+        self.measurement_preflight_label.setText(f"Выполняется реальный USB-захват {mode.upper()}…")
+        self._measurement_task = MeasurementTask(operation, parent=self)
+        self._measurement_task.completed.connect(self._on_measurement_run_completed)
+        self._measurement_task.failed.connect(self._on_measurement_run_failed)
+        self._measurement_task.finished.connect(self._on_measurement_run_finished)
+        self._measurement_task.start()
+
+    def _on_measurement_run_completed(self, result: object) -> None:
+        if not isinstance(result, dict) or "acquisition" not in result:
+            self._on_measurement_run_failed("Получен неизвестный формат результата измерения.")
+            return
+        acquisition = result["acquisition"]
+        mode = result.get("mode", "unknown")
+        if mode == "mmm":
+            self._measurement_arrays["last_mmm_capture"] = acquisition.measured_samples
+            metrics = acquisition.capture_level_metrics
+            analysis = result.get("analysis")
+            summary = (
+                f"MMM: USB-захват завершён. {acquisition.sample_rate_hz} Hz, "
+                f"{acquisition.measured_samples.size} отсчётов, пик {metrics.peak_dbfs:.1f} dBFS, "
+                f"RMS {metrics.rms_dbfs:.1f} dBFS, запас {metrics.headroom_db:.1f} dB. "
+            )
+            if analysis is not None:
+                summary += f"АЧХ рассчитана: {analysis.frequencies_hz.size} частотных точек."
+            else:
+                summary += "Захват сохранён в оперативной сессии, но анализ отклонён: " + result.get("analysis_error", "неизвестная причина")
+        else:
+            self._measurement_arrays["last_sweep_capture"] = acquisition.recording_samples
+            analysis = result["analysis"]
+            metrics = acquisition.capture_level_metrics
+            summary = (
+                f"Sweep: захват и анализ завершены. {acquisition.sample_rate_hz} Hz, "
+                f"{acquisition.recording_samples.size} отсчётов, пик {metrics.peak_dbfs:.1f} dBFS, "
+                f"RMS {metrics.rms_dbfs:.1f} dBFS, запас {metrics.headroom_db:.1f} dB. "
+                f"IR: {analysis.impulse_response.size} отсчётов."
+            )
+        self.measurement_preflight_label.setText(summary)
+        QMessageBox.information(self, "Результат измерения", summary)
+
+    def _on_measurement_run_failed(self, message: str) -> None:
+        self.measurement_preflight_label.setText(f"Измерение завершилось ошибкой: {message}")
+        QMessageBox.warning(self, "Ошибка измерения", message)
+
+    def _on_measurement_run_finished(self) -> None:
+        for control in (
+            self.run_mmm_button, self.run_sweep_button, self.run_acoustic_preflight_button,
+            self.usb_microphone_combo, self.audio_output_combo, self.refresh_audio_devices_button,
+            self.measurement_mode_combo, self.calibration_orientation_combo,
+            self.measurement_preflight_button,
+        ):
+            control.setEnabled(True)
+        self.select_calibration_button.setEnabled(
+            self._calibration_store is not None
+            and self._selected_microphone is not None
+            and bool(self._selected_microphone.serial_number)
         )
 
     def _select_microphone_calibration(self) -> None:
