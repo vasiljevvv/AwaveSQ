@@ -126,13 +126,17 @@ class RunPeriodicAcquisition:
             raise ValueError("Requested duration must contain at least one full playback block.")
         preload_blocks = min(preload_blocks, full_blocks)
 
+        monitor = AudioClockMonitor(rate)
+
         # The first block is an explicit pre-roll; it is not mixed into the
-        # response calculation because it precedes the DAC start request.
+        # response calculation because it precedes the DAC start request. It
+        # still contributes a valid ADC clock observation.
         pre_roll = session.capture_stream.read_block(capture_timeout_seconds)
         if pre_roll.overflowed:
             raise RuntimeError("USB microphone overflow occurred during pre-roll.")
         if pre_roll.samples.size != block_size_frames:
             raise RuntimeError("USB microphone callback block size changed during pre-roll.")
+        monitor.add_capture_block(pre_roll)
 
         feeder = PeriodicStimulusFeeder(
             periodic_signal,
@@ -148,7 +152,6 @@ class RunPeriodicAcquisition:
         if prime.frames_queued > target_frames:
             raise RuntimeError("Playback prefill exceeds the requested acquisition duration.")
 
-        monitor = AudioClockMonitor(rate)
         captured: list[np.ndarray] = []
         capture_blocks = 0
         timing_blocks = 0
