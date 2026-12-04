@@ -319,6 +319,15 @@ def design_auto_eq(
 
     while len(accepted) < settings.max_filters and not converged:
         candidate_mask = fit_mask.copy()
+        if np.any(cancellation_mask):
+            cancellation_frequencies = grid[cancellation_mask]
+            distance_to_cancellation = np.min(
+                np.abs(np.log2(
+                    grid[:, np.newaxis] / cancellation_frequencies[np.newaxis, :]
+                )),
+                axis=1,
+            )
+            candidate_mask &= distance_to_cancellation > (1.0 / 6.0)
         for existing in accepted:
             candidate_mask &= (
                 np.abs(np.log2(grid / existing.frequency_hz))
@@ -370,12 +379,25 @@ def design_auto_eq(
                         max(0.0, minimum_spacing_log10 - distance) * 30.0
                     )
             q_penalty = np.maximum(0.0, log_q - math.log(4.0)) * 0.05
+            cancellation_penalties: list[float] = []
+            if np.any(cancellation_mask):
+                cancellation_frequencies = grid[cancellation_mask]
+                for center_log10, gain in zip(centers_log10, gains, strict=True):
+                    center_hz = 10.0 ** float(center_log10)
+                    distance = float(np.min(
+                        np.abs(np.log2(cancellation_frequencies / center_hz))
+                    ))
+                    influence = max(0.0, 1.0 - distance / (1.0 / 6.0))
+                    cancellation_penalties.append(
+                        max(0.0, float(gain)) * influence * 25.0
+                    )
             return np.concatenate((
                 (measured_grid + eq_db - target_grid)[fit_mask]
                 * np.sqrt(grid_weights[fit_mask]),
                 gains * 0.025,
                 q_penalty,
                 np.asarray(separation_penalties, dtype=np.float64),
+                np.asarray(cancellation_penalties, dtype=np.float64),
             ))
 
         optimized = least_squares(
