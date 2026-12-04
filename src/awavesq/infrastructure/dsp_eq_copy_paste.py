@@ -7,7 +7,7 @@ from awavesq.application.use_cases.dsp_eq_copy_paste import DspEqCopyPasteExport
 
 def _number(value: float) -> str:
     """Format a float deterministically with a decimal point and no locale effects."""
-    return format(value, ".12g")
+    return format(value, ".17g")
 
 
 def format_dsp_eq_copy_paste(export: DspEqCopyPasteExport) -> str:
