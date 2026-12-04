@@ -835,8 +835,8 @@ def test_backend_matches_numbered_windows_microphone_endpoint_name(
             return (
                 _PnpEndpoint(
                     "Eversolo EM-01",
-                    r"SWD\\MMDEVAPI\\{EM01}",
-                    r"USB\\VID_1234&PID_5678\\EM01SERIAL",
+                    r"SWD\MMDEVAPI\{EM01}",
+                    r"USB\VID_1234&PID_5678\EM01SERIAL",
                     "Eversolo",
                     "EM-01",
                     "EM01SERIAL",
