@@ -137,6 +137,11 @@ class AnalyzeCrossoverPair:
         if current_delays_ms is not None and not isinstance(current_delays_ms, dict):
             raise TypeError("current_delays_ms must be a mapping keyed by channel ID.")
         current_delays_ms = current_delays_ms or {}
+        if any(
+            not isinstance(channel_id, str) or not channel_id.strip()
+            for channel_id in current_delays_ms
+        ):
+            raise TypeError("Current delay channel IDs must be non-empty strings.")
         unknown_delay_channels = set(current_delays_ms) - {
             reference_channel_id, measured_channel_id
         }
