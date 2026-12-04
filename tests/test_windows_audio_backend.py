@@ -277,3 +277,13 @@ def test_backend_probes_real_supported_sample_rates(monkeypatch: pytest.MonkeyPa
     rates = backend.list_microphones()[0].sample_rates_hz
     assert 96_000 not in rates
     assert 48_000 in rates
+
+
+
+def test_backend_omits_duplicate_wasapi_input_names(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(platform, "system", lambda: "Windows")
+    audio = FakeAudioApi()
+    duplicate = dict(audio.devices[0])
+    audio.devices.append(duplicate)
+    backend = WindowsAudioBackend(audio_api=audio, pnp_enumerator=FakePnp())
+    assert backend.list_microphones() == ()
