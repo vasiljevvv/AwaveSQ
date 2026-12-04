@@ -182,8 +182,8 @@ def analyze_mmm_recording(
     # second condition, a silent/underflowed input bin becomes an artificial
     # extreme cut (because the ratio is floored at 1e-30).
     valid = (
-        (band_output > np.max(band_output) * 1e-12)
-        & (band_input > np.max(band_input) * 1e-12)
+        (band_output > np.max(band_output) * 1e-8)
+        & (band_input > np.max(band_input) * 1e-8)
     )
     response = np.full_like(frequencies, np.nan, dtype=float)
     response[valid] = 10.0 * np.log10(
@@ -311,13 +311,13 @@ def analyze_mmm_quality(
                       (centers <= min(20_000.0, sample_rate / 2.0))]
     # A finite coherence number is meaningful only where both channels carry
     # measurable energy. Do not turn zero-energy FFT bins into a valid zero.
-    input_energy_valid = sum_input > np.max(sum_input) * 1e-12
-    reference_energy_valid = sum_reference > np.max(sum_reference) * 1e-12
+    input_energy_valid = sum_input > np.max(sum_input) * 1e-8
+    reference_energy_valid = sum_reference > np.max(sum_reference) * 1e-8
     denominator_valid = (
         valid
         & input_energy_valid
         & reference_energy_valid
-        & (denominator > np.max(denominator) * 1e-12)
+        & (denominator > np.max(denominator) * 1e-8)
     )
     coherence = np.full(sum_input.shape, np.nan, dtype=np.float64)
     coherence[denominator_valid] = np.clip(
