@@ -8,6 +8,7 @@ from numbers import Real
 
 import numpy as np
 
+from awavesq.core.calibration import CalibrationCurve
 from awavesq.application.use_cases.audio_devices import MeasurementAudioSession
 from awavesq.application.use_cases.periodic_acquisition import (
     PeriodicAcquisitionResult,
