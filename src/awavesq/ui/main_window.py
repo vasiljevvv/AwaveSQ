@@ -117,6 +117,9 @@ class AwaveSQMainWindow(QMainWindow):
         self._provider_window: QWidget | None = None
         self._acoustic_preflight_task: MeasurementTask | None = None
         self._measurement_task: MeasurementTask | None = None
+        self._measurement_speaker_options: dict[
+            str, tuple[str | None, str, str, float | None, float | None]
+        ] = {}
 
         self.setWindowTitle("AwaveSQ")
         self.setMinimumSize(900, 600)
@@ -2038,9 +2041,7 @@ class AwaveSQMainWindow(QMainWindow):
         previous = combo.currentData()
         blocked = combo.blockSignals(True)
         combo.clear()
-        self._measurement_speaker_options: dict[
-            str, tuple[str | None, str, str, float | None, float | None]
-        ] = {}
+        self._measurement_speaker_options.clear()
         project = self._project
         configuration = project.system_configuration if project is not None else None
         speakers = (
