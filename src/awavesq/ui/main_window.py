@@ -236,6 +236,7 @@ class AwaveSQMainWindow(QMainWindow):
         self.providers_button.clicked.connect(self._open_provider_settings)
         self.refresh_audio_devices_button.clicked.connect(self._refresh_audio_devices)
         self.usb_microphone_combo.currentIndexChanged.connect(self._update_calibration_status)
+        self.audio_output_combo.currentIndexChanged.connect(self._update_measurement_preparation_environment)
         self.calibration_orientation_combo.currentIndexChanged.connect(self._update_calibration_status)
         self.select_calibration_button.clicked.connect(self._select_microphone_calibration)
         self.measurement_preflight_button.clicked.connect(self._check_measurement_compatibility)
@@ -637,7 +638,7 @@ class AwaveSQMainWindow(QMainWindow):
             usb_microphone_selected=microphone is not None,
             calibration_verified=self._selected_calibration is not None,
             # Device selection is not proof of correct DSP routing or loopback.
-            output_routing_verified=False if output_selected else False,
+            output_routing_verified=False,
             # A passing noise baseline is not yet acquired by the desktop workflow.
             ambient_noise_preflight_passed=False,
         )
