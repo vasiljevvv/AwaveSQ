@@ -20,6 +20,7 @@ from awavesq.infrastructure.windows_audio import (
     _PlaybackStream,
     _PnpEndpoint,
     _extract_usb_serial_number,
+    _portaudio_timestamp_ns,
 )
 
 
@@ -554,3 +555,20 @@ def test_capture_callback_loss_counters_survive_when_no_later_block_arrives(
     assert capture.read_block(timeout_seconds=0.1).overflowed is True
     assert capture.diagnostics.dropped_blocks == 2
     capture.close()
+
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        (1.25, 1_250_000_000),
+        (0.0, 0),
+        (float("nan"), 0),
+        (float("inf"), 0),
+        (-1.0, 0),
+        (None, 0),
+        ("invalid", 0),
+    ],
+)
+def test_portaudio_timestamp_conversion_fails_closed(value: object, expected: int) -> None:
+    assert _portaudio_timestamp_ns(value) == expected
