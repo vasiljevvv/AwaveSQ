@@ -369,6 +369,8 @@ class AnalyzeAcquiredMmm:
                 active_metadata,
                 working_band_hz=selected_band,
                 required_margin_db=required_noise_margin_db,
+                segment_length_samples=settings.segment_length_samples,
+                hop_length_samples=settings.hop_length_samples,
             )
             if not noise_result.passed:
                 raise ValueError(
