@@ -303,17 +303,25 @@ class _PlaybackStream:
             self._counters["dropped_input_blocks"] += 1
             self._counters["dropped_input_frames"] += int(owned.shape[0])
             return 1
-        # Lazy start: the first callback cannot run until at least one complete
-        # stimulus block is queued, avoiding an unconditional startup-silence block.
-        if not self._started:
-            try:
-                self._stream.start()
-            except Exception:
-                self._closed = True
-                self._stream.close()
-                raise
-            self._started = True
         return 0
+
+    def start(self) -> None:
+        """Start the DAC callback only after the caller has preloaded queued audio."""
+        if self._closed:
+            raise AudioBackendError("Audio playback stream is closed.")
+        if self._started:
+            return
+        if self._playback_queue.empty():
+            raise AudioBackendError(
+                "Refusing to start playback with an empty stimulus queue."
+            )
+        try:
+            self._stream.start()
+        except Exception:
+            self._closed = True
+            self._stream.close()
+            raise
+        self._started = True
 
     def read_timing_block(self, timeout_seconds: float = 5.0) -> AudioPlaybackTimingBlock:
         if self._closed:
