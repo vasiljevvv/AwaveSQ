@@ -210,6 +210,7 @@ class RunSweepAcquisition:
             count = min(block.samples.size, capture_target - captured_frames)
             level_monitor.update(block.samples[:count])
             if level_monitor.metrics().clipped_sample_count:
+                session.playback_stream.finish()
                 raise RuntimeError("ADC clipping detected during Sweep capture; run rejected.")
             captured.append(np.array(block.samples[:count], copy=True))
             captured_frames += count
