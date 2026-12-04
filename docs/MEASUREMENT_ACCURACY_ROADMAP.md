@@ -214,3 +214,16 @@ The archive manifest remains backward-compatible with older version-1 records: n
 - Diagnostic scalars and analysis settings (averaging count, clipping fractions, FFT resolution, normalization band, arrival delay, clock drift, onset confidence and timing identity) are serialized as validated JSON metadata in the project manifest. Non-finite numeric bins are stored as zero only alongside explicit validity masks; they are never reinterpreted as valid measurements.
 - Archive loading validates analysis-source references and sample-rate consistency. The Analysis workspace reconstructs magnitude traces and diagnostic summaries from the persisted arrays after reopening a project; no acoustic analysis is silently recomputed during restore.
 - Regression tests cover derived-array save/load, metadata/source linkage and rejection of orphan analysis records.
+
+
+## Measurement preparation UI integration status — 2026-12-04
+
+The earlier note above that the interactive acoustic-preflight sequence was still pending is superseded by the current implementation:
+
+- The desktop measurement-preparation panel exposes separate MMM and Sweep preparation paths. Each mode has its own instructions and explicit operator confirmation; switching modes resets the confirmation so a Sweep fixed-microphone acknowledgement cannot be reused for a moving-microphone MMM run, or vice versa.
+- The common preparation path validates USB microphone selection, calibration assignment, routing and measurement format. Ambient-noise capture and the active acoustic probe are run through the selected USB microphone and playback endpoint before the measurement path is considered ready.
+- The preflight task owns the audio stream for its full duration. Relevant controls are locked while it runs, and the window cannot close while the stream is owned by the task.
+- Capture level monitoring is active during MMM and Sweep acquisition. Full-scale clipping aborts the acquisition; clipping in pre-roll rejects it before the stimulus begins. The application does not silently alter OS volume, DSP gain or microphone analog gain.
+- This is software integration and synthetic/fake-backend coverage only. No physical Eversolo EM-01 + Awave A10D validation has been completed. Operator confirmation of physical speaker routing and audible probe remains necessary.
+
+Remaining measurement limitations include the absence of a verified absolute ADC-to-DAC latency map, no automatic correction for independent hardware clock drift during a running capture, and incomplete physical validation across microphone, USB controller, operating system and DSP combinations. Persisted Sweep phase and impulse-response arrays are available for later inspection, but the current analysis workspace still plots magnitude only.
