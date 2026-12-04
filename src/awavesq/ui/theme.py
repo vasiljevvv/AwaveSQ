@@ -76,7 +76,7 @@ def _register_bundled_font() -> None:
 def resolve_ui_font_family() -> str:
     """Return a font with verified Latin and Russian glyph coverage."""
     _register_bundled_font()
-    available = set(QFontDatabase().families())
+    available = set(QFontDatabase.families())
     for family in _PREFERRED_FONTS:
         if family not in available:
             continue
