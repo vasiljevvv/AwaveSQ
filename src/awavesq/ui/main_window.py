@@ -1740,7 +1740,9 @@ class AwaveSQMainWindow(QMainWindow):
         self._provider_window = CloudProviderSettingsWidget(service)
         self._provider_window.setWindowTitle("AwaveSQ — AI-провайдеры")
         self._provider_window.show()
-\n\nclass VehicleLayout(QWidget):
+
+
+class VehicleLayout(QWidget):
     """Schematic vehicle plan with selectable speaker locations."""
 
     def __init__(self, selected_callback, parent=None):
