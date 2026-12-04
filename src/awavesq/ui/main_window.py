@@ -31,12 +31,13 @@ from PySide6.QtWidgets import (
 )
 
 from awavesq.application.project_session import ActiveProjectSession
+from awavesq.application.use_cases.mmm import MmmAnalysisResult
 from awavesq.application.ports.assistant_conversation import AssistantConversationPort
 from awavesq.application.ports.cloud_provider_settings import CloudProviderSettingsPort
 from awavesq.application.ports.project_storage import ProjectStoragePort
 from awavesq.domain.project import Project
 from awavesq.ui.agent_status import AgentStatusWidget
-from awavesq.ui.components.frequency_response_plot import FrequencyResponsePlot
+from awavesq.ui.components.frequency_response_plot import FrequencyResponsePlot, FrequencyTrace
 from awavesq.ui.theme import apply_dark_theme
 from awavesq.ui.workspace_pages import build_workspace_page
 
@@ -301,9 +302,53 @@ class AwaveSQMainWindow(QMainWindow):
         layout.addWidget(heading)
         layout.addWidget(description)
 
+        self.analysis_quality_label = QLabel(
+            "Нет результата MMM. График отображает только переданные результаты анализа."
+        )
+        self.analysis_quality_label.setObjectName("muted")
+        self.analysis_quality_label.setWordWrap(True)
+        layout.addWidget(self.analysis_quality_label)
         self.analysis_plot = FrequencyResponsePlot()
         layout.addWidget(self.analysis_plot, 1)
         return page
+
+    def display_mmm_result(
+        self,
+        result: MmmAnalysisResult,
+        *,
+        label: str = "MMM",
+        color: str = "#55b6f6",
+    ) -> None:
+        """Render an application MMM result without recalculating acoustic data."""
+        if not isinstance(result, MmmAnalysisResult):
+            raise TypeError("result must be an MmmAnalysisResult.")
+        trace = FrequencyTrace(
+            label=label,
+            frequency_hz=tuple(result.frequencies_hz),
+            level_db=tuple(result.normalized_response_db),
+            valid_mask=tuple(result.valid_mask),
+            color=color,
+        )
+        self.analysis_plot.set_traces((*self.analysis_plot.traces, trace))
+        valid_count = int(np.count_nonzero(result.valid_mask))
+        total_count = int(result.valid_mask.size)
+        coherence_count = int(np.count_nonzero(result.coherence_valid_mask))
+        clipping = max(result.input_clipped_fraction, result.reference_clipped_fraction)
+        if clipping > 0.0:
+            summary = (
+                f"ВНИМАНИЕ: обнаружен клиппинг. Сегментов: {result.segments_averaged}; "
+                f"достоверные точки АЧХ: {valid_count}/{total_count}; "
+                f"вход/опора: {result.input_clipped_fraction * 100:.4f}% / "
+                f"{result.reference_clipped_fraction * 100:.4f}%."
+            )
+        else:
+            summary = (
+                f"{result.segments_averaged} сегм.; достоверные точки АЧХ: "
+                f"{valid_count}/{total_count}; когерентность доступна: "
+                f"{coherence_count}/{total_count}; клиппинг входа/опоры: 0%; "
+                f"частотный шаг FFT: {result.response_fft_bin_spacing_hz:.2f} Hz."
+            )
+        self.analysis_quality_label.setText(summary)
 
     def _build_measurements_page(self) -> QWidget:
         page = QWidget()
