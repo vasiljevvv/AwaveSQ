@@ -229,6 +229,7 @@ class MmmQualityMetrics:
 
     frequencies_hz: np.ndarray
     temporal_coherence: np.ndarray
+    coherence_valid_mask: np.ndarray
     input_clipped_fraction: float
     reference_clipped_fraction: float
     fft_bin_spacing_hz: float
@@ -308,16 +309,44 @@ def analyze_mmm_quality(
     minimum_resolvable_hz = (sample_rate / coherence_window_samples) / band_width_ratio
     centers = centers[(centers >= max(20.0, minimum_resolvable_hz)) &
                       (centers <= min(20_000.0, sample_rate / 2.0))]
-    coherence_bands = np.interp(
-        np.log(centers), np.log(fft_frequencies[1:]), coherence[1:]
+    # A finite coherence number is meaningful only where both channels carry
+    # measurable energy. Do not turn zero-energy FFT bins into a valid zero.
+    input_energy_valid = sum_input > np.max(sum_input) * 1e-12
+    reference_energy_valid = sum_reference > np.max(sum_reference) * 1e-12
+    denominator_valid = (
+        valid
+        & input_energy_valid
+        & reference_energy_valid
+        & (denominator > np.max(denominator) * 1e-12)
     )
-    centers = np.array(centers, dtype=np.float64, copy=True)
-    coherence_bands = np.array(coherence_bands, dtype=np.float64, copy=True)
+    coherence = np.full(sum_input.shape, np.nan, dtype=np.float64)
+    coherence[denominator_valid] = np.clip(
+        np.abs(sum_cross[denominator_valid]) ** 2 / denominator[denominator_valid],
+        0.0,
+        1.0,
+    )
+    centers_list: list[float] = []
+    coherence_list: list[float] = []
+    half_ratio = 2.0 ** (1.0 / 96.0)
+    for center in centers:
+        band = (
+            (fft_frequencies >= center / half_ratio)
+            & (fft_frequencies < center * half_ratio)
+            & denominator_valid
+        )
+        if np.any(band):
+            centers_list.append(float(center))
+            coherence_list.append(float(np.mean(coherence[band])))
+    centers = np.asarray(centers_list, dtype=np.float64)
+    coherence_bands = np.asarray(coherence_list, dtype=np.float64)
+    coherence_valid = np.isfinite(coherence_bands)
     centers.setflags(write=False)
     coherence_bands.setflags(write=False)
+    coherence_valid.setflags(write=False)
     return MmmQualityMetrics(
         frequencies_hz=centers,
         temporal_coherence=coherence_bands,
+        coherence_valid_mask=coherence_valid,
         input_clipped_fraction=input_clip,
         reference_clipped_fraction=reference_clip,
         fft_bin_spacing_hz=float(sample_rate / coherence_window_samples),
