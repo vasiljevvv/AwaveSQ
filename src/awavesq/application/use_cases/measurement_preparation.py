@@ -58,9 +58,7 @@ class PreparationChecks:
                 missing.append(label)
         if self.mode is MeasurementMode.MMM:
             if not self.mmm_movement_procedure_confirmed:
-                missing.append(
-                    "Подтверждено перемещение микрофона в зоне головы слушателя"
-                )
+                missing.append("Подтверждено перемещение микрофона в зоне головы слушателя")
         elif not self.sweep_microphone_fixed_confirmed:
             missing.append(
                 "Микрофон жёстко закреплён в точке прослушивания и не будет перемещаться"
@@ -73,16 +71,19 @@ class PreparationChecks:
 
     def with_check(self, field: str, checked: bool) -> PreparationChecks:
         """Return a new checklist with one supported confirmation changed."""
-        allowed = {
+        common = {
             "usb_microphone_selected",
             "calibration_verified",
             "output_routing_verified",
             "ambient_noise_preflight_passed",
-            "mmm_movement_procedure_confirmed",
-            "sweep_microphone_fixed_confirmed",
         }
-        if field not in allowed:
-            raise ValueError(f"Unknown preparation check: {field}")
+        mode_specific = (
+            {"mmm_movement_procedure_confirmed"}
+            if self.mode is MeasurementMode.MMM
+            else {"sweep_microphone_fixed_confirmed"}
+        )
+        if field not in common | mode_specific:
+            raise ValueError(f"Unknown or inapplicable preparation check for {self.mode.value}: {field}")
         if not isinstance(checked, bool):
             raise TypeError("checked must be bool.")
         return replace(self, **{field: checked})
@@ -111,4 +112,6 @@ class MeasurementPreparation:
     def require_ready(self) -> None:
         if not self.checks.is_ready:
             details = "; ".join(self.checks.missing_requirements)
-            raise RuntimeError(f"{self.checks.mode.value.upper()} preparation incomplete: {details}")
+            raise RuntimeError(
+                f"{self.checks.mode.value.upper()} preparation incomplete: {details}"
+            )
