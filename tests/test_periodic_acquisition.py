@@ -65,7 +65,7 @@ def make_session(capture, playback):
     mic = UsbMicrophoneDescriptor(
         device_id="usb-mic", name="USB measurement mic",
         sample_rates_hz=(48_000,), input_channels=1,
-        usb_transport_id=r"USB\\VID_1234&PID_5678\\SERIAL",
+        usb_transport_id=r"USB\VID_1234&PID_5678\SERIAL",
     )
     output = AudioOutputDescriptor(
         device_id="output", name="DSP output",
