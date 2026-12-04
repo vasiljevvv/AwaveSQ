@@ -37,6 +37,7 @@ from awavesq.application.ports.assistant_conversation import AssistantConversati
 from awavesq.application.ports.cloud_provider_settings import CloudProviderSettingsPort
 from awavesq.application.ports.project_storage import ProjectStoragePort
 from awavesq.application.ports.audio import AudioOutputPort, UsbMicrophonePort
+from awavesq.application.microphone_profiles import detect_usb_microphone_profile
 from awavesq.domain.project import Project
 from awavesq.ui.agent_status import AgentStatusWidget
 from awavesq.ui.components.frequency_response_plot import FrequencyResponsePlot, FrequencyTrace
@@ -440,8 +441,10 @@ class AwaveSQMainWindow(QMainWindow):
                 else "USB device"
             )
             serial = f" · S/N {device.serial_number}" if device.serial_number else ""
+            profile = detect_usb_microphone_profile(device)
+            profile_label = f" · {profile.display_name}" if profile else " · модель не определена"
             self.usb_microphone_combo.addItem(
-                f"{device.name} · {usb_id}{serial} · {device.input_channels} ch · {rates}",
+                f"{device.name}{profile_label} · {usb_id}{serial} · {device.input_channels} ch · {rates}",
                 device.device_id,
             )
             self.usb_microphone_combo.setItemData(
@@ -456,9 +459,17 @@ class AwaveSQMainWindow(QMainWindow):
                 device.device_id,
             )
 
+        detected_profiles = [
+            detect_usb_microphone_profile(device)
+            for device in microphones
+        ]
+        em01_count = sum(profile is not None and profile.profile_id == "eversolo-em-01"
+                         for profile in detected_profiles)
         self.audio_devices_detail_label.setText(
-            f"USB-микрофонов: {len(microphones)}. Выходов воспроизведения: {len(outputs)}. "
-            "Частоты дискретизации проверены через аудиодрайвер; устройства не открыты."
+            f"USB-микрофонов: {len(microphones)} (Eversolo EM-01: {em01_count}). "
+            f"Выходов воспроизведения: {len(outputs)}. "
+            "Для EM-01 используется только моно 24 бит / 48 кГц; остальные USB-микрофоны "
+            "показывают проверенные драйвером режимы. Устройства не открыты."
         )
         self.audio_status_label.setText(
             f"USB mic: {len(microphones)} · Audio out: {len(outputs)}"
