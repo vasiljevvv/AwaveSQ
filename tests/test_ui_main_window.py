@@ -286,7 +286,14 @@ def test_adding_mmm_trace_preserves_existing_sweep_phase_and_impulse(application
         y_values=(0.0, 1.0),
         valid_mask=(True, True),
     )
+    group_delay_trace = XYTrace(
+        label="Sweep — групповая задержка",
+        x_values=(100.0, 1_000.0),
+        y_values=(0.4, 0.5),
+        valid_mask=(True, True),
+    )
     window.phase_plot.set_traces((phase_trace,))
+    window.group_delay_plot.set_traces((group_delay_trace,))
     window.impulse_plot.set_traces((impulse_trace,))
 
     reference = np.random.default_rng(42).standard_normal(16_384)
@@ -298,6 +305,7 @@ def test_adding_mmm_trace_preserves_existing_sweep_phase_and_impulse(application
     window.display_mmm_result(result, label="Front left MMM")
 
     assert window.phase_plot.traces == (phase_trace,)
+    assert window.group_delay_plot.traces == (group_delay_trace,)
     assert window.impulse_plot.traces == (impulse_trace,)
     assert window.analysis_plot.traces[0].label == "Front left MMM"
     window.close()
