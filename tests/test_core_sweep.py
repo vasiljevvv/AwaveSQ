@@ -119,7 +119,7 @@ def test_clock_drift_resampling_preserves_multitone_frequency_and_phase() -> Non
     phases = (0.2, -0.7, 1.1)
     recording = sum(
         np.sin(2.0 * np.pi * frequency * recorded_time + phase)
-        for frequency, phase in zip(frequencies, phases)
+        for frequency, phase in zip(frequencies, phases, strict=True)
     )
     markers = sweep.TimingMarkers(
         first_sample=100,
@@ -135,7 +135,7 @@ def test_clock_drift_resampling_preserves_multitone_frequency_and_phase() -> Non
     corrected_time = np.arange(corrected.size, dtype=np.float64) / sample_rate
     expected = sum(
         np.sin(2.0 * np.pi * frequency * corrected_time + phase)
-        for frequency, phase in zip(frequencies, phases)
+        for frequency, phase in zip(frequencies, phases, strict=True)
     )
     stable = (corrected_time >= 0.1) & (corrected_time <= 1.0)
 
