@@ -59,6 +59,7 @@ def test_measurement_task_always_runs_cleanup_after_operation_error(app):
     finished_spy = QSignalSpy(task.finished)
     task.start()
     _wait_for(finished_spy, app)
+    assert task.wait(1000)
 
     assert failed_spy.count() == 1
     assert "device failure" in failed_spy.at(0)[0]
@@ -81,6 +82,7 @@ def test_measurement_task_cooperative_cancellation_is_reported(app):
     task.start()
     task.cancel()
     _wait_for(finished_spy, app)
+    assert task.wait(1000)
 
     assert observed == [True]
     assert cancelled_spy.count() == 1
@@ -91,5 +93,6 @@ def test_measurement_task_rejects_restart(app):
     finished_spy = QSignalSpy(task.finished)
     task.start()
     _wait_for(finished_spy, app)
+    assert task.wait(1000)
     with pytest.raises(RuntimeError, match="only be started once"):
         task.start()
