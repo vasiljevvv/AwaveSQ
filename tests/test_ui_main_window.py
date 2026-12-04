@@ -408,7 +408,7 @@ def test_measurement_workspace_exposes_real_acoustic_preflight_action(applicatio
         audio_output_port=FakeAudioOutputPort(),
     )
 
-    assert window.run_acoustic_preflight_button.text() == "Проверить шум и акустический тракт"
+    assert window.run_acoustic_preflight_button.text() == "Автонастройка уровней и проверка тракта"
     assert window.run_acoustic_preflight_button.isEnabled()
     assert not window.measurement_preparation_panel.routing_confirmation.isEnabled()
     assert not window.measurement_preparation_panel.preparation.checks.ambient_noise_preflight_passed
