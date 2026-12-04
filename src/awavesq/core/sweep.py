@@ -621,7 +621,10 @@ def _estimate_direct_arrival(
         noise_threshold = noise_median + 8.0 * noise_mad
     else:
         noise_threshold = 0.0
-    threshold = max(local_peak * 0.05, noise_threshold, np.finfo(float).tiny)
+    # A later reflection may be much stronger than the direct wave. Keep the
+    # relative floor low enough to detect a direct arrival 40 dB below the
+    # strongest event; the robust pre-arrival MAD bound remains the noise gate.
+    threshold = max(local_peak * 0.01, noise_threshold, np.finfo(float).tiny)
     candidates = np.flatnonzero(envelope[start:end] >= threshold)
     if candidates.size == 0:
         raise ValueError("Не удалось определить начало прямого акустического прихода.")
