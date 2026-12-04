@@ -88,10 +88,13 @@ class AudioOutputDescriptor:
     name: str
     sample_rates_hz: tuple[int, ...]
     output_channels: int
+    host_api: str = "Unknown"
 
     def __post_init__(self) -> None:
         if not self.device_id.strip() or not self.name.strip():
             raise ValueError("Audio output identity and name must not be empty.")
+        if not self.host_api.strip():
+            raise ValueError("Audio output host API must not be empty.")
         rates = tuple(self.sample_rates_hz)
         object.__setattr__(self, "sample_rates_hz", rates)
         if not rates or any(
