@@ -22,6 +22,7 @@ dev = [
 ]
 desktop = [
   "PySide6-Essentials>=6.7,<7",
+  "sounddevice>=0.5,<1",
 ]
 build = [
   "PyInstaller>=6.10,<7",
