@@ -34,13 +34,15 @@ class FakeUsbMicrophonePort:
         return (
             UsbMicrophoneDescriptor(
                 device_id="SWD\\MMDEVAPI\\USB-MIC",
-                name="USB Measurement Microphone",
+                name="Eversolo EM-01",
                 sample_rates_hz=(48_000, 96_000),
                 input_channels=1,
                 usb_transport_id="USB\\VID_1234&PID_5678\\SERIAL",
                 vendor_id=0x1234,
                 product_id=0x5678,
                 serial_number="SERIAL",
+                manufacturer="Eversolo",
+                product="EM-01",
             ),
         )
 
@@ -66,6 +68,7 @@ def test_measurement_workspace_lists_usb_mic_and_independent_playback(applicatio
 
     assert window.usb_microphone_combo.count() == 1
     assert window.audio_output_combo.count() == 1
+    assert "Eversolo EM-01" in window.usb_microphone_combo.currentText()
     assert "USB 1234:5678" in window.usb_microphone_combo.currentText()
     assert "S/N SERIAL" in window.usb_microphone_combo.currentText()
     assert window.selected_audio_device_ids() == (
@@ -73,6 +76,7 @@ def test_measurement_workspace_lists_usb_mic_and_independent_playback(applicatio
         "portaudio:2",
     )
     assert "USB-микрофонов: 1" in window.audio_devices_detail_label.text()
+    assert "Eversolo EM-01: 1" in window.audio_devices_detail_label.text()
     assert "потоки не открыты" in window.audio_status_label.toolTip().casefold()
 
     window.close()
