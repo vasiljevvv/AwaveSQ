@@ -1,0 +1,54 @@
+from __future__ import annotations
+
+import pytest
+
+from awavesq.application.ports.audio import (
+    AudioOutputDescriptor,
+    UsbMicrophoneDescriptor,
+)
+
+
+def test_usb_microphone_descriptor_preserves_identity_and_capabilities() -> None:
+    device = UsbMicrophoneDescriptor(
+        device_id="usb:vid_1234&pid_5678&serial_abc",
+        name="USB Measurement Microphone",
+        manufacturer="Example",
+        product="Measurement Mic",
+        vendor_id=0x1234,
+        product_id=0x5678,
+        serial_number="abc",
+        sample_rates_hz=(44_100, 48_000, 96_000),
+        input_channels=1,
+        default_sample_rate_hz=48_000,
+    )
+    assert device.vendor_id == 0x1234
+    assert device.product_id == 0x5678
+    assert device.sample_rates_hz == (44_100, 48_000, 96_000)
+    assert device.input_channels == 1
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"device_id": "", "name": "Mic", "sample_rates_hz": (48_000,), "input_channels": 1},
+        {"device_id": "usb:1", "name": "Mic", "sample_rates_hz": (), "input_channels": 1},
+        {"device_id": "usb:1", "name": "Mic", "sample_rates_hz": (48_000, 48_000), "input_channels": 1},
+        {"device_id": "usb:1", "name": "Mic", "sample_rates_hz": (48_000,), "input_channels": 0},
+        {"device_id": "usb:1", "name": "Mic", "sample_rates_hz": (48_000,), "input_channels": 1, "default_sample_rate_hz": 44_100},
+        {"device_id": "usb:1", "name": "Mic", "sample_rates_hz": (48_000,), "input_channels": 1, "vendor_id": 0x10000},
+    ],
+)
+def test_usb_microphone_descriptor_rejects_invalid_capabilities(kwargs: dict[str, object]) -> None:
+    with pytest.raises((TypeError, ValueError)):
+        UsbMicrophoneDescriptor(**kwargs)  # type: ignore[arg-type]
+
+
+def test_playback_descriptor_is_independent_from_usb_microphone() -> None:
+    output = AudioOutputDescriptor(
+        device_id="wasapi:default-output",
+        name="Laptop audio output",
+        sample_rates_hz=(44_100, 48_000),
+        output_channels=2,
+    )
+    assert output.output_channels == 2
+    assert output.device_id != "usb:measurement-microphone"
