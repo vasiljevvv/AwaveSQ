@@ -29,7 +29,7 @@ The common level search establishes a conservative test-signal range. The actual
 - MMM continuously monitors periodic-noise capture level and stream integrity throughout the moving-microphone run.
 - Sweep validates the selected sweep amplitude and checks the complete impulse-response capture for clipping and sufficient SNR.
 
-The existing acoustic preflight remains a separate routing/noise validation. Auto Level Setup is implemented in the application layer but must be connected to the desktop workflow and then validated with the Eversolo EM-01, other supported USB microphones, Windows WASAPI and the actual DSP chain before hardware-gain support or universal thresholds can be claimed.
+The desktop preparation action now runs Auto Level Setup together with the acoustic routing/noise validation. Each adaptive attempt repeats the quiet baseline so the active response is compared against a current background capture. The workflow still requires physical validation with the Eversolo EM-01, other supported USB microphones, Windows WASAPI and the actual DSP chain before hardware-gain support or universal thresholds can be claimed.
 
 ## Safety and invalidation
 
