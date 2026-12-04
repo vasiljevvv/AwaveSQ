@@ -53,14 +53,20 @@ class MicrophoneCalibrationStore:
     @staticmethod
     def _identity(microphone: UsbMicrophoneDescriptor) -> tuple[str, str, int | None, int | None]:
         profile = detect_usb_microphone_profile(microphone)
-        if profile is None:
-            raise ValueError("No known microphone model profile is detected.")
+        if profile is not None:
+            profile_id = profile.profile_id
+        elif microphone.vendor_id is not None and microphone.product_id is not None:
+            profile_id = f"usb:{microphone.vendor_id:04x}:{microphone.product_id:04x}"
+        else:
+            raise ValueError(
+                "Unknown microphone needs explicit USB VID/PID identity before calibration can be bound."
+            )
         serial = (microphone.serial_number or "").strip()
         if not serial:
             raise ValueError(
                 "The USB device has no verified serial number; automatic calibration binding is unsafe."
             )
-        return profile.profile_id, serial, microphone.vendor_id, microphone.product_id
+        return profile_id, serial, microphone.vendor_id, microphone.product_id
 
     @staticmethod
     def _sha256(path: Path) -> str:
