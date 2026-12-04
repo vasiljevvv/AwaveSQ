@@ -125,12 +125,14 @@ class ProjectMeasurement:
                 uuid.UUID(self.source_measurement_id)
             except (ValueError, TypeError, AttributeError) as error:
                 raise ValueError("source_measurement_id must be a UUID.") from error
-        if self.data_role is not None and self.data_role not in {"mmm_analysis", "sweep_analysis"}:
+        if self.data_role is not None and self.data_role not in {"mmm_analysis", "sweep_analysis", "sweep_impulse"}:
             raise ValueError("Unsupported measurement data role.")
         if (self.source_measurement_id is None) != (self.data_role is None):
             raise ValueError("Analysis source and data role must be supplied together.")
-        if self.data_role is not None and self.kind != "response":
-            raise ValueError("Analysis arrays must use response measurement kind.")
+        if self.data_role in {"mmm_analysis", "sweep_analysis"} and self.kind != "response":
+            raise ValueError("Frequency analysis arrays must use response measurement kind.")
+        if self.data_role == "sweep_impulse" and self.kind != "impulse":
+            raise ValueError("Sweep impulse data must use impulse measurement kind.")
         if self.analysis_metadata_json is not None:
             if not isinstance(self.analysis_metadata_json, str):
                 raise TypeError("analysis_metadata_json must be a string.")
