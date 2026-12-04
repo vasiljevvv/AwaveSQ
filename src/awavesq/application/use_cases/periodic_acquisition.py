@@ -108,6 +108,9 @@ class RunPeriodicAcquisition:
         captured: list[np.ndarray] = []
         capture_blocks = 0
         timing_blocks = 0
+        expected_capture_frame = pre_roll.first_frame_index + pre_roll.samples.size
+        previous_capture_time_ns = pre_roll.adc_time_ns
+        expected_playback_frame = 0
         capture_overflow = False
         playback_underflow = False
         captured_frames = 0
@@ -124,6 +127,12 @@ class RunPeriodicAcquisition:
                 if block.overflowed:
                     capture_overflow = True
                     raise RuntimeError("USB microphone callback overflow; acquisition rejected.")
+                if block.first_frame_index != expected_capture_frame:
+                    raise RuntimeError("USB microphone frame-index discontinuity; acquisition rejected.")
+                if block.adc_time_ns <= previous_capture_time_ns:
+                    raise RuntimeError("USB microphone ADC timestamps are not increasing.")
+                expected_capture_frame += block.samples.size
+                previous_capture_time_ns = block.adc_time_ns
                 monitor.add_capture_block(block)
                 remaining = target_frames - captured_frames
                 captured.append(np.array(block.samples[:remaining], copy=True))
@@ -149,6 +158,9 @@ class RunPeriodicAcquisition:
                     if timing.underflowed:
                         playback_underflow = True
                         raise RuntimeError("DAC playback underflow; acquisition rejected.")
+                    if timing.first_frame_index != expected_playback_frame:
+                        raise RuntimeError("DAC frame-index discontinuity; acquisition rejected.")
+                    expected_playback_frame += timing.frame_count
                     monitor.add_playback_block(timing)
                     timing_blocks += 1
 
@@ -161,6 +173,9 @@ class RunPeriodicAcquisition:
                 if timing.underflowed:
                     playback_underflow = True
                     raise RuntimeError("DAC playback underflow; acquisition rejected.")
+                if timing.first_frame_index != expected_playback_frame:
+                    raise RuntimeError("DAC frame-index discontinuity; acquisition rejected.")
+                expected_playback_frame += timing.frame_count
                 monitor.add_playback_block(timing)
                 timing_blocks += 1
         finally:
