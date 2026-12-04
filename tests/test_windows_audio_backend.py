@@ -784,13 +784,13 @@ def test_unknown_usb_audio_product_is_not_misidentified_as_em01() -> None:
 
 def test_usb_serial_fallback_rejects_windows_location_instance_suffix() -> None:
     assert _extract_usb_serial_number(
-                    r"USB\VID_1234&PID_5678\MIC-SERIAL",
-    ) == "EM01-SERIAL"
+        r"USB\VID_1234&PID_5678\MIC-SERIAL", None
+    ) == "MIC-SERIAL"
     assert _extract_usb_serial_number(
-                    r"USB\VID_1234&PID_5678\MIC-SERIAL",
+        r"USB\VID_1234&PID_5678\6&2A1B3C4D&0&0000", None
     ) is None
     assert _extract_usb_serial_number(
-                    r"USB\VID_1234&PID_5678\MIC-SERIAL",
+        r"USB\VID_1234&PID_5678\6&2A1B3C4D&0&0000", "REAL-SERIAL"
     ) == "REAL-SERIAL"
 
 
