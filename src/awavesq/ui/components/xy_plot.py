@@ -94,7 +94,7 @@ class XYPlot(QWidget):
 
     def _build_x_ticks(self, minimum: float, maximum: float) -> tuple[tuple[float, str], ...]:
         if self.x_scale == "linear":
-            values = [float(value) for value in __import__("numpy").linspace(minimum, maximum, 6)]
+            values = [minimum + index * (maximum - minimum) / 5.0 for index in range(6)]
         else:
             values = []
             first_decade = math.floor(math.log10(minimum))
