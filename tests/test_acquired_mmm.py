@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 
 from awavesq.application.use_cases.audio_clock_monitor import AudioClockDiagnostics
-from awavesq.application.use_cases.mmm import AnalyzeAcquiredMmm, CreateMmmStimulus
+from awavesq.application.use_cases.mmm import AnalyzeAcquiredMmm, CreateMmmStimulus, MmmStimulus
 from awavesq.application.use_cases.periodic_acquisition import PeriodicAcquisitionResult
 from awavesq.core.audio_clock import (
     AudioClockAlignment,
@@ -30,7 +30,7 @@ def _alignment(valid: bool = True) -> AudioClockAlignment:
 
 def _acquisition(
     samples: np.ndarray,
-    stimulus,
+    stimulus: MmmStimulus,
     *,
     alignment_valid: bool = True,
 ) -> PeriodicAcquisitionResult:
@@ -118,3 +118,24 @@ def test_acquired_mmm_rejects_clipped_adc_samples():
 
     with pytest.raises(ValueError, match="Clipped ADC or DAC reference"):
         AnalyzeAcquiredMmm().execute(acquisition, stimulus, settings)
+
+
+
+def test_acquired_mmm_rejects_different_stimulus_than_played():
+    settings = MmmSettings(
+        acquisition=MeasurementSettings(sample_rate_hz=48_000),
+        duration_seconds=mmm_capture_duration_seconds(48_000, 1024, 512, 3),
+        segment_length_samples=1024,
+        hop_length_samples=512,
+    )
+    played_stimulus = CreateMmmStimulus().execute(settings)
+    substituted_stimulus = MmmStimulus(
+        periodic_samples=played_stimulus.periodic_samples[::-1],
+        sample_rate_hz=played_stimulus.sample_rate_hz,
+        level_dbfs_peak=played_stimulus.level_dbfs_peak,
+        measurement_duration_seconds=played_stimulus.measurement_duration_seconds,
+    )
+    acquisition = _acquisition(np.ones(2048, dtype=np.float32), played_stimulus)
+
+    with pytest.raises(ValueError, match="exact periodic signal played"):
+        AnalyzeAcquiredMmm().execute(acquisition, substituted_stimulus, settings)
