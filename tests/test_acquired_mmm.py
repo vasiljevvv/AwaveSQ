@@ -84,6 +84,10 @@ def test_acquired_mmm_reconstructs_reference_and_analyzes_measurement():
 
     np.testing.assert_allclose(result.output_reference, expected_reference, atol=1e-6)
     assert result.clock_alignment_uncertainty_samples == pytest.approx(0.1)
+    assert result.acquisition.microphone_device_id == "usb-em01"
+    assert result.acquisition.periodic_stimulus_sha256 == hashlib.sha256(
+        stimulus.periodic_samples.tobytes()
+    ).hexdigest()
     assert np.nanmedian(result.analysis.normalized_response_db) == pytest.approx(0.0, abs=1e-5)
     assert not result.output_reference.flags.writeable
 
