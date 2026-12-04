@@ -63,7 +63,21 @@ class StoreAutoEqResult:
         lengths = {np.asarray(column).size for column in columns}
         if len(lengths) != 1 or any(np.asarray(column).ndim != 1 for column in columns):
             raise ValueError("AutoEQ result traces must be paired one-dimensional arrays.")
-        trace = np.column_stack(columns).astype(np.float64, copy=False)
+        trace = np.column_stack(columns).astype(np.float64, copy=True)
+        if result.valid_mask is None:
+            valid_mask = np.ones(trace.shape[0], dtype=bool)
+        else:
+            valid_mask = np.asarray(result.valid_mask)
+            if valid_mask.dtype.kind != "b" or valid_mask.ndim != 1 or valid_mask.shape != (trace.shape[0],):
+                raise ValueError("AutoEQ result validity mask must match its response trace.")
+            valid_mask = valid_mask.copy()
+        # Invalid response bins are deliberately NaN in the numerical result.
+        # The archive format requires finite arrays, so store finite placeholders
+        # and persist the exact mask in ProjectAutoEqResult. Consumers must use
+        # that mask rather than interpreting placeholder zeros as measurements.
+        trace[~valid_mask, 1] = 0.0
+        trace[~valid_mask, 3] = 0.0
+        trace[~valid_mask, 4] = 0.0
         if trace.shape[0] < 2 or not np.all(np.isfinite(trace)):
             raise ValueError("AutoEQ result trace must contain at least two finite rows.")
         if np.any(trace[:, 0] <= 0) or np.any(np.diff(trace[:, 0]) <= 0):
@@ -101,6 +115,7 @@ class StoreAutoEqResult:
             recommended_preamp_db=float(result.recommended_preamp_db),
             converged=bool(result.converged),
             optimizer_evaluations=int(result.optimizer_evaluations),
+            valid_mask=tuple(bool(value) for value in valid_mask),
         )
         previous_modified = datetime.fromisoformat(project.modified_at.replace("Z", "+00:00"))
         modified = max(datetime.now(UTC), previous_modified)
