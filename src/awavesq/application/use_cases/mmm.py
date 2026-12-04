@@ -10,6 +10,7 @@ from awavesq.core.mmm import (
     analyze_mmm_quality,
     analyze_mmm_recording,
     generate_periodic_pink_noise,
+    estimate_effective_averages,
 )
 from awavesq.domain.measurement import MmmSettings
 
@@ -22,6 +23,7 @@ class MmmAnalysisResult:
     raw_response_db: np.ndarray
     normalized_response_db: np.ndarray
     segments_averaged: int
+    effective_averages: float
     normalization_band_hz: tuple[float, float]
     temporal_coherence: np.ndarray
     coherence_valid_mask: np.ndarray
@@ -75,6 +77,8 @@ class MmmAnalysisResult:
             or self.segments_averaged < 2
         ):
             raise ValueError("MMM response values or segment count are invalid.")
+        if not np.isfinite(self.effective_averages) or not 1.0 <= self.effective_averages <= self.segments_averaged:
+            raise ValueError("MMM effective average count must be within 1..segments_averaged.")
         fractions = (self.input_clipped_fraction, self.reference_clipped_fraction)
         if any(not np.isfinite(value) or not 0.0 <= value <= 1.0 for value in fractions):
             raise ValueError("MMM clipping fractions must be finite values in 0..1.")
@@ -216,6 +220,9 @@ class AnalyzeMmm:
             raw_response_db=raw,
             normalized_response_db=normalized,
             segments_averaged=segments,
+            effective_averages=estimate_effective_averages(
+                segments, settings.segment_length_samples, settings.hop_length_samples
+            ),
             normalization_band_hz=(
                 settings.reference_band_low_hz,
                 settings.reference_band_high_hz,
