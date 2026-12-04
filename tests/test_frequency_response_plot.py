@@ -56,3 +56,13 @@ def test_frequency_plot_reset_restores_full_range(application) -> None:
     plot.reset_view()
     assert plot.frequency_range_hz == (20.0, 20_000.0)
     assert plot.level_range_db == (-30.0, 30.0)
+
+
+def test_frequency_plot_grid_adapts_to_zoomed_axes(application) -> None:
+    plot = FrequencyResponsePlot()
+    plot.set_frequency_range(300.0, 900.0)
+    plot.set_level_range(-2.0, 2.0)
+    assert plot._frequency_ticks()
+    assert all(300.0 <= value <= 900.0 for value, _ in plot._frequency_ticks())
+    assert plot._level_ticks()
+    assert all(-2.0 <= value <= 2.0 for value in plot._level_ticks())
