@@ -46,7 +46,8 @@ class MmmAnalysisResult:
         mask = np.array(self.valid_mask, dtype=bool, copy=True)
         if (
             mask.shape != self.frequencies_hz.shape
-            or not np.array_equal(mask, np.isfinite(self.raw_response_db))
+            or np.any(mask & ~np.isfinite(self.raw_response_db))
+            or not np.array_equal(mask, np.isfinite(self.normalized_response_db))
         ):
             raise ValueError("MMM validity mask must identify finite response values.")
         mask.setflags(write=False)
@@ -140,7 +141,7 @@ class AnalyzeMmm:
         )
         return MmmAnalysisResult(
             frequencies_hz=frequencies,
-            valid_mask=np.isfinite(raw),
+            valid_mask=np.isfinite(normalized),
             resolution_confidence=np.clip(
                 frequencies
                 * (2.0 ** (1.0 / 96.0) - 2.0 ** (-1.0 / 96.0))
