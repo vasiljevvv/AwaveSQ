@@ -59,7 +59,7 @@ _REQUIRED_GLYPHS = tuple(map(ord, "АяЁё№"))
 
 def resolve_ui_font_family() -> str:
     """Return an installed font with verified Latin and Russian glyph coverage."""
-    available = set(QFontDatabase.families())
+    available = set(QFontDatabase().families())
     for family in _PREFERRED_FONTS:
         if family not in available:
             continue
