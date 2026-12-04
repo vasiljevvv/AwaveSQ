@@ -76,13 +76,13 @@ def test_periodic_reference_is_resampled_to_adc_clock_and_frame_origin():
     )
 
     capture = ClockTimelineEstimate(
-        48_000, 48_000.0, 1_000_000_000.0, 0.01, 0.01, 21, 5.0, True
+        48_000, 48_000.0, 1_000_000_000.0, 0.01, 0.01, 21, 5.0, True, 0.01
     )
     playback = ClockTimelineEstimate(
-        48_000, 48_048.0, 999_000_000.0, 0.01, 0.01, 21, 5.0, True
+        48_000, 48_048.0, 999_000_000.0, 0.01, 0.01, 21, 5.0, True, 0.01
     )
     alignment = AudioClockAlignment(
-        capture, playback, 1.5, 0.1, True
+        capture, playback, 1.5, 0.1, True, 0.01
     )
     reference = build_periodic_reference_on_capture_timeline(
         np.array([0.0, 1.0, 0.0, -1.0], dtype=np.float32),
@@ -104,7 +104,7 @@ def test_periodic_reference_requires_valid_clock_alignment():
     )
 
     invalid = ClockTimelineEstimate(
-        48_000, float("nan"), float("nan"), float("inf"), float("inf"), 0, 0.0, False
+        48_000, float("nan"), float("nan"), float("inf"), float("inf"), 0, 0.0, False, float("inf")
     )
     alignment = AudioClockAlignment(invalid, invalid, float("nan"), float("inf"), False)
     with pytest.raises(ValueError, match="valid ADC/DAC timeline alignment"):
