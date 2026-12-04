@@ -290,17 +290,47 @@ def test_refresh_does_not_fallback_when_selected_channel_was_removed(application
 def test_measurement_mapping_and_autoeq_export_survive_archive_round_trip(
     tmp_path, application, source_kind: str, metadata_key: str
 ) -> None:
+    from dataclasses import replace
+
     project = _project(
         source_speaker_id="placeholder",
         source_kind=source_kind,
         source_metadata_key=metadata_key,
         channels=(7, 8),
     )
+    raw_source = project.measurements[0]
     speaker_id = project.system_configuration.speakers[0].speaker_id
-    project = _with_source_identity(project, metadata_key, speaker_id)
+    analysis_kind = "mmm_analysis" if source_kind == "mmm" else "sweep_analysis"
+    analysis_response = ProjectMeasurement(
+        measurement_id=str(uuid.uuid4()),
+        name=f"{source_kind.upper()} analysis response",
+        kind="response",
+        sample_rate_hz=48_000,
+        sample_count=2,
+        channel_count=7,
+        source_measurement_id=raw_source.measurement_id,
+        data_role=analysis_kind,
+        analysis_metadata_json=json.dumps({metadata_key: speaker_id}),
+    )
+    stored_result = replace(
+        project.autoeq_results[0],
+        source_measurement_id=analysis_response.measurement_id,
+    )
+    project = Project(
+        name=project.name,
+        measurements=(
+            raw_source,
+            analysis_response,
+            project.measurements[1],
+        ),
+        target_curves=project.target_curves,
+        autoeq_results=(stored_result,),
+        system_configuration=project.system_configuration,
+    )
     arrays = {
         project.measurements[0].measurement_id: np.zeros(256, dtype=np.float64),
-        project.measurements[1].measurement_id: np.zeros((3, 5), dtype=np.float64),
+        project.measurements[1].measurement_id: np.zeros((2, 7), dtype=np.float64),
+        project.measurements[2].measurement_id: np.zeros((3, 5), dtype=np.float64),
     }
     archive_path = save_project(project, arrays, tmp_path / "export-round-trip.awavesq")
 
@@ -308,15 +338,15 @@ def test_measurement_mapping_and_autoeq_export_survive_archive_round_trip(
 
     assert restored.autoeq_results == project.autoeq_results
     assert restored.system_configuration == project.system_configuration
-    assert restored.measurements[0].analysis_metadata_json == (
-        project.measurements[0].analysis_metadata_json
+    assert restored.measurements[1].analysis_metadata_json == (
+        project.measurements[1].analysis_metadata_json
     )
     for measurement_id, expected in arrays.items():
         np.testing.assert_array_equal(restored_arrays[measurement_id], expected)
 
     panel = DspEqExportPanel()
     panel.set_project(restored)
-    assert panel.source_label.text().endswith(f"({source_kind})")
+    assert panel.source_label.text().endswith("(response)")
     assert panel.copy_button.isEnabled()
     assert panel.channel_combo.count() == 2
     panel.close()
