@@ -320,6 +320,60 @@ def test_backend_lists_playback_separately(monkeypatch: pytest.MonkeyPatch) -> N
     assert outputs[0].output_channels == 2
 
 
+def test_backend_lists_non_wasapi_headphones_when_wasapi_is_absent(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(platform, "system", lambda: "Windows")
+    audio = FakeAudioApi()
+    audio.devices.append({
+        "name": "USB Headphones",
+        "max_input_channels": 0,
+        "max_output_channels": 2,
+        "default_samplerate": 48_000,
+        "hostapi": 1,
+    })
+    backend = WindowsAudioBackend(audio_api=audio, pnp_enumerator=FakePnp())
+
+    outputs = backend.list_outputs()
+
+    assert {item.name for item in outputs} == {"Laptop Speakers", "USB Headphones"}
+    headphones = next(item for item in outputs if item.name == "USB Headphones")
+    assert headphones.host_api == "MME"
+    assert headphones.output_channels == 2
+    assert headphones.sample_rates_hz
+
+
+def test_backend_prefers_wasapi_alias_but_keeps_other_output_endpoints(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(platform, "system", lambda: "Windows")
+    audio = FakeAudioApi()
+    audio.devices.extend([
+        {
+            "name": "Laptop Speakers",
+            "max_input_channels": 0,
+            "max_output_channels": 2,
+            "default_samplerate": 48_000,
+            "hostapi": 1,
+        },
+        {
+            "name": "Bluetooth Headphones",
+            "max_input_channels": 0,
+            "max_output_channels": 2,
+            "default_samplerate": 48_000,
+            "hostapi": 1,
+        },
+    ])
+    backend = WindowsAudioBackend(audio_api=audio, pnp_enumerator=FakePnp())
+
+    outputs = backend.list_outputs()
+
+    assert [item.name for item in outputs].count("Laptop Speakers") == 1
+    speakers = next(item for item in outputs if item.name == "Laptop Speakers")
+    assert speakers.host_api == "Windows WASAPI"
+    assert any(item.name == "Bluetooth Headphones" for item in outputs)
+
+
 def test_capture_stream_selects_requested_channel_and_reports_overflow() -> None:
     raw = np.array([[0.1, 0.2], [0.3, 0.4]], dtype=np.float32).tobytes()
     stream = _CaptureStream(FakeStream(raw=raw, overflow=True), 2, 1)
