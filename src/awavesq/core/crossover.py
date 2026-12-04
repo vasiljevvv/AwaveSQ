@@ -161,9 +161,13 @@ def design_electrical_crossover(
         raise ValueError("filter_type must be high_pass or low_pass.")
     if alignment not in ("butterworth", "bessel", "linkwitz_riley"):
         raise ValueError("Unsupported electrical crossover alignment.")
-    if isinstance(slope_db_oct, bool) or slope_db_oct not in (6, 12, 18, 24, 30, 36, 42, 48):
+    if isinstance(slope_db_oct, (bool, np.bool_)) or not isinstance(
+        slope_db_oct, (int, np.integer)
+    ):
+        raise TypeError("Electrical crossover slope must be an integer.")
+    if int(slope_db_oct) not in (6, 12, 18, 24, 30, 36, 42, 48):
         raise ValueError("Unsupported electrical crossover slope.")
-    order = slope_db_oct // 6
+    order = int(slope_db_oct) // 6
     if alignment == "linkwitz_riley":
         if slope_db_oct not in (12, 24, 36, 48):
             raise ValueError("Linkwitz-Riley requires 12, 24, 36 or 48 dB/oct.")
