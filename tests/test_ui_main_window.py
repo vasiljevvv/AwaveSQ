@@ -1242,6 +1242,12 @@ def test_vehicle_model_selects_speaker_zones_with_mouse(application):
 
     assert dialog._table.currentRow() == 2
     assert dialog.vehicle._selected_slot == (SpeakerPosition.FRONT_DOOR, SpeakerSide.LEFT)
+    initial_zoom = dialog.vehicle._zoom
+    dialog.vehicle.zoom_by(1.15)
+    assert dialog.vehicle._zoom > initial_zoom
+    dialog.vehicle.reset_view()
+    assert dialog.vehicle._zoom == 1.0
+    assert dialog.vehicle._yaw == -7.0
     dialog.close()
 
 
