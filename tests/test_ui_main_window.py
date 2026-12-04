@@ -535,6 +535,9 @@ def test_sweep_analysis_is_rendered_in_analysis_workspace(application) -> None:
     assert len(window.phase_plot.traces) == 1
     assert window.phase_plot.traces[0].label == "Sweep — фаза"
     assert window.phase_plot.traces[0].valid_mask == (True, True, False)
+    np.testing.assert_allclose(
+        window.phase_plot.traces[0].y_values[:2], np.degrees(np.array([0.1, 0.2]))
+    )
     assert len(window.impulse_plot.traces) == 1
     assert window.impulse_plot.traces[0].label == "Sweep — IR"
     assert "валидные точки АЧХ 3/3" in window.analysis_quality_label.text()
