@@ -246,3 +246,11 @@ Remaining measurement limitations include the absence of a verified absolute ADC
 - The Analysis workspace now includes a group-delay graph. The phase graph preserves the numerical core's unwrapped phase and fits its vertical range to valid samples; it does not wrap or re-unwrap phase in the presentation layer.
 - Automated regression tests cover derivative-stencil masking, DC exclusion, immutable masks, explicit-mask intersection, and legacy archive revalidation.
 - CI for the current branch head is pending. These changes have not yet been validated against a physical acoustic measurement.
+
+
+### Coherent Sweep summation validity gate
+
+- Coherent summation now checks both the magnitude-validity and phase-validity masks for every interpolation interval on the common frequency grid.
+- A frequency region cannot enter a complex sum merely because its magnitude and phase arrays contain finite placeholder values. If either endpoint supporting interpolation is marked invalid, the sum is rejected with a component-specific diagnostic.
+- Legacy analyses with no magnitude mask retain their previous behavior; newly measured analyses carry and enforce the explicit mask.
+- Regression tests cover invalid-band rejection and a fully valid magnitude mask. CI is pending; this software check does not replace physical validation.
