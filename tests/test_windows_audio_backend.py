@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import base64
 import platform
+import queue
 import subprocess
 from types import SimpleNamespace
 from typing import Any
@@ -120,7 +121,14 @@ class FakeAudioApi:
         return stream
 
     def RawOutputStream(self, **kwargs: Any) -> FakeStream:
-        stream = FakeStream(underflow=True)
+        channels = kwargs.get("channels", 1)
+        raw = np.zeros((2, channels), dtype=np.float32).tobytes()
+        stream = FakeStream(
+            raw=raw,
+            underflow=True,
+            callback=kwargs.get("callback"),
+            channels=channels,
+        )
         self.streams.append(stream)
         return stream
 
@@ -190,13 +198,24 @@ def test_capture_stream_selects_requested_channel_and_reports_overflow() -> None
     assert status == 1
 
 
-def test_playback_stream_writes_interleaved_float32_and_reports_underflow() -> None:
-    raw = FakeStream(underflow=True)
-    stream = _PlaybackStream(raw, 2)
+def test_playback_stream_queues_interleaved_float32_and_starts_lazily() -> None:
+    raw = FakeStream()
+    playback_queue: queue.Queue[np.ndarray] = queue.Queue(maxsize=128)
+    timing_queue = queue.Queue()
+    counters = {
+        "dropped_input_blocks": 0,
+        "dropped_input_frames": 0,
+        "underrun_blocks": 0,
+        "underrun_frames": 0,
+        "dropped_timing_blocks": 0,
+    }
+    stream = _PlaybackStream(raw, 2, playback_queue, timing_queue, counters)
+    assert not raw.started
     status = stream.write(np.array([[0.1, -0.1], [0.2, -0.2]], dtype=np.float32))
-    assert status == 1
-    assert raw.written is not None
-    np.testing.assert_allclose(np.frombuffer(raw.written, dtype=np.float32), [0.1, -0.1, 0.2, -0.2])
+    assert status == 0
+    assert raw.started
+    queued = playback_queue.get_nowait()
+    np.testing.assert_allclose(queued, [[0.1, -0.1], [0.2, -0.2]])
 
 
 def test_playback_stream_rejects_wrong_channel_shape() -> None:
@@ -229,7 +248,15 @@ def test_backend_opens_streams_and_closes_on_start_failure(monkeypatch: pytest.M
     playback = backend.open_playback(
         output.device_id, sample_rate_hz=48_000, channels=2, block_size_frames=256
     )
-    assert playback.write(np.zeros((256, 2), dtype=np.float32)) == 1
+    assert playback.write(np.array([[0.1, -0.1], [0.2, -0.2]], dtype=np.float32)) == 0
+    timing = playback.read_timing_block(timeout_seconds=0.1)
+    assert timing.first_frame_index == 0
+    assert timing.frame_count == 2
+    assert timing.dac_time_ns == 1_020_000_000
+    assert timing.stream_current_time_ns == 1_010_000_000
+    assert timing.callback_monotonic_ns > 0
+    assert timing.underflowed
+    assert playback.diagnostics.underrun_blocks == 1
     playback.close()
     assert audio.streams[1].closed
 
