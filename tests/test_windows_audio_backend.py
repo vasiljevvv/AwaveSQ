@@ -503,12 +503,7 @@ def test_backend_ignores_non_wasapi_duplicate_devices(monkeypatch: pytest.Monkey
 
 def test_pnp_enumerator_uses_system_powershell_path(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(platform, "system", lambda: "Windows")
-    monkeypatch.setenv("SystemRoot", r"C:\\Windows")
-    monkeypatch.setattr(
-        os.path, "isfile",
-        lambda path: path.endswith("System32/WindowsPowerShell/v1.0/powershell.exe")
-        or path.endswith(r"System32\\WindowsPowerShell\\v1.0\\powershell.exe"),
-    )
+    monkeypatch.setenv("SystemRoot", "C:\\Windows")
     calls: list[list[str]] = []
 
     def fake_run(command: list[str], **kwargs: Any) -> SimpleNamespace:
