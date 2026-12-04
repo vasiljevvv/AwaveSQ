@@ -81,3 +81,17 @@ def test_usb_microphone_requires_operating_system_transport_evidence() -> None:
             input_channels=1,
             usb_transport_id="MMDEVAPI\\{endpoint-guid}",
         )
+
+
+
+def test_usb_microphone_rejects_vid_pid_mismatch_with_pnp_evidence() -> None:
+    with pytest.raises(ValueError, match="vendor ID"):
+        UsbMicrophoneDescriptor(
+            device_id="endpoint:1",
+            name="USB microphone",
+            sample_rates_hz=(48_000,),
+            input_channels=1,
+            usb_transport_id="USB\\VID_1234&PID_5678\\abc",
+            vendor_id=0x4321,
+            product_id=0x5678,
+        )
