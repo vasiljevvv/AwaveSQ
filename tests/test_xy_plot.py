@@ -4,6 +4,8 @@ import pytest
 
 pytest.importorskip("PySide6")
 
+from PySide6.QtCore import QPoint, Qt  # noqa: E402
+from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from awavesq.ui.components.xy_plot import XYPlot, XYTrace  # noqa: E402
@@ -99,3 +101,28 @@ def test_xy_plot_regenerates_ticks_for_zoomed_ranges(application) -> None:
     assert all(300.0 <= value <= 900.0 for value, _ in plot.x_ticks)
     assert plot.y_ticks
     assert all(-30.0 <= value <= 30.0 for value, _ in plot.y_ticks)
+
+
+
+def test_xy_plot_legend_click_toggles_trace_visibility(application) -> None:
+    plot = XYPlot(
+        x_label="Frequency, Hz",
+        y_label="Phase, degrees",
+        x_range=(20.0, 20_000.0),
+        y_range=(-360.0, 360.0),
+        x_scale="log",
+    )
+    plot.resize(800, 360)
+    plot.set_traces((
+        XYTrace("Sweep L", (100.0, 1_000.0), (10.0, 20.0), (True, True)),
+        XYTrace("Sweep R", (100.0, 1_000.0), (-10.0, -20.0), (True, True)),
+    ))
+    plot.show()
+    application.processEvents()
+
+    QTest.mouseClick(plot, Qt.MouseButton.LeftButton, pos=QPoint(100, 8))
+    assert tuple(trace.label for trace in plot.visible_traces) == ("Sweep R",)
+
+    QTest.mouseClick(plot, Qt.MouseButton.LeftButton, pos=QPoint(100, 8))
+    assert tuple(trace.label for trace in plot.visible_traces) == ("Sweep L", "Sweep R")
+    plot.close()
