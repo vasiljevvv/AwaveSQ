@@ -43,10 +43,7 @@ from awavesq.application.measurement_compatibility import (
     validate_sweep_compatibility,
 )
 from awavesq.domain.measurement import MmmSettings, SweepSettings
-from awavesq.infrastructure.microphone_calibration_store import (
-    CalibrationOrientation,
-    MicrophoneCalibrationStore,
-)
+from awavesq.infrastructure.microphone_calibration_store import MicrophoneCalibrationStore
 from awavesq.domain.project import Project
 from awavesq.ui.agent_status import AgentStatusWidget
 from awavesq.ui.components.frequency_response_plot import FrequencyResponsePlot, FrequencyTrace
