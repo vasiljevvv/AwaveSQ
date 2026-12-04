@@ -141,7 +141,7 @@ class ProjectMeasurement:
             if not isinstance(metadata, dict):
                 raise ValueError("Analysis metadata must be a JSON object.")
         elif self.data_role is not None:
-            raise ValueError("Analysis records require diagnostic metadata.");
+            raise ValueError("Analysis records require diagnostic metadata.")
 
 
 @dataclass(frozen=True, slots=True)
