@@ -46,7 +46,7 @@ def reference_band_for_speaker(speaker_class: str | None) -> tuple[float, float]
         return (500.0, 1_000.0)
     raise ValueError(
         "speaker_class must be wideband, fullrange, tweeter, midrange, "
-        "midbass, coaxial or subwoofer."
+        "midbass, coaxial, subwoofer or sub."
     )
 
 
@@ -74,7 +74,7 @@ def working_band_for_speaker(
     except KeyError as error:
         raise ValueError(
             "speaker_class must be wideband, fullrange, tweeter, midrange, "
-            "midbass, coaxial or subwoofer."
+            "midbass, coaxial, subwoofer or sub."
         ) from error
     if isinstance(sample_rate_hz, bool) or not isinstance(sample_rate_hz, int) or sample_rate_hz < 8_000:
         raise ValueError("MMM working-band sample rate must be at least 8000 Hz.")
