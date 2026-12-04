@@ -7,7 +7,10 @@ import numpy as np
 
 from awavesq.core.calibration import CalibrationCurve
 from awavesq.application.use_cases.periodic_acquisition import PeriodicAcquisitionResult
-from awavesq.core.audio_clock import build_periodic_reference_on_capture_timeline
+from awavesq.core.audio_clock import (
+    build_periodic_reference_on_capture_timeline,
+    estimate_alignment_uncertainty_samples,
+)
 from awavesq.core.mmm import (
     analyze_mmm_quality,
     analyze_mmm_recording,
@@ -331,8 +334,13 @@ class AnalyzeAcquiredMmm:
             settings,
             calibration,
         )
+        uncertainty = estimate_alignment_uncertainty_samples(
+            acquisition.measured_first_frame_index,
+            acquisition.measured_samples.size,
+            alignment,
+        )
         return AcquiredMmmResult(
             analysis=analysis,
             output_reference=output_reference,
-            clock_alignment_uncertainty_samples=alignment.origin_uncertainty_samples,
+            clock_alignment_uncertainty_samples=uncertainty,
         )
