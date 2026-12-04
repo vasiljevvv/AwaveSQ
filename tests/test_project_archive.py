@@ -385,6 +385,36 @@ def test_sweep_derived_records_can_retain_timing_reference_provenance() -> None:
     assert project.measurements[2].timing_session_id == "session-001"
 
 
+@pytest.mark.parametrize(
+    ("derived_reference_id", "derived_session_id"),
+    [
+        ("left-cdt", "session-001"),
+        ("right-cdt", "session-002"),
+        (None, None),
+    ],
+)
+def test_project_rejects_sweep_derived_record_with_mismatched_timing_identity(
+    derived_reference_id, derived_session_id
+) -> None:
+    source_id = str(uuid.uuid4())
+    source = ProjectMeasurement(
+        source_id, "Sweep source", "sweep", 48_000, 32, 1,
+        timing_reference_id="right-cdt",
+        timing_session_id="session-001",
+    )
+    response = ProjectMeasurement(
+        str(uuid.uuid4()), "Sweep response", "response", 48_000, 3, 6,
+        timing_reference_id=derived_reference_id,
+        timing_session_id=derived_session_id,
+        source_measurement_id=source_id,
+        data_role="sweep_analysis",
+        analysis_metadata_json='{"format":"awavesq.sweep-analysis.v1"}',
+    )
+
+    with pytest.raises(ValueError, match="must match its source capture"):
+        Project("Mismatched Sweep provenance", measurements=(source, response))
+
+
 def test_analysis_arrays_and_source_link_round_trip(tmp_path) -> None:
     source_id = str(uuid.uuid4())
     analysis_id = str(uuid.uuid4())
