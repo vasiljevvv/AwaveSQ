@@ -123,6 +123,25 @@ def test_deconvolution_returns_finite_impulse_response() -> None:
     assert 0 <= arrival < impulse.size
 
 
+def test_phase_unwrap_restarts_after_invalid_snr_gap() -> None:
+    wrapped = np.array([0.0, 2.8, -2.9, -2.8, -0.2, 2.4])
+    valid = np.array([True, True, False, True, True, True])
+
+    result = sweep.unwrap_phase_valid_segments(wrapped, valid)
+
+    np.testing.assert_allclose(result[:2], np.unwrap(wrapped[:2]))
+    assert result[2] == wrapped[2]
+    np.testing.assert_allclose(result[3:], np.unwrap(wrapped[3:]))
+    assert not result.flags.writeable
+
+
+def test_phase_unwrap_rejects_non_boolean_mask() -> None:
+    with pytest.raises(TypeError, match="boolean"):
+        sweep.unwrap_phase_valid_segments(
+            np.zeros(3), np.array([1, 1, 0], dtype=np.int8)
+        )
+
+
 def test_phase_alignment_reports_small_residual() -> None:
     frequency = 500.0
     result = sweep.calculate_phase_alignment(
