@@ -50,6 +50,22 @@ def test_mmm_recovers_known_gain_and_normalizes_reference_band() -> None:
     assert abs(float(np.median(normalized[band]))) < 1e-9
 
 
+def test_mmm_hann_periodogram_recovers_frequency_dependent_fir_response() -> None:
+    from scipy.signal import lfilter
+
+    rng = np.random.default_rng(20261211)
+    reference = rng.standard_normal(48_000 * 12)
+    # Symmetric three-tap low-pass FIR: H(w) = cos(w/2)^2.
+    measured = lfilter([0.25, 0.5, 0.25], [1.0], reference)
+    frequencies, response, _, _ = analyze_mmm_recording(
+        measured, reference, 48_000, segment_length=8_192,
+        hop_length=4_096, reference_band_hz=(1_000.0, 2_000.0),
+    )
+    band = (frequencies >= 500.0) & (frequencies <= 8_000.0)
+    expected = 20.0 * np.log10(np.cos(np.pi * frequencies[band] / 48_000.0) ** 2)
+    assert np.median(np.abs(response[band] - expected)) < 0.8
+
+
 def test_mmm_frequency_axis_has_exact_one_forty_eighth_octave_spacing() -> None:
     rng = np.random.default_rng(99)
     reference = rng.normal(0.0, 0.1, 48000 * 2)
