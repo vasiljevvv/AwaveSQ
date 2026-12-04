@@ -1,7 +1,7 @@
 """Typed application boundary for MMM analysis."""
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import hashlib
 
 import numpy as np
@@ -53,6 +53,7 @@ class MmmAnalysisResult:
     quality_fft_bin_spacing_hz: float
     response_fft_bin_spacing_hz: float
     resolution_limited_below_hz: float
+    noise_preflight_result: NoisePreflightResult | None = None
 
     def __post_init__(self) -> None:
         for name in ("frequencies_hz", "raw_response_db", "normalized_response_db", "temporal_coherence"):
@@ -125,6 +126,24 @@ class MmmAnalysisResult:
             raise ValueError("MMM resolution confidence must match the frequency axis and be in 0..1.")
         resolution.setflags(write=False)
         object.__setattr__(self, "resolution_confidence", resolution)
+        if self.noise_preflight_result is not None:
+            noise = self.noise_preflight_result
+            if not isinstance(noise, NoisePreflightResult):
+                raise TypeError("MMM noise preflight result must be NoisePreflightResult or None.")
+            in_band = (
+                (noise.analysis.center_frequencies_hz >= noise.working_band_hz[0])
+                & (noise.analysis.center_frequencies_hz <= noise.working_band_hz[1])
+            )
+            if (
+                not noise.passed
+                or noise.required_margin_db < 30.0
+                or noise.total_band_count < 1
+                or noise.valid_band_count != noise.total_band_count
+                or not np.any(in_band)
+                or not np.all(noise.analysis.valid_mask[in_band])
+                or not np.all(noise.analysis.passed_mask[in_band])
+            ):
+                raise ValueError("MMM analysis requires a passing noise preflight of at least 30 dB.")
 
 
 @dataclass(frozen=True, slots=True)
@@ -389,6 +408,8 @@ class AnalyzeAcquiredMmm:
             settings,
             calibration,
         )
+        if noise_result is not None:
+            analysis = replace(analysis, noise_preflight_result=noise_result)
         if analysis.input_clipped_fraction > 0.0 or analysis.reference_clipped_fraction > 0.0:
             raise ValueError("Clipped ADC or DAC reference data cannot be accepted as a valid MMM result.")
         uncertainty = estimate_alignment_uncertainty_samples(
