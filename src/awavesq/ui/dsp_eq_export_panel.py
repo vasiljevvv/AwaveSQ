@@ -175,20 +175,20 @@ class DspEqExportPanel(QWidget):
         valid_filters = result is not None and len(result.filters) > 0
         self.copy_button.setEnabled(valid_mapping and valid_filters)
         if result is not None:
-            self.headroom_label.setText(format_dsp_eq_headroom_advisory(
-                BuildDspEqCopyPasteExport().execute_from_project_result(
+            try:
+                preview = BuildDspEqCopyPasteExport().execute_from_project_result(
                     channel_id="preview",
                     project_result=result,
                     maximum_filter_count=31,
                 )
-            ))
-            self.manual_label.setText(format_dsp_manual_setup_checklist(
-                BuildDspEqCopyPasteExport().execute_from_project_result(
-                    channel_id="preview",
-                    project_result=result,
-                    maximum_filter_count=31,
-                )
-            ))
+            except (TypeError, ValueError) as error:
+                self.copy_button.setEnabled(False)
+                self.status_label.setText(f"Экспорт заблокирован: {error}")
+                self.headroom_label.setText("Рекомендация по preamp недоступна.")
+                self.manual_label.setText("")
+                return
+            self.headroom_label.setText(format_dsp_eq_headroom_advisory(preview))
+            self.manual_label.setText(format_dsp_manual_setup_checklist(preview))
         else:
             self.headroom_label.setText("Рекомендация по preamp: —")
             self.manual_label.setText("")
