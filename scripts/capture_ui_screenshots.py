@@ -12,7 +12,7 @@ from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtGui import QFont, QFontDatabase, QRawFont  # noqa: E402
+from PySide6.QtGui import QFont  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from awavesq.infrastructure.project_storage import ProjectArchiveStorage  # noqa: E402
@@ -37,22 +37,9 @@ def main() -> int:
 
     application = QApplication.instance() or QApplication(["AwaveSQ screenshot capture"])
     application.setApplicationName("AwaveSQ")
-    families = QFontDatabase.families()
-    candidates = ("Segoe UI", "Arial", "Tahoma", "Microsoft Sans Serif", "Noto Sans", "DejaVu Sans")
-    required = tuple(map(ord, "АяЁё№"))
-    selected_family = None
-    for family in candidates:
-        if family not in families:
-            continue
-        raw_font = QRawFont.fromFont(QFont(family))
-        if raw_font.isValid() and all(raw_font.supportsCharacter(codepoint) for codepoint in required):
-            selected_family = family
-            break
-    if selected_family is None:
-        raise RuntimeError(
-            "No installed UI font provides Cyrillic glyphs; refusing to publish tofu screenshots. "
-            f"Available font families: {', '.join(families)}"
-        )
+    from awavesq.ui.theme import resolve_ui_font_family
+
+    selected_family = resolve_ui_font_family()
     application.setFont(QFont(selected_family, 10))
     print(f"Screenshot font: {selected_family} (Cyrillic coverage verified)")
     window = AwaveSQMainWindow(storage=ProjectArchiveStorage())
