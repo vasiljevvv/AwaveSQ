@@ -14,7 +14,7 @@ pytest.importorskip("PySide6")
 
 import numpy as np
 from PySide6.QtWidgets import QApplication, QFileDialog, QLabel, QMessageBox
-from PySide6.QtTest import QTest
+from PySide6.QtTest import QSignalSpy
 
 from awavesq.application.project_session import ActiveProjectSession
 from awavesq.domain.project import Project, ProjectMeasurement, ProjectTargetCurve
@@ -111,7 +111,16 @@ def test_audio_device_discovery_runs_without_blocking_gui(application) -> None:
     assert window.usb_microphone_combo.count() == 0
     assert not window.refresh_audio_devices_button.isEnabled()
 
-    QTest.qWait(300)
+    task = window._audio_discovery_task
+    assert task is not None
+    finished_spy = QSignalSpy(task.finished)
+    deadline = time.monotonic() + 5.0
+    while finished_spy.count() == 0 and time.monotonic() < deadline:
+        application.processEvents()
+        finished_spy.wait(50)
+    application.processEvents()
+    assert finished_spy.count() == 1
+    assert task.wait(1000)
 
     assert window.usb_microphone_combo.count() == 1
     assert window.audio_output_combo.count() == 1
