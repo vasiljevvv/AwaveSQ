@@ -81,12 +81,42 @@ class RunAcousticPreflight:
         hop_length_samples: int = 32_768,
     ) -> AcousticPreflightResult:
         rate = session.sample_rate_hz
-        if not 0 <= active_output_channel < session.output_channels:
+        if (
+            isinstance(active_output_channel, bool)
+            or not isinstance(active_output_channel, int)
+            or not 0 <= active_output_channel < session.output_channels
+        ):
             raise ValueError("Selected acoustic-preflight output channel is unavailable.")
-        if not np.isfinite(probe_level_dbfs) or not -60.0 <= probe_level_dbfs <= -12.0:
+        if (
+            isinstance(probe_level_dbfs, (bool, np.bool_))
+            or not np.isfinite(probe_level_dbfs)
+            or not -60.0 <= probe_level_dbfs <= -12.0
+        ):
             raise ValueError("Preflight probe level must be between -60 and -12 dBFS.")
-        if segment_length_samples < 2 or hop_length_samples < 1:
+        if (
+            isinstance(segment_length_samples, bool)
+            or not isinstance(segment_length_samples, int)
+            or segment_length_samples < 1_024
+            or isinstance(hop_length_samples, bool)
+            or not isinstance(hop_length_samples, int)
+            or not 1 <= hop_length_samples <= segment_length_samples
+        ):
             raise ValueError("Preflight FFT segment and hop lengths are invalid.")
+        if (
+            len(working_band_hz) != 2
+            or not np.all(np.isfinite(working_band_hz))
+            or not 0.0 < working_band_hz[0] < working_band_hz[1] <= rate / 2.0
+        ):
+            raise ValueError("Preflight working band must be finite, ordered and below Nyquist.")
+        if not np.isfinite(required_margin_db) or not 0.0 < required_margin_db <= 60.0:
+            raise ValueError("Required preflight margin must be in (0, 60] dB.")
+        if (
+            not np.isfinite(background_duration_seconds)
+            or background_duration_seconds < 1.0
+            or not np.isfinite(active_duration_seconds)
+            or active_duration_seconds < 1.0
+        ):
+            raise ValueError("Background and active preflight captures must each be at least one second.")
         if segment_length_samples > int(background_duration_seconds * rate):
             raise ValueError("Background capture is too short for the selected SNR FFT.")
         if segment_length_samples > int(active_duration_seconds * rate):
