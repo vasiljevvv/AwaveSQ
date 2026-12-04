@@ -12,7 +12,7 @@ import math
 import re
 
 
-_SPLIT = re.compile(r"[\\s,;:]+")
+_SPLIT = re.compile(r"[\s,;:]+")
 _HEADER_WORDS = ("freq", "frequency", "hz", "level", "db")
 
 
@@ -24,11 +24,11 @@ def parse_target_curve_txt(content: str) -> tuple[tuple[float, ...], tuple[float
     levels: list[float] = []
     header_seen = False
 
-    for line_number, raw_line in enumerate(content.lstrip("\\ufeff").splitlines(), start=1):
+    for line_number, raw_line in enumerate(content.lstrip("\ufeff").splitlines(), start=1):
         line = raw_line.strip()
         if not line or line.startswith("#") or line.startswith("//"):
             continue
-        line = re.split(r"\\s+#|\\s+//", line, maxsplit=1)[0].strip()
+        line = re.split(r"\s+#|\s+//", line, maxsplit=1)[0].strip()
         if not line:
             continue
         fields = [item for item in _SPLIT.split(line) if item]
