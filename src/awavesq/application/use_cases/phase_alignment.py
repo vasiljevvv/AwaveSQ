@@ -150,7 +150,7 @@ class AnalyzeCrossoverPair:
                 "current_delays_ms contains channels outside the selected crossover pair: "
                 + ", ".join(sorted(unknown_delay_channels))
             )
-        delays: dict[str, float] = {}
+        current: dict[str, float] = {}
         for channel_id in (reference_channel_id, measured_channel_id):
             value = current_delays_ms.get(channel_id, 0.0)
             if isinstance(value, bool) or not isinstance(value, Real) or not math.isfinite(float(value)):
@@ -160,12 +160,20 @@ class AnalyzeCrossoverPair:
                     f"Current delay for {channel_id} must be in the A10D range "
                     f"0…{maximum_relative_delay_ms:g} ms."
                 )
-            delays[channel_id] = float(value)
+            current[channel_id] = float(value)
+
+        # The measured Sweep phase already includes current DSP delays. Use
+        # those values only to validate the final hardware setting; the
+        # coherent-sum preview applies only the incremental recommendation.
+        preview_delays = {reference_channel_id: 0.0, measured_channel_id: 0.0}
+        resulting_delays = dict(current)
         if alignment.delay_to_add_to_reference_ms >= 0.0:
-            delays[reference_channel_id] += alignment.delay_to_add_to_reference_ms
+            preview_delays[reference_channel_id] = alignment.delay_to_add_to_reference_ms
+            resulting_delays[reference_channel_id] += alignment.delay_to_add_to_reference_ms
         else:
-            delays[measured_channel_id] += -alignment.delay_to_add_to_reference_ms
-        for channel_id, total_delay in delays.items():
+            preview_delays[measured_channel_id] = -alignment.delay_to_add_to_reference_ms
+            resulting_delays[measured_channel_id] += -alignment.delay_to_add_to_reference_ms
+        for channel_id, total_delay in resulting_delays.items():
             if total_delay > maximum_relative_delay_ms:
                 raise ValueError(
                     "Фазовое согласование превышает абсолютный диапазон задержки Awave A10D: "
@@ -184,7 +192,7 @@ class AnalyzeCrossoverPair:
             octave_width=octave_width,
             points=points,
             gains_db=gains_db,
-            delays_ms=delays,
+            delays_ms=preview_delays,
             polarity_inverted=polarity_inverted,
             phase_rotation_deg=phase_rotation_deg,
         )
