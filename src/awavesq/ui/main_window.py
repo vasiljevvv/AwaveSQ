@@ -105,7 +105,7 @@ class AwaveSQMainWindow(QMainWindow):
         self.audio_status_label = QLabel("Audio I/O: не подключено")
         self.audio_status_label.setObjectName("muted")
         self.audio_status_label.setToolTip(
-            "Обнаружение устройств и синхронный аудиозахват ещё не реализованы."
+            "USB-устройства обнаруживаются. Программные сценарии MMM/Sweep реализованы; запуск измерительной сессии из UI ещё не подключён."
         )
         self.calibration_status_label = QLabel("Калибровка: не выбрана")
         self.calibration_status_label.setObjectName("muted")
@@ -387,8 +387,8 @@ class AwaveSQMainWindow(QMainWindow):
             "Измерения",
             "Подключение USB-измерительного микрофона и отдельного выхода воспроизведения для MMM и Sweep.",
             (
-                ("USB-микрофон", "Только USB-измерительные микрофоны: идентификация устройства, частоты дискретизации, каналы и калибровка.", "USB-обнаружение и захват ещё не подключены"),
-                ("MMM", "Периодический розовый шум, уровни, позиции и контроль качества.", "Запуск измерения пока недоступен"),
+                ("USB-микрофон", "Только USB-измерительные микрофоны: идентификация устройства, частоты дискретизации, каналы и калибровка.", "USB-обнаружение работает; запуск сессии из UI не подключён"),
+                ("MMM", "Периодический розовый шум, уровни, позиции и контроль качества.", "Алгоритм и сценарий USB-захвата реализованы; запуск из UI не подключён"),
                 ("Sweep", "Свип, акустическая временная опора, clock drift и IR gate.", "Запуск измерения пока недоступен"),
             ),
         )
@@ -410,7 +410,7 @@ class AwaveSQMainWindow(QMainWindow):
         device_layout.addWidget(self.refresh_audio_devices_button)
         layout.addWidget(device_panel)
         self.audio_devices_detail_label = QLabel(
-            "Обнаружение USB-микрофонов и выходов пока не подключено."
+            "Обнаружение USB-микрофонов и выходов ещё не выполнено."
         )
         self.audio_devices_detail_label.setObjectName("muted")
         self.audio_devices_detail_label.setWordWrap(True)
@@ -541,7 +541,7 @@ class AwaveSQMainWindow(QMainWindow):
             f"USB mic: {len(microphones)} · Audio out: {len(outputs)}"
         )
         self.audio_status_label.setToolTip(
-            "Обнаружение завершено. Потоки не открыты; измерения ещё не запускаются."
+            "Обнаружение завершено. Потоки не открыты; запуск измерительной сессии из UI пока не подключён."
         )
         self._update_calibration_status()
 
