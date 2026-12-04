@@ -126,3 +126,12 @@ def test_export_payload_cannot_be_constructed_with_too_many_filters() -> None:
     filters = tuple(DspEqBand(100.0 + index, 0.0, 1.0) for index in range(2))
     with pytest.raises(ValueError, match="no filters were omitted"):
         DspEqCopyPasteExport("left", filters, 0.0, 1)
+
+
+def test_copy_paste_export_rejects_malformed_autoeq_filter_collection() -> None:
+    malformed = _result()
+    object.__setattr__(malformed, "filters", [object()])
+    with pytest.raises(TypeError, match="tuple of AutoEqFilter"):
+        BuildDspEqCopyPasteExport().execute(
+            channel_id="left", autoeq=malformed
+        )
