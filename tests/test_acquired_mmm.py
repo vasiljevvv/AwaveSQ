@@ -1,0 +1,88 @@
+from __future__ import annotations
+
+import numpy as np
+import pytest
+
+from awavesq.application.use_cases.audio_clock_monitor import AudioClockDiagnostics
+from awavesq.application.use_cases.mmm import AnalyzeAcquiredMmm, CreateMmmStimulus
+from awavesq.application.use_cases.periodic_acquisition import PeriodicAcquisitionResult
+from awavesq.core.audio_clock import (
+    AudioClockAlignment,
+    ClockDriftEstimate,
+    ClockTimelineEstimate,
+)
+from awavesq.domain.measurement import MmmSettings, MeasurementSettings, mmm_capture_duration_seconds
+
+
+def _alignment(valid: bool = True) -> AudioClockAlignment:
+    capture = ClockTimelineEstimate(
+        48_000, 48_000.0, 1_000_000_000.0, 0.01, 0.01, 21, 5.0, valid
+    )
+    playback = ClockTimelineEstimate(
+        48_000, 48_000.0, 1_000_000_000.0, 0.01, 0.01, 21, 5.0, valid
+    )
+    return AudioClockAlignment(
+        capture, playback, 0.0, 0.1 if valid else float("inf"), valid
+    )
+
+
+def _acquisition(samples: np.ndarray, *, alignment_valid: bool = True) -> PeriodicAcquisitionResult:
+    clock = ClockDriftEstimate(
+        48_000, 48_000.0, 0.0, 0.01, 21, 5.0, True
+    )
+    diagnostics = AudioClockDiagnostics(
+        capture=clock,
+        playback=clock,
+        comparison=None,
+        alignment=_alignment(alignment_valid),
+        rejected_capture_blocks=0,
+        rejected_playback_blocks=0,
+    )
+    return PeriodicAcquisitionResult(
+        measured_samples=samples,
+        pre_roll_samples=np.zeros(512, dtype=np.float32),
+        measured_first_frame_index=512,
+        capture_block_count=4,
+        playback_timing_block_count=20,
+        requested_duration_seconds=samples.size / 48_000,
+        actual_capture_duration_seconds=samples.size / 48_000,
+        sample_rate_hz=48_000,
+        clock_diagnostics=diagnostics,
+        capture_overflowed=False,
+        playback_underflowed=False,
+    )
+
+
+def test_acquired_mmm_reconstructs_reference_and_analyzes_measurement():
+    settings = MmmSettings(
+        acquisition=MeasurementSettings(sample_rate_hz=48_000, signal_level_dbfs=-12.0),
+        duration_seconds=mmm_capture_duration_seconds(48_000, 1024, 512, 3),
+        segment_length_samples=1024,
+        hop_length_samples=512,
+    )
+    stimulus = CreateMmmStimulus().execute(settings)
+    expected_reference = stimulus.periodic_samples[
+        (np.arange(2048, dtype=np.int64) + 512) % 1024
+    ]
+    acquisition = _acquisition(expected_reference.copy())
+
+    result = AnalyzeAcquiredMmm().execute(acquisition, stimulus, settings)
+
+    np.testing.assert_allclose(result.output_reference, expected_reference, atol=1e-6)
+    assert result.clock_alignment_uncertainty_samples == pytest.approx(0.1)
+    assert np.nanmedian(result.analysis.normalized_response_db) == pytest.approx(0.0, abs=1e-5)
+    assert not result.output_reference.flags.writeable
+
+
+def test_acquired_mmm_refuses_invalid_adc_dac_timeline_alignment():
+    settings = MmmSettings(
+        acquisition=MeasurementSettings(sample_rate_hz=48_000),
+        duration_seconds=mmm_capture_duration_seconds(48_000, 1024, 512, 3),
+        segment_length_samples=1024,
+        hop_length_samples=512,
+    )
+    stimulus = CreateMmmStimulus().execute(settings)
+    acquisition = _acquisition(np.ones(2048, dtype=np.float32), alignment_valid=False)
+
+    with pytest.raises(ValueError, match="not accurate enough"):
+        AnalyzeAcquiredMmm().execute(acquisition, stimulus, settings)
