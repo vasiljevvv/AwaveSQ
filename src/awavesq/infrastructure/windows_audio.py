@@ -480,7 +480,7 @@ class WindowsAudioBackend:
         elif not any("USB PnP name matches: 1" in line for line in lines):
             lines.append("Reason: no unique PortAudio WASAPI-to-PnP name match was found.")
         lines.append("Serial numbers and full PnP instance IDs are intentionally omitted.")
-        return "\\n".join(lines)
+        return "\n".join(lines)
 
     def list_microphones(self) -> tuple[UsbMicrophoneDescriptor, ...]:
         devices, hostapis = self._devices()
