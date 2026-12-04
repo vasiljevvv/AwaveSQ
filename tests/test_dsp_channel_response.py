@@ -236,3 +236,23 @@ def test_all_pass_analytic_group_delay_is_positive_and_matches_phase_derivative(
     analytic = cascade_group_delay_ms([section], frequencies, sample_rate)
     np.testing.assert_allclose(analytic[2:-2], numerical[2:-2], atol=2e-6)
     assert np.max(analytic) > 0.0
+
+
+
+@pytest.mark.parametrize("delay_ms", [-0.001, 15.000001, 100.0])
+def test_channel_transfer_controls_enforce_a10d_delay_ceiling(delay_ms: float) -> None:
+    with pytest.raises(ValueError, match="0..15 ms"):
+        apply_channel_controls(
+            np.ones(3, dtype=np.complex128),
+            np.array([100.0, 200.0, 300.0]),
+            sample_rate_hz=48_000,
+            delay_ms=delay_ms,
+        )
+
+
+@pytest.mark.parametrize("delay_ms", [-0.001, 15.000001, 100.0])
+def test_analytic_group_delay_enforces_a10d_delay_ceiling(delay_ms: float) -> None:
+    with pytest.raises(ValueError, match="0..15 ms"):
+        cascade_group_delay_ms(
+            (), np.array([100.0, 200.0, 300.0]), 48_000, delay_ms=delay_ms
+        )
