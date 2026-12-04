@@ -16,6 +16,23 @@ from awavesq.core.sweep import (
 from awavesq.domain.measurement import SweepSettings
 
 
+def apply_microphone_calibration(
+    analysis: SweepAnalysis,
+    calibration: CalibrationCurve,
+) -> SweepAnalysis:
+    """Correct Sweep magnitude only; microphone phase calibration is not inferred."""
+    correction = calibration.correction_at(analysis.frequencies_hz)
+    valid = np.isfinite(correction) & np.isfinite(analysis.magnitude_db)
+    calibrated_magnitude = np.full(analysis.magnitude_db.shape, np.nan, dtype=np.float64)
+    calibrated_magnitude[valid] = analysis.magnitude_db[valid] + correction[valid]
+    return replace(
+        analysis,
+        magnitude_db=calibrated_magnitude,
+        magnitude_valid_mask=valid,
+        calibration_source=calibration.source or "selected microphone calibration",
+    )
+
+
 class CreateSweepStimulus:
     """Create the playback signal without coupling the application to audio I/O."""
 
@@ -62,13 +79,4 @@ class AnalyzeSweep:
         )
         if calibration is None:
             return analysis
-        correction = calibration.correction_at(analysis.frequencies_hz)
-        valid = np.isfinite(correction) & np.isfinite(analysis.magnitude_db)
-        calibrated_magnitude = np.full(analysis.magnitude_db.shape, np.nan, dtype=np.float64)
-        calibrated_magnitude[valid] = analysis.magnitude_db[valid] + correction[valid]
-        return replace(
-            analysis,
-            magnitude_db=calibrated_magnitude,
-            magnitude_valid_mask=valid,
-            calibration_source=calibration.source or "selected microphone calibration",
-        )
+        return apply_microphone_calibration(analysis, calibration)
