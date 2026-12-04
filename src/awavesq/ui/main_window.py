@@ -490,23 +490,6 @@ class AwaveSQMainWindow(QMainWindow):
         impulse_values = np.asarray(result.impulse_response, dtype=np.float64)
         impulse_valid = np.isfinite(impulse_time_ms) & np.isfinite(impulse_values)
         if impulse_time_ms.size >= 2 and np.count_nonzero(impulse_valid) >= 2:
-            valid_times = impulse_time_ms[impulse_valid]
-            valid_values = impulse_values[impulse_valid]
-            x_min, x_max = float(valid_times[0]), float(valid_times[-1])
-            if x_max <= x_min:
-                x_max = x_min + 1e-6
-            y_min, y_max = float(np.min(valid_values)), float(np.max(valid_values))
-            y_span = max(y_max - y_min, 1e-9)
-            padding = y_span * 0.08
-            y_low, y_high = y_min - padding, y_max + padding
-            x_ticks = tuple(
-                (float(value), f"{value:.2f}")
-                for value in np.linspace(x_min, x_max, 6)
-            )
-            y_ticks = tuple(
-                (float(value), f"{value:.3g}")
-                for value in np.linspace(y_low, y_high, 5)
-            )
             impulse_trace = XYTrace(
                 label=f"{label} — IR",
                 x_values=tuple(impulse_time_ms),
