@@ -511,11 +511,17 @@ class AwaveSQMainWindow(QMainWindow):
             else np.isfinite(result.phase_rad)
         )
         phase_degrees = np.degrees(np.asarray(result.phase_rad, dtype=np.float64))
+        phase_plot_valid = phase_valid.copy() & np.isfinite(phase_degrees)
+        # Wrapped phase is discontinuous at +/-180 degrees. Break the plotted
+        # polyline on both sides of each wrap instead of drawing a false diagonal.
+        wrap_indices = np.flatnonzero(np.abs(np.diff(phase_degrees)) > 180.0)
+        phase_plot_valid[wrap_indices] = False
+        phase_plot_valid[wrap_indices + 1] = False
         phase_trace = XYTrace(
             label=f"{label} — фаза",
             x_values=tuple(result.frequencies_hz),
             y_values=tuple(phase_degrees),
-            valid_mask=tuple(phase_valid & np.isfinite(phase_degrees)),
+            valid_mask=tuple(phase_plot_valid),
             color="#a78bfa",
         )
         self.phase_plot.set_traces((*self.phase_plot.traces, phase_trace))
