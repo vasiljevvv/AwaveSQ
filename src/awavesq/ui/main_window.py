@@ -816,7 +816,15 @@ class AwaveSQMainWindow(QMainWindow):
                     outputs = output_port.list_outputs()
                 except Exception as exc:
                     output_error = f"{type(exc).__name__}: {exc}"
-            return microphones, outputs, microphone_error, output_error
+            microphone_diagnostic = None
+            if not microphones and not microphone_error and not cancel_event.is_set():
+                diagnose = getattr(microphone_port, "diagnose_microphone_discovery", None)
+                if callable(diagnose):
+                    try:
+                        microphone_diagnostic = diagnose()
+                    except Exception as exc:
+                        microphone_diagnostic = f"{type(exc).__name__}: {exc}"
+            return microphones, outputs, microphone_error, output_error, microphone_diagnostic
 
         task = MeasurementTask(discover, parent=self)
         self._audio_discovery_task = task
@@ -837,10 +845,12 @@ class AwaveSQMainWindow(QMainWindow):
         self.audio_status_label.setText("Audio I/O: ошибка обнаружения")
 
     def _apply_audio_device_discovery(self, result: object) -> None:
-        microphones, outputs, microphone_error, output_error = result
+        microphones, outputs, microphone_error, output_error, microphone_diagnostic = result
         self._known_microphones = microphones
         self._known_outputs = outputs
-        self._render_audio_device_discovery(microphone_error, output_error)
+        self._render_audio_device_discovery(
+            microphone_error, output_error, microphone_diagnostic
+        )
 
     def _refresh_audio_devices(self) -> None:
         """Synchronous refresh retained for deterministic callers and tests."""
@@ -865,9 +875,21 @@ class AwaveSQMainWindow(QMainWindow):
             self._known_outputs = self._audio_output_port.list_outputs()
         except Exception as exc:
             output_error = f"{type(exc).__name__}: {exc}"
-        self._render_audio_device_discovery(microphone_error, output_error)
+        microphone_diagnostic = None
+        if not self._known_microphones and not microphone_error:
+            diagnose = getattr(self._usb_microphone_port, "diagnose_microphone_discovery", None)
+            if callable(diagnose):
+                try:
+                    microphone_diagnostic = diagnose()
+                except Exception as exc:
+                    microphone_diagnostic = f"{type(exc).__name__}: {exc}"
+        self._render_audio_device_discovery(
+            microphone_error, output_error, microphone_diagnostic
+        )
 
-    def _render_audio_device_discovery(self, microphone_error, output_error) -> None:
+    def _render_audio_device_discovery(
+        self, microphone_error, output_error, microphone_diagnostic=None
+    ) -> None:
         """Update widgets from completed discovery results; called only on GUI thread."""
         self.usb_microphone_combo.clear()
         self.audio_output_combo.clear()
@@ -919,6 +941,11 @@ class AwaveSQMainWindow(QMainWindow):
         ]
         if microphone_error:
             details.append(f"Ошибка обнаружения микрофона: {microphone_error}")
+        if microphone_diagnostic:
+            details.append("Микрофон не прошёл проверку; подробности доступны в подсказке.")
+            self.audio_devices_detail_label.setToolTip(microphone_diagnostic)
+        else:
+            self.audio_devices_detail_label.setToolTip("")
         if output_error:
             details.append(f"Ошибка обнаружения выхода: {output_error}")
         if not microphone_error:
