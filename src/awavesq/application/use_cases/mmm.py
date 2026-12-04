@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import hashlib
 
 import numpy as np
 
@@ -312,6 +313,14 @@ class AnalyzeAcquiredMmm:
             raise ValueError("MMM settings sample rate does not match the USB acquisition.")
         if stimulus.sample_rate_hz != acquisition.sample_rate_hz:
             raise ValueError("MMM stimulus sample rate does not match the USB acquisition.")
+        stimulus_digest = hashlib.sha256(
+            np.asarray(stimulus.periodic_samples, dtype=np.float32).tobytes()
+        ).hexdigest()
+        if (
+            acquisition.periodic_stimulus_sha256 != stimulus_digest
+            or acquisition.periodic_stimulus_samples != stimulus.periodic_samples.size
+        ):
+            raise ValueError("MMM stimulus does not match the exact periodic signal played during acquisition.")
         expected_frames = int(
             np.ceil(stimulus.measurement_duration_seconds * acquisition.sample_rate_hz)
         )
