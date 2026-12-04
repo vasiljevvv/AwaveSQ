@@ -1298,7 +1298,8 @@ class AwaveSQMainWindow(QMainWindow):
                 else f"unassigned-{reference_side}"
             )
             timing_reference_id = (
-                f"{output_device_id}:marker-channel:{marker_channel}:speaker:{reference_identity}"
+                f"{output_device_id}:marker-channel:{marker_channel}:speaker:{reference_speaker_id}"
+                if reference_speaker_id is not None else None
             )
             session_context = (
                 output_device_id,
@@ -1315,7 +1316,11 @@ class AwaveSQMainWindow(QMainWindow):
             self.sweep_session_hint.setText(
                 f"Текущая сессия {timing_session_id[:8]}… · опорный динамик: "
                 f"{reference_speaker_name} · маркерный канал: {marker_channel + 1}. "
-                "Не перемещайте микрофон до завершения серии."
+                + (
+                    "Опорный динамик не привязан к конфигурации: фазовое согласование будет недоступно. "
+                    if reference_speaker_id is None else ""
+                )
+                + "Не перемещайте микрофон до завершения серии."
             )
 
         def operation(cancel_event):
@@ -1553,6 +1558,7 @@ class AwaveSQMainWindow(QMainWindow):
                     "reference_speaker_id": result.get("reference_speaker_id"),
                     "reference_speaker_name": reference_speaker_name,
                     "reference_side": result.get("reference_side"),
+                    "reference_identity_verified": result.get("reference_speaker_id") is not None,
                     "marker_channel": result.get("marker_channel"),
                     "sweep_channel": result.get("sweep_channel"),
                     "timing_reference_id": result.get("timing_reference_id"),
@@ -1599,6 +1605,7 @@ class AwaveSQMainWindow(QMainWindow):
                         "measured_speaker_name": speaker_name,
                         "reference_speaker_id": result.get("reference_speaker_id"),
                         "reference_speaker_name": reference_speaker_name,
+                        "reference_identity_verified": result.get("reference_speaker_id") is not None,
                         "marker_channel": result.get("marker_channel"),
                         "sweep_channel": result.get("sweep_channel"),
                         "timing_reference_id": result.get("timing_reference_id"),
@@ -1830,6 +1837,7 @@ class AwaveSQMainWindow(QMainWindow):
             "measured_speaker_name": measured_speaker_name,
             "reference_speaker_id": reference_speaker_id,
             "reference_speaker_name": reference_speaker_name,
+            "reference_identity_verified": reference_speaker_id is not None,
             "marker_channel": marker_channel,
             "sweep_channel": sweep_channel,
             "frequency_columns": [
