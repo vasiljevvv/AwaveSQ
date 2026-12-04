@@ -9,6 +9,7 @@ from typing import Any
 from awavesq.domain.dsp import (
     DspAllPassBand,
     DspChannelConfig,
+    DspCrossoverFilter,
     DspEqBand,
     DspProfile,
     DspShelfBand,
@@ -45,6 +46,25 @@ def _require_object(value: object, field: str) -> dict[str, Any]:
     if not isinstance(value, dict):
         raise ValueError(f"{field} must be a JSON object.")
     return value
+
+
+def _parse_crossover(value: object, field: str, expected_type: str) -> DspCrossoverFilter | None:
+    if value is None:
+        return None
+    crossover = _require_object(value, field)
+    filter_type = _require_string(crossover.get("filter_type"), f"{field}.filter_type")
+    if filter_type != expected_type:
+        raise ValueError(f"{field}.filter_type must be {expected_type}.")
+    alignment = _require_string(crossover.get("alignment", "butterworth"), f"{field}.alignment")
+    slope = crossover.get("slope_db_oct", 24)
+    if isinstance(slope, bool) or not isinstance(slope, int):
+        raise ValueError(f"{field}.slope_db_oct must be an integer.")
+    return DspCrossoverFilter(
+        filter_type=filter_type,
+        frequency_hz=_require_number(crossover.get("frequency_hz"), f"{field}.frequency_hz"),
+        alignment=alignment,
+        slope_db_oct=slope,
+    )
 
 
 def profile_from_dict(payload: dict[str, Any]) -> DspProfile:
@@ -120,6 +140,8 @@ def profile_from_dict(payload: dict[str, Any]) -> DspProfile:
                     eq_bands=tuple(bands),
                     shelf_bands=tuple(shelves),
                     all_pass_bands=tuple(all_pass_bands),
+                    high_pass=_parse_crossover(channel.get("high_pass"), f"channels[{index}].high_pass", "high_pass"),
+                    low_pass=_parse_crossover(channel.get("low_pass"), f"channels[{index}].low_pass", "low_pass"),
                     phase_rotation_deg=_require_number(
                         channel.get("phase_rotation_deg", 0.0), "phase_rotation_deg"
                     ),
