@@ -379,8 +379,8 @@ class AwaveSQMainWindow(QMainWindow):
             "Нет результата MMM. График отображает только переданные результаты анализа."
         )
         self.analysis_quality_label.setObjectName("muted")
-        self.analysis_quality_label.setWordWrap(False)
-        self.analysis_quality_label.setMaximumHeight(24)
+        self.analysis_quality_label.setWordWrap(True)
+        self.analysis_quality_label.setMaximumHeight(38)
         layout.addWidget(self.analysis_quality_label)
 
         graph_toolbar = QHBoxLayout()
