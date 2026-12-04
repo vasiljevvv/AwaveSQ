@@ -164,7 +164,9 @@ class AwaveSQMainWindow(QMainWindow):
         header.addWidget(self.dsp_status_label)
         self.agent_status_widget: AgentStatusWidget | None = None
         if sys.platform == "win32":
-            # Do not launch PowerShell/network/model setup during ordinary app startup.\n            # The user can start it explicitly with the widget's Retry action.\n            self.agent_status_widget = AgentStatusWidget(self, auto_start=False)
+            # Do not launch PowerShell/network/model setup during ordinary app startup.
+            # The user can start it explicitly with the widget's Retry action.
+            self.agent_status_widget = AgentStatusWidget(self, auto_start=False)
             header.addWidget(self.agent_status_widget)
 
         self.new_button = QPushButton("Новый проект")
