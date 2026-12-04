@@ -111,14 +111,14 @@ class AwaveSQMainWindow(QMainWindow):
         self._measurement_task: MeasurementTask | None = None
 
         self.setWindowTitle("AwaveSQ")
-        self.setMinimumSize(1080, 700)
-        self.resize(1280, 820)
+        self.setMinimumSize(900, 600)
+        self.resize(1280, 800)
 
         central = QWidget()
         self.setCentralWidget(central)
         root = QVBoxLayout(central)
-        root.setContentsMargins(18, 16, 18, 18)
-        root.setSpacing(14)
+        root.setContentsMargins(8, 6, 8, 6)
+        root.setSpacing(6)
 
         header = QHBoxLayout()
         brand = QVBoxLayout()
@@ -159,10 +159,10 @@ class AwaveSQMainWindow(QMainWindow):
         root.addLayout(header)
 
         body = QHBoxLayout()
-        body.setSpacing(14)
+        body.setSpacing(7)
         self.navigation = QListWidget()
         self.navigation.setObjectName("navigation")
-        self.navigation.setFixedWidth(190)
+        self.navigation.setFixedWidth(142)
         self.navigation.addItems(
             [
                 "Обзор",
@@ -295,6 +295,7 @@ class AwaveSQMainWindow(QMainWindow):
 
     def _update_inspector(self, page_index: int) -> None:
         """Update contextual help without owning workspace or measurement state."""
+        self.inspector_dock.setVisible(page_index != 2)
         summaries = {
             0: ("Обзор проекта", "Состояние проекта, количество данных и общие предупреждения."),
             1: ("Измерительное оборудование", "Выбранные устройства, маршрутизация, уровни и калибровка появятся здесь после подключения audio I/O."),
@@ -364,16 +365,13 @@ class AwaveSQMainWindow(QMainWindow):
     def _build_analysis_page(self) -> QWidget:
         page = QWidget()
         layout = QVBoxLayout(page)
-        layout.setContentsMargins(20, 18, 20, 20)
-        layout.setSpacing(10)
+        layout.setContentsMargins(7, 5, 7, 6)
+        layout.setSpacing(5)
 
         heading = QLabel("Анализ")
         heading.setObjectName("pageTitle")
-        description = QLabel(
-            "Сравнение измерений, фазы, импульсной характеристики и достоверности данных."
-        )
+        description = QLabel("АЧХ · фаза · импульсная характеристика")
         description.setObjectName("muted")
-        description.setWordWrap(True)
         layout.addWidget(heading)
         layout.addWidget(description)
 
@@ -381,9 +379,28 @@ class AwaveSQMainWindow(QMainWindow):
             "Нет результата MMM. График отображает только переданные результаты анализа."
         )
         self.analysis_quality_label.setObjectName("muted")
-        self.analysis_quality_label.setWordWrap(True)
+        self.analysis_quality_label.setWordWrap(False)
+        self.analysis_quality_label.setMaximumHeight(24)
         layout.addWidget(self.analysis_quality_label)
+
+        graph_toolbar = QHBoxLayout()
+        graph_toolbar.setContentsMargins(0, 0, 0, 0)
+        graph_toolbar.setSpacing(5)
+        self.analysis_autoscale_button = QPushButton("Автомасштаб dB")
+        self.analysis_autoscale_button.setObjectName("analysisAutoscaleButton")
+        self.analysis_reset_button = QPushButton("Сброс масштаба")
+        self.analysis_reset_button.setObjectName("analysisResetButton")
+        graph_hint = QLabel("Колесо: X · Shift+колесо: Y · двойной щелчок: сброс")
+        graph_hint.setObjectName("muted")
+        graph_toolbar.addWidget(self.analysis_autoscale_button)
+        graph_toolbar.addWidget(self.analysis_reset_button)
+        graph_toolbar.addStretch(1)
+        graph_toolbar.addWidget(graph_hint)
+        layout.addLayout(graph_toolbar)
+
         self.analysis_tabs = QTabWidget()
+        self.analysis_tabs.setDocumentMode(True)
+        self.analysis_tabs.setMovable(False)
         self.analysis_plot = FrequencyResponsePlot()
         self.phase_plot = XYPlot(
             x_label="Частота, Гц",
@@ -407,7 +424,14 @@ class AwaveSQMainWindow(QMainWindow):
         self.analysis_tabs.addTab(self.phase_plot, "Фаза")
         self.analysis_tabs.addTab(self.impulse_plot, "Импульсная")
         layout.addWidget(self.analysis_tabs, 1)
+        self.analysis_autoscale_button.clicked.connect(self.analysis_plot.autoscale_level)
+        self.analysis_reset_button.clicked.connect(self._reset_analysis_view)
         return page
+
+    def _reset_analysis_view(self) -> None:
+        self.analysis_plot.reset_view()
+        self.phase_plot.reset_view()
+        self.impulse_plot.reset_view()
 
     def display_mmm_result(
         self,
