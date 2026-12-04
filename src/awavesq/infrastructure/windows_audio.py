@@ -160,16 +160,36 @@ def _normalise_name(value: str) -> str:
     return " ".join(value.casefold().split())
 
 
+@dataclass(frozen=True, slots=True)
+class CaptureStreamDiagnostics:
+    """Cumulative callback losses; remains readable even if no later block arrives."""
+
+    dropped_blocks: int = 0
+    dropped_frames: int = 0
+    malformed_blocks: int = 0
+
+
 class _CaptureStream:
     def __init__(
         self, stream: Any, channel_count: int, selected_channel: int,
         callback_blocks: queue.Queue[AudioCaptureBlock] | None = None,
+        callback_counters: dict[str, int] | None = None,
     ) -> None:
         self._stream = stream
         self._channel_count = channel_count
         self._selected_channel = selected_channel
         self._callback_blocks = callback_blocks
+        self._callback_counters = callback_counters if callback_counters is not None else {}
         self._closed = False
+
+    @property
+    def diagnostics(self) -> CaptureStreamDiagnostics:
+        """Return cumulative callback loss counters, including an unreported tail loss."""
+        return CaptureStreamDiagnostics(
+            dropped_blocks=self._callback_counters.get("dropped_blocks", 0),
+            dropped_frames=self._callback_counters.get("dropped_frames", 0),
+            malformed_blocks=self._callback_counters.get("malformed_blocks", 0),
+        )
 
     def read_block(self, timeout_seconds: float = 5.0) -> AudioCaptureBlock:
         if self._closed:
@@ -447,6 +467,7 @@ class WindowsAudioBackend:
         callback_blocks: queue.Queue[AudioCaptureBlock] = queue.Queue(maxsize=128)
         frame_index = 0
         dropped_callback_block = False
+        callback_counters = {"dropped_blocks": 0, "dropped_frames": 0, "malformed_blocks": 0}
 
         def capture_callback(indata: Any, frames: int, timing: Any, status: Any) -> None:
             nonlocal frame_index, dropped_callback_block
@@ -454,6 +475,8 @@ class WindowsAudioBackend:
             frame_index += int(frames)
             raw = np.frombuffer(indata, dtype=np.float32)
             if raw.size != int(frames) * channel_count:
+                callback_counters["malformed_blocks"] += 1
+                callback_counters["dropped_frames"] += int(frames)
                 dropped_callback_block = True
                 return
             mono = raw.reshape(int(frames), channel_count)[:, channel].copy()
@@ -471,6 +494,8 @@ class WindowsAudioBackend:
                 callback_blocks.put_nowait(block)
                 dropped_callback_block = False
             except queue.Full:
+                callback_counters["dropped_blocks"] += 1
+                callback_counters["dropped_frames"] += int(frames)
                 dropped_callback_block = True
 
         stream = self._audio.RawInputStream(
@@ -487,7 +512,9 @@ class WindowsAudioBackend:
         except Exception:
             stream.close()
             raise
-        return _CaptureStream(stream, channel_count, channel, callback_blocks)
+        return _CaptureStream(
+            stream, channel_count, channel, callback_blocks, callback_counters
+        )
 
     def open_playback(
         self,
