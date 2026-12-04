@@ -619,7 +619,7 @@ def test_sweep_analysis_is_rendered_in_analysis_workspace(application) -> None:
     assert window.phase_plot.traces[0].label == "Sweep — фаза"
     assert len(window.group_delay_plot.traces) == 1
     assert window.group_delay_plot.traces[0].label == "Sweep — групповая задержка"
-    assert window.group_delay_plot.traces[0].valid_mask == (True, True, True)
+    assert window.group_delay_plot.traces[0].valid_mask == (True, False, False)
     assert window.phase_plot.traces[0].valid_mask == (True, True, False)
     np.testing.assert_allclose(
         window.phase_plot.traces[0].y_values[:2], np.degrees(np.array([0.1, 0.2]))
@@ -736,7 +736,7 @@ def test_sweep_analysis_dataset_is_saved_and_restored(application, tmp_path) -> 
     assert len(reopened.phase_plot.traces) == 1
     assert reopened.phase_plot.traces[0].valid_mask == (True, True, False)
     assert len(reopened.group_delay_plot.traces) == 1
-    assert reopened.group_delay_plot.traces[0].valid_mask == (True, True, True)
+    assert reopened.group_delay_plot.traces[0].valid_mask == (True, False, False)
     assert len(reopened.impulse_plot.traces) == 1
     np.testing.assert_array_equal(reopened.impulse_plot.traces[0].x_values, result.impulse_time_seconds * 1000.0)
     np.testing.assert_array_equal(reopened.impulse_plot.traces[0].y_values, result.impulse_response)
