@@ -271,6 +271,8 @@ def test_mmm_quality_arrays_are_read_only() -> None:
     )
     with pytest.raises(ValueError):
         quality.temporal_coherence[0] = 0.0
+    with pytest.raises(ValueError):
+        quality.coherence_valid_mask[0] = False
 
 
 def test_mmm_keeps_unexcited_frequency_bins_invalid() -> None:
