@@ -25,9 +25,10 @@ The operator must establish a safe listening level before the test and keep exte
 
 ## MMM and Sweep
 
-The common level search establishes a conservative test-signal range. The actual MMM and Sweep acquisition paths must still run their own mode-specific level checks:
-- MMM continuously monitors periodic-noise capture level and stream integrity throughout the moving-microphone run.
-- Sweep validates the selected sweep amplitude and checks the complete impulse-response capture for clipping and sufficient SNR.
+The common level search establishes a conservative test-signal range. The actual MMM and Sweep acquisition paths now perform their own capture-domain level monitoring:
+- MMM accumulates peak/RMS, headroom and near-clipping statistics over the exact accepted ADC samples. Any full-scale/clipped sample aborts the moving-microphone run; the playback level is not changed mid-run.
+- Sweep performs the same statistics over the full stimulus response plus requested acoustic post-roll. Any clipped ADC sample rejects the recording before analysis.
+- Both result types retain immutable level metrics, including peak and RMS dBFS, headroom, clipped-sample fraction and near-clipping fraction. This monitor does not claim SNR on its own; the ambient-noise preflight remains a separate requirement.
 
 The desktop preparation action now runs Auto Level Setup together with the acoustic routing/noise validation. Each adaptive attempt repeats the quiet baseline so the active response is compared against a current background capture. The workflow still requires physical validation with the Eversolo EM-01, other supported USB microphones, Windows WASAPI and the actual DSP chain before hardware-gain support or universal thresholds can be claimed.
 
