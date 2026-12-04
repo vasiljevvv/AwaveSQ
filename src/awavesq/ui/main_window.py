@@ -16,7 +16,7 @@ from uuid import uuid4
 import numpy as np
 
 from PySide6.QtCore import Qt, QRectF, QTimer
-from PySide6.QtGui import QColor, QPainter, QPen, QBrush
+from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QCheckBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout, QLineEdit, QSpinBox,
@@ -2865,8 +2865,6 @@ class VehicleLayout(QWidget):
         del event
         from PySide6.QtGui import QPainterPath, QLinearGradient, QRadialGradient
         from PySide6.QtCore import QPointF
-        import math
-
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         painter.setRenderHint(QPainter.RenderHint.TextAntialiasing)
@@ -2920,8 +2918,11 @@ class VehicleLayout(QWidget):
         painter.setPen(QPen(QColor("#a8bdd1"), 1.2))
         painter.setBrush(QColor("#344b64"))
         hood = QPainterPath()
-        hood.moveTo(-79, -174); hood.cubicTo(-48, -192, 48, -192, 79, -174)
-        hood.lineTo(88, -119); hood.cubicTo(50, -106, -50, -106, -88, -119); hood.closeSubpath()
+        hood.moveTo(-79, -174)
+        hood.cubicTo(-48, -192, 48, -192, 79, -174)
+        hood.lineTo(88, -119)
+        hood.cubicTo(50, -106, -50, -106, -88, -119)
+        hood.closeSubpath()
         painter.drawPath(hood)
         glass = QLinearGradient(-80, -110, 80, 85)
         glass.setColorAt(0, QColor("#142d43"))
@@ -2929,7 +2930,8 @@ class VehicleLayout(QWidget):
         glass.setColorAt(1, QColor("#142638"))
         painter.setBrush(glass)
         cabin = QPainterPath()
-        cabin.moveTo(-87, -108); cabin.cubicTo(-77, -65, -75, 58, -83, 106)
+        cabin.moveTo(-87, -108)
+        cabin.cubicTo(-77, -65, -75, 58, -83, 106)
         cabin.cubicTo(-53, 124, 53, 124, 83, 106)
         cabin.cubicTo(75, 58, 77, -65, 87, -108)
         cabin.cubicTo(49, -126, -49, -126, -87, -108)
@@ -2954,7 +2956,7 @@ class VehicleLayout(QWidget):
 
         # Speaker locations are projected over the cabin/body.
         painter.resetTransform()
-        for position, side, nx, ny, label in self._SLOTS:
+        for position, side, _nx, _ny, label in self._SLOTS:
             x, y = self._slot_point(position, side)
             row = self._row_for(position, side)
             active = bool(row and row.enabled.isChecked())
