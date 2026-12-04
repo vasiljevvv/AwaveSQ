@@ -60,6 +60,26 @@ def test_frequency_response_plot_accepts_trace_and_preserves_invalid_gaps(applic
     plot.close()
 
 
+def test_frequency_trace_copies_mutable_input_sequences() -> None:
+    frequencies = [20.0, 40.0]
+    levels = [0.0, 1.0]
+    validity = [True, True]
+    trace = FrequencyTrace(
+        label="Copied",
+        frequency_hz=frequencies,
+        level_db=levels,
+        valid_mask=validity,
+    )
+
+    frequencies[0] = 100.0
+    levels[0] = 99.0
+    validity[0] = False
+
+    assert trace.frequency_hz == (20.0, 40.0)
+    assert trace.level_db == (0.0, 1.0)
+    assert trace.valid_mask == (True, True)
+
+
 def test_frequency_trace_rejects_non_monotonic_frequency_axis() -> None:
     with pytest.raises(ValueError, match="increasing"):
         FrequencyTrace(
