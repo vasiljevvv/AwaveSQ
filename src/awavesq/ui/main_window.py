@@ -478,13 +478,14 @@ class AwaveSQMainWindow(QMainWindow):
             else np.isfinite(result.phase_rad)
         )
         phase_degrees = np.degrees(np.asarray(result.phase_rad, dtype=np.float64))
-        self.phase_plot.set_traces((XYTrace(
+        phase_trace = XYTrace(
             label=f"{label} — фаза",
             x_values=tuple(result.frequencies_hz),
             y_values=tuple(phase_degrees),
             valid_mask=tuple(phase_valid & np.isfinite(phase_degrees)),
             color="#a78bfa",
-        ),))
+        )
+        self.phase_plot.set_traces((*self.phase_plot.traces, phase_trace))
         impulse_time_ms = np.asarray(result.impulse_time_seconds, dtype=np.float64) * 1000.0
         impulse_values = np.asarray(result.impulse_response, dtype=np.float64)
         impulse_valid = np.isfinite(impulse_time_ms) & np.isfinite(impulse_values)
@@ -506,25 +507,37 @@ class AwaveSQMainWindow(QMainWindow):
                 (float(value), f"{value:.3g}")
                 for value in np.linspace(y_low, y_high, 5)
             )
-            self.impulse_plot.set_ranges(
-                (x_min, x_max), (y_low, y_high), x_ticks=x_ticks, y_ticks=y_ticks
-            )
-            self.impulse_plot.set_traces((XYTrace(
+            impulse_trace = XYTrace(
                 label=f"{label} — IR",
                 x_values=tuple(impulse_time_ms),
                 y_values=tuple(impulse_values),
                 valid_mask=tuple(impulse_valid),
                 color="#4ade80",
-            ),))
+            )
+            all_impulse_traces = (*self.impulse_plot.traces, impulse_trace)
+            all_times = [
+                value for item in all_impulse_traces
+                for value, valid in zip(item.x_values, item.valid_mask, strict=True) if valid
+            ]
+            all_amplitudes = [
+                value for item in all_impulse_traces
+                for value, valid in zip(item.y_values, item.valid_mask, strict=True) if valid
+            ]
+            x_min, x_max = min(all_times), max(all_times)
+            y_min, y_max = min(all_amplitudes), max(all_amplitudes)
+            y_padding = max((y_max - y_min) * 0.08, 1e-9)
+            y_low, y_high = y_min - y_padding, y_max + y_padding
+            self.impulse_plot.set_ranges(
+                (x_min, x_max), (y_low, y_high),
+                x_ticks=tuple((float(value), f"{value:.2f}") for value in np.linspace(x_min, x_max, 6)),
+                y_ticks=tuple((float(value), f"{value:.3g}") for value in np.linspace(y_low, y_high, 5)),
+            )
+            self.impulse_plot.set_traces(all_impulse_traces)
         else:
             self.impulse_plot.set_traces(())
         valid_count = int(np.count_nonzero(valid_mask))
         total_count = int(valid_mask.size)
-        phase_count = (
-            int(np.count_nonzero(result.phase_valid_mask))
-            if result.phase_valid_mask is not None
-            else 0
-        )
+        phase_count = int(np.count_nonzero(phase_valid & np.isfinite(phase_degrees)))
         self.analysis_quality_label.setText(
             f"Sweep: валидные точки АЧХ {valid_count}/{total_count}; "
             f"валидные точки фазы {phase_count}/{total_count}; "
