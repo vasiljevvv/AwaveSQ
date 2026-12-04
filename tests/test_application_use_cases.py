@@ -176,3 +176,29 @@ def test_mmm_result_rejects_inconsistent_coherence_and_quality_metadata() -> Non
     wrong_response_mask = np.zeros_like(result.valid_mask)
     with pytest.raises(ValueError, match="validity mask"):
         replace(result, valid_mask=wrong_response_mask)
+
+
+def test_mmm_calibration_range_is_carried_into_validity_mask() -> None:
+    from awavesq.core.calibration import CalibrationCurve
+
+    rng = np.random.default_rng(20261211)
+    reference = rng.normal(0.0, 0.1, 48_000 * 2)
+    calibration = CalibrationCurve(
+        np.array([100.0, 1_000.0, 10_000.0]),
+        np.array([0.0, 0.5, 1.0]),
+        source="synthetic limited-range calibration",
+    )
+    result = AnalyzeMmm().execute(
+        0.5 * reference,
+        reference,
+        MmmSettings(segment_length_samples=4_096, hop_length_samples=2_048),
+        calibration=calibration,
+    )
+    outside_calibration = (
+        (result.frequencies_hz < 100.0)
+        | (result.frequencies_hz > 10_000.0)
+    )
+    assert np.count_nonzero(outside_calibration) > 0
+    assert not result.valid_mask[outside_calibration].any()
+    assert np.isnan(result.normalized_response_db[outside_calibration]).all()
+    assert result.valid_mask.any()
