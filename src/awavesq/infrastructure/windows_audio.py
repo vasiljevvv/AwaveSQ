@@ -246,12 +246,15 @@ class WindowsAudioBackend:
             return False
         return "wasapi" in str(hostapis[hostapi_index].get("name", "")).casefold()
 
-    def _supports_input(self, index: int, channels: int) -> tuple[int, ...]:
+    def _supports_input(
+        self, index: int, channels: int, *, extra_settings: Any | None = None
+    ) -> tuple[int, ...]:
         supported: list[int] = []
         for rate in _PROBE_RATES:
             try:
                 self._audio.check_input_settings(
-                    device=index, channels=channels, dtype="float32", samplerate=rate
+                    device=index, channels=channels, dtype="float32", samplerate=rate,
+                    **({"extra_settings": extra_settings} if extra_settings is not None else {}),
                 )
             except Exception:
                 continue
@@ -318,14 +321,27 @@ class WindowsAudioBackend:
             selected_channels = profile.channels if profile is not None else min(channels, 2)
             if channels < selected_channels:
                 continue
-            probed_rates = self._supports_input(index, selected_channels)
-            # EM-01 contains a fixed 24-bit/48-kHz ADC. WASAPI shared mode can
-            # expose Windows-resampled rates; never advertise those as native.
-            rates = (
-                (profile.native_sample_rate_hz,)
-                if profile is not None and profile.native_sample_rate_hz in probed_rates
-                else probed_rates if profile is None else ()
-            )
+            exclusive_supported: bool | None = None
+            if profile is not None:
+                # Windows shared mode may resample even when PortAudio accepts
+                # 48 kHz. Probe WASAPI exclusive mode before treating it as the
+                # EM-01's native ADC rate.
+                try:
+                    exclusive_settings = self._audio.WasapiSettings(exclusive=True)
+                    exclusive_rates = self._supports_input(
+                        index, selected_channels, extra_settings=exclusive_settings
+                    )
+                    exclusive_supported = profile.native_sample_rate_hz in exclusive_rates
+                except Exception:
+                    exclusive_supported = False
+                shared_rates = self._supports_input(index, selected_channels)
+                rates = (
+                    (profile.native_sample_rate_hz,)
+                    if profile.native_sample_rate_hz in shared_rates
+                    else ()
+                )
+            else:
+                rates = self._supports_input(index, selected_channels)
             if not rates:
                 continue
             default_rate = int(float(device.get("default_samplerate", 0)) or 0)
@@ -339,6 +355,7 @@ class WindowsAudioBackend:
                 product_id=int(ids.group(2), 16),
                 serial_number=_extract_usb_serial_number(transport, endpoint.usb_serial_number),
                 default_sample_rate_hz=default_rate if default_rate in rates else None,
+                exclusive_mode_supported=exclusive_supported,
                 manufacturer=endpoint.usb_manufacturer,
                 product=endpoint.usb_product,
             )
@@ -386,8 +403,19 @@ class WindowsAudioBackend:
         if channel < 0 or channel >= descriptor.input_channels:
             raise AudioBackendError("Requested USB microphone channel is unavailable.")
         channel_count = descriptor.input_channels
+        profile = detect_usb_microphone_profile(descriptor)
+        extra_settings = None
+        if profile is not None:
+            if descriptor.exclusive_mode_supported is not True:
+                raise AudioBackendError(
+                    f"{profile.display_name} requires WASAPI exclusive mode at "
+                    f"{profile.native_sample_rate_hz} Hz; exclusive mode is unavailable."
+                )
+            extra_settings = self._audio.WasapiSettings(exclusive=True)
+        settings_kwargs = {"extra_settings": extra_settings} if extra_settings is not None else {}
         self._audio.check_input_settings(
-            device=index, channels=channel_count, dtype="float32", samplerate=sample_rate_hz
+            device=index, channels=channel_count, dtype="float32",
+            samplerate=sample_rate_hz, **settings_kwargs,
         )
         stream = self._audio.RawInputStream(
             device=index,
@@ -395,6 +423,7 @@ class WindowsAudioBackend:
             channels=channel_count,
             dtype="float32",
             blocksize=block_size_frames,
+            **settings_kwargs,
         )
         try:
             stream.start()
