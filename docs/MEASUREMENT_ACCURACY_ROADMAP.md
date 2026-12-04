@@ -172,3 +172,5 @@ rebuilt from the latest head before distribution.
 - Acquired MMM now rejects any clipped ADC or output-reference samples instead of returning a numerically plausible but invalid response. Temporal coherence remains a diagnostic and is not used as a blind rejection criterion for spatial MMM.
 
 - Periodic acquisition now stores the selected USB microphone/output device IDs, input/output channel routing, period length and SHA-256 of the exact float32 stimulus samples queued to playback. Acquired MMM verifies this digest before reconstructing the reference, preventing analysis with a different period than the one actually played.
+
+- Periodic-reference interpolation was upgraded from linear interpolation to a 64-tap Kaiser-windowed sinc kernel, chunked to bound memory use. For DAC-to-ADC downsampling, the reconstruction cutoff is reduced to the ADC Nyquist limit. A near-Nyquist synthetic tone regression checks fractional-delay fidelity.
