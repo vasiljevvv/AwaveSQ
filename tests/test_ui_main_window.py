@@ -65,6 +65,8 @@ def test_measurement_workspace_lists_usb_mic_and_independent_playback(applicatio
 
     assert window.usb_microphone_combo.count() == 1
     assert window.audio_output_combo.count() == 1
+    assert "USB 1234:5678" in window.usb_microphone_combo.currentText()
+    assert "S/N SERIAL" in window.usb_microphone_combo.currentText()
     assert window.selected_audio_device_ids() == (
         "SWD\\MMDEVAPI\\USB-MIC",
         "portaudio:2",
