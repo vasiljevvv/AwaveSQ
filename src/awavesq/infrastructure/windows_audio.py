@@ -239,6 +239,14 @@ class _CaptureStream:
             )
         return frames, 1 if overflowed else 0
 
+    def finish(self) -> None:
+        """Mark queued stimulus complete; callback silence after drain is intentional."""
+        if self._closed:
+            raise AudioBackendError("Audio playback stream is closed.")
+        if not self._started:
+            raise AudioBackendError("Cannot finish playback before the stream is started.")
+        self._playback_state["finished"] = True
+
     def close(self) -> None:
         if not self._closed:
             self._closed = True
@@ -267,12 +275,14 @@ class _PlaybackStream:
         playback_queue: queue.Queue[np.ndarray],
         timing_blocks: queue.Queue[AudioPlaybackTimingBlock],
         counters: dict[str, int],
+        playback_state: dict[str, bool],
     ) -> None:
         self._stream = stream
         self._channels = channels
         self._playback_queue = playback_queue
         self._timing_blocks = timing_blocks
         self._counters = counters
+        self._playback_state = playback_state
         self._started = False
         self._closed = False
 
@@ -629,6 +639,7 @@ class WindowsAudioBackend:
         frame_index = 0
         pending_samples: np.ndarray | None = None
         pending_offset = 0
+        playback_state = {"finished": False}
 
         def playback_callback(outdata: Any, frames: int, timing: Any, status: Any) -> None:
             nonlocal frame_index, pending_samples, pending_offset
@@ -649,7 +660,12 @@ class WindowsAudioBackend:
                 output[written:written + count] = pending_samples[pending_offset:pending_offset + count]
                 written += count
                 pending_offset += count
-            underrun = written < int(frames) or bool(getattr(status, "output_underflow", False))
+            # Once the caller declares end-of-stimulus, callback zero-fill after
+            # the final partial block is intentional silence, not a queue underrun.
+            underrun = (
+                (written < int(frames) and not playback_state["finished"])
+                or bool(getattr(status, "output_underflow", False))
+            )
             if underrun:
                 counters["underrun_blocks"] += 1
                 counters["underrun_frames"] += int(frames) - written
@@ -678,4 +694,6 @@ class WindowsAudioBackend:
             blocksize=block_size_frames,
             callback=playback_callback,
         )
-        return _PlaybackStream(stream, channels, playback_queue, timing_blocks, counters)
+        return _PlaybackStream(
+            stream, channels, playback_queue, timing_blocks, counters, playback_state
+        )
