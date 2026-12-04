@@ -215,7 +215,7 @@ def test_measurement_workspace_lists_usb_mic_and_independent_playback(applicatio
     )
     assert "USB-микрофонов: 1" in window.audio_devices_detail_label.text()
     assert "Eversolo EM-01: 1" in window.audio_devices_detail_label.text()
-    assert "потоки не открыты" in window.audio_status_label.toolTip().casefold()
+    assert "аудиопотоки открываются только при старте mmm или sweep" in window.audio_status_label.toolTip().casefold()
 
     window.close()
 
@@ -232,7 +232,7 @@ def test_measurement_workspace_refresh_handles_device_enumeration_error(applicat
     )
     window._refresh_audio_devices()
     assert "PnP enumeration failed" in window.audio_devices_detail_label.text()
-    assert window.audio_status_label.text() == "Audio I/O: ошибка обнаружения"
+    assert window.audio_status_label.text() == "Audio I/O: частичная ошибка обнаружения"
     window.close()
 
 
