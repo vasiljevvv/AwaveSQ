@@ -135,11 +135,10 @@ def test_analysis_workspace_starts_without_demo_measurements(application) -> Non
     window = AwaveSQMainWindow(storage=ProjectArchiveStorage())
     window.navigation.setCurrentRow(2)
 
-    page_text = " ".join(
-        label.text() for label in window.pages.currentWidget().findChildren(QLabel)
+    assert window.analysis_plot.traces == ()
+    assert window.analysis_plot.accessibleName() == (
+        "График амплитудно-частотной характеристики"
     )
-    assert "Нет выбранного измерения" in page_text
-    assert "Демонстрационные трассы не подставляются" in page_text
 
     window.close()
 
