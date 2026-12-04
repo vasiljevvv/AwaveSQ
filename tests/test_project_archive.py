@@ -1,4 +1,5 @@
 import json
+from dataclasses import replace
 from io import BytesIO
 import struct
 import uuid
@@ -15,6 +16,10 @@ from awavesq.domain.dsp import (
     DspShelfBand,
 )
 from awavesq.domain.project import Project, ProjectMeasurement, ProjectTargetCurve
+from awavesq.domain.system_configuration import (
+    AcousticCrossover, CrossoverAlignment, CrossoverKind, SpeakerPosition,
+    SpeakerSide, SpeakerType, SystemConfiguration, VehicleSpeaker,
+)
 from awavesq.infrastructure.project_archive import (
     _load_measurement_array,
     load_project,
@@ -384,3 +389,60 @@ def test_project_rejects_analysis_record_with_missing_source() -> None:
                 ),
             ),
         )
+
+
+
+def test_project_archive_round_trips_vehicle_system_configuration(tmp_path):
+    project, arrays = _project()
+    target_id = project.target_curves[0].target_curve_id
+    system = SystemConfiguration(
+        dsp_channel_count=8,
+        speakers=(
+            VehicleSpeaker(
+                speaker_id=str(uuid.uuid4()),
+                name="Left fullrange",
+                position=SpeakerPosition.FRONT_PILLAR,
+                side=SpeakerSide.LEFT,
+                speaker_type=SpeakerType.FULLRANGE,
+                dsp_channel_ids=(1,),
+                acoustic_hpf=AcousticCrossover(
+                    CrossoverKind.HIGH_PASS, 400.0, CrossoverAlignment.LINKWITZ_RILEY, 24
+                ),
+            ),
+            VehicleSpeaker(
+                speaker_id=str(uuid.uuid4()),
+                name="Subwoofer",
+                position=SpeakerPosition.TRUNK,
+                side=SpeakerSide.CENTER,
+                speaker_type=SpeakerType.SUBWOOFER,
+                dsp_channel_ids=(7, 8),
+                acoustic_hpf=AcousticCrossover(
+                    CrossoverKind.HIGH_PASS, 20.0, CrossoverAlignment.LINKWITZ_RILEY, 24
+                ),
+                acoustic_lpf=None,
+            ),
+        ),
+        target_curve_id=target_id,
+    )
+    expected = replace(project, system_configuration=system)
+    path = save_project(expected, arrays, tmp_path / "configured.awavesq")
+    actual, _ = load_project(path)
+    assert actual == expected
+    assert actual.system_configuration is not None
+    assert actual.system_configuration.free_dsp_channels == (2, 3, 4, 5, 6)
+
+
+def test_project_without_system_configuration_remains_loadable(tmp_path):
+    expected, arrays = _project()
+    path = save_project(expected, arrays, tmp_path / "legacy-compatible.awavesq")
+    actual, _ = load_project(path)
+    assert actual.system_configuration is None
+
+
+def test_project_rejects_system_configuration_with_missing_target_curve():
+    from dataclasses import replace
+
+    project, _ = _project()
+    system = SystemConfiguration(2, (), str(uuid.uuid4()))
+    with pytest.raises(ValueError, match="missing target curve"):
+        replace(project, system_configuration=system)
