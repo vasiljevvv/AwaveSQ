@@ -14,6 +14,7 @@ def test_analyze_mmm_use_case_applies_domain_settings() -> None:
         acquisition=MeasurementSettings(sample_rate_hz=48_000),
         segment_length_samples=4096,
         hop_length_samples=2048,
+        window_type="hann",
     )
     result = AnalyzeMmm().execute(reference * 0.5, reference, settings)
     assert result.segments_averaged > 0
