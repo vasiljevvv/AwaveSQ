@@ -628,6 +628,12 @@ def test_sweep_analysis_is_rendered_in_analysis_workspace(application) -> None:
     assert window.impulse_plot.traces[0].label == "Sweep — IR"
     assert "валидные точки АЧХ 3/3" in window.analysis_quality_label.text()
     assert "задержка прихода 2.500 ms" in window.analysis_quality_label.text()
+
+    window.display_sweep_result(result)
+    assert tuple(trace.label for trace in window.analysis_plot.traces) == ("Sweep", "Sweep (2)")
+    assert tuple(trace.label for trace in window.phase_plot.traces) == (
+        "Sweep — фаза", "Sweep (2) — фаза"
+    )
     window.close()
 
 
@@ -758,6 +764,8 @@ def test_sweep_analysis_dataset_is_saved_and_restored(application, tmp_path) -> 
         magnitude_valid_mask=np.array([True, True, True]),
     )
     analysis_id = window._persist_sweep_analysis(source_id, 48_000, result)
+    second_analysis_id = window._persist_sweep_analysis(source_id, 48_000, result)
+    assert second_analysis_id != analysis_id
     # Simulate an older archive whose stored group-delay mask only tracked
     # finite values and did not exclude phase-invalid derivative stencils.
     legacy_analysis = window._measurement_arrays[analysis_id].copy()
@@ -781,16 +789,19 @@ def test_sweep_analysis_dataset_is_saved_and_restored(application, tmp_path) -> 
     assert window._save_to_path(path)
     reopened = AwaveSQMainWindow(storage=ProjectArchiveStorage())
     assert reopened._open_from_path(path)
-    assert len(reopened.analysis_plot.traces) == 1
-    assert len(reopened.phase_plot.traces) == 1
+    assert len(reopened.analysis_plot.traces) == 2
+    assert len(reopened.phase_plot.traces) == 2
     assert reopened.phase_plot.traces[0].valid_mask == (True, True, False)
-    assert len(reopened.group_delay_plot.traces) == 1
+    assert len(reopened.group_delay_plot.traces) == 2
     assert reopened.group_delay_plot.traces[0].valid_mask == (True, False, False)
     assert len(reopened.impulse_plot.traces) == 1
     np.testing.assert_array_equal(reopened.impulse_plot.traces[0].x_values, result.impulse_time_seconds * 1000.0)
     np.testing.assert_array_equal(reopened.impulse_plot.traces[0].y_values, result.impulse_response)
     trace = reopened.analysis_plot.traces[0]
     assert trace.label == "Sweep — АЧХ, фаза и групповая задержка"
+    assert reopened.analysis_plot.traces[1].label == "Sweep — АЧХ, фаза и групповая задержка (2)"
+    assert reopened.phase_plot.traces[1].label.endswith("(2) — фаза")
+    assert reopened.group_delay_plot.traces[1].label.endswith("(2) — групповая задержка")
     np.testing.assert_array_equal(trace.frequency_hz, result.frequencies_hz)
     np.testing.assert_array_equal(trace.level_db, result.magnitude_db)
     restored_record = next(item for item in reopened.active_project.measurements if item.measurement_id == analysis_id)
