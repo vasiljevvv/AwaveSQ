@@ -74,15 +74,31 @@ class XYPlot(QWidget):
         if x_scale == "log" and self._x_min <= 0:
             raise ValueError("Logarithmic x range must be positive.")
         self._traces: tuple[XYTrace, ...] = ()
+        self._hidden_trace_labels: set[str] = set()
+        self._legend_hit_boxes: list[tuple[QRectF, str]] = []
         self.setMinimumHeight(230)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.setMouseTracking(True)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
-        self.setToolTip("Колесо — масштаб X; Shift + колесо — масштаб Y; средняя кнопка — перемещение; двойной щелчок — сброс.")
+        self.setToolTip("Щелчок по легенде — показать/скрыть кривую; колесо — масштаб X; Shift + колесо — масштаб Y; средняя кнопка — перемещение; двойной щелчок — сброс.")
 
     @property
     def traces(self) -> tuple[XYTrace, ...]:
         return self._traces
+
+    @property
+    def visible_traces(self) -> tuple[XYTrace, ...]:
+        return tuple(trace for trace in self._traces if trace.label not in self._hidden_trace_labels)
+
+    def set_trace_visible(self, label: str, visible: bool) -> bool:
+        if not any(trace.label == label for trace in self._traces):
+            return False
+        if visible:
+            self._hidden_trace_labels.discard(label)
+        else:
+            self._hidden_trace_labels.add(label)
+        self.update()
+        return True
 
     @property
     def x_range(self) -> tuple[float, float]:
@@ -160,6 +176,8 @@ class XYPlot(QWidget):
 
     def set_traces(self, traces: tuple[XYTrace, ...] | list[XYTrace]) -> None:
         self._traces = tuple(traces)
+        labels = {trace.label for trace in self._traces}
+        self._hidden_trace_labels.intersection_update(labels)
         self.update()
 
     def _plot_rect(self) -> QRectF:
@@ -204,10 +222,14 @@ class XYPlot(QWidget):
                          Qt.AlignmentFlag.AlignHCenter, self.x_label)
         if not self._traces:
             painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, "Нет данных для отображения")
+            self._legend_hit_boxes = []
+        elif not self.visible_traces:
+            painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, "Все кривые скрыты — включите их в легенде")
+            self._draw_legend(painter)
         else:
             painter.save()
             painter.setClipRect(rect)
-            for trace in self._traces:
+            for trace in self.visible_traces:
                 path = QPainterPath()
                 started = False
                 for x_value, y_value, valid in zip(trace.x_values, trace.y_values, trace.valid_mask, strict=True):
@@ -223,15 +245,7 @@ class XYPlot(QWidget):
                 painter.setPen(QPen(QColor(trace.color), 1.8))
                 painter.drawPath(path)
             painter.restore()
-            x = 70.0
-            for trace in self._traces:
-                painter.setPen(QPen(QColor(trace.color), 2))
-                painter.drawLine(QPointF(x, 11), QPointF(x + 18, 11))
-                painter.setPen(QColor("#cbd6e4"))
-                painter.drawText(QPointF(x + 24, 15), trace.label)
-                x += max(110.0, painter.fontMetrics().horizontalAdvance(trace.label) + 52.0)
-                if x > self.width() - 100:
-                    break
+            self._draw_legend(painter)
         if self._cursor_position is not None and rect.contains(self._cursor_position):
             x, y = self._cursor_position.x(), self._cursor_position.y()
             painter.setPen(QPen(QColor("#d6e2f0"), 1, Qt.PenStyle.DotLine))
@@ -247,7 +261,33 @@ class XYPlot(QWidget):
             )
         painter.end()
 
+    def _draw_legend(self, painter: QPainter) -> None:
+        self._legend_hit_boxes = []
+        x = 70.0
+        y = 4.0
+        for trace in self._traces:
+            visible = trace.label not in self._hidden_trace_labels
+            color = QColor(trace.color)
+            if not visible:
+                color.setAlpha(85)
+            text_width = painter.fontMetrics().horizontalAdvance(trace.label)
+            painter.setPen(QPen(color, 2))
+            painter.drawLine(QPointF(x, y + 7), QPointF(x + 18, y + 7))
+            painter.setPen(QColor("#cbd6e4" if visible else "#65758a"))
+            painter.drawText(QPointF(x + 24, y + 11), trace.label)
+            item_width = max(110.0, text_width + 52.0)
+            self._legend_hit_boxes.append((QRectF(x, y, item_width, 18.0), trace.label))
+            x += item_width
+            if x > self.width() - 100:
+                break
+
     def mousePressEvent(self, event: QMouseEvent) -> None:
+        if event.button() == Qt.MouseButton.LeftButton:
+            for bounds, label in self._legend_hit_boxes:
+                if bounds.contains(event.position()):
+                    self.set_trace_visible(label, label in self._hidden_trace_labels)
+                    event.accept()
+                    return
         if event.button() == Qt.MouseButton.MiddleButton:
             self._pan_anchor = event.position()
             self._pan_ranges = (self._x_min, self._x_max, self._y_min, self._y_max)
