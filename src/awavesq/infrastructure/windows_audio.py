@@ -685,25 +685,51 @@ class WindowsAudioBackend:
         return tuple(result)
 
     def list_outputs(self) -> tuple[AudioOutputDescriptor, ...]:
+        """Enumerate playback endpoints from every PortAudio host API.
+
+        WASAPI is preferred when Windows exposes the same endpoint through
+        multiple APIs. MME/DirectSound remain valid fallbacks; they are not
+        silently discarded merely because WASAPI is unavailable.
+        """
         devices, hostapis = self._devices()
         result: list[AudioOutputDescriptor] = []
         self._output_indices.clear()
-        for index, device in enumerate(devices):
+        ordered = sorted(
+            enumerate(devices),
+            key=lambda pair: (
+                not self._is_wasapi_device(pair[1], hostapis),
+                pair[0],
+            ),
+        )
+        selected_names: set[str] = set()
+        for index, device in ordered:
             channels = int(device.get("max_output_channels", 0))
-            if channels < 1 or not self._is_wasapi_device(device, hostapis):
+            if channels < 1:
+                continue
+            name = str(device.get("name") or f"Audio output {index}")
+            normalised_name = _normalise_name(name)
+            if normalised_name in selected_names:
                 continue
             probe_channels = min(channels, 2)
             rates = self._supports_output(index, probe_channels)
             if not rates:
                 continue
+            hostapi_index = int(device.get("hostapi", -1))
+            host_api = (
+                str(hostapis[hostapi_index].get("name", "Unknown"))
+                if 0 <= hostapi_index < len(hostapis)
+                else "Unknown"
+            )
             descriptor = AudioOutputDescriptor(
                 device_id=f"portaudio:{index}",
-                name=str(device.get("name", f"Audio output {index}")),
+                name=name,
                 sample_rates_hz=rates,
                 output_channels=probe_channels,
+                host_api=host_api,
             )
             result.append(descriptor)
             self._output_indices[descriptor.device_id] = index
+            selected_names.add(normalised_name)
         return tuple(result)
 
     def open_capture(
