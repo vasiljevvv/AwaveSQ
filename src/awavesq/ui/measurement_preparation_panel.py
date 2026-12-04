@@ -31,7 +31,7 @@ class MeasurementPreparationPanel(QFrame):
 
         self.pages = QStackedWidget()
         self.pages.setObjectName("measurementPreparationPages")
-        self._mmm_heading, self._mmm_instruction, self._mmm_confirmation = self._build_page(
+        self._mmm_page, self._mmm_heading, self._mmm_instruction, self._mmm_confirmation = self._build_page(
             "Подготовка MMM · пространственное измерение",
             "Установите себя в обычное место прослушивания. Во время записи медленно "
             "перемещайте микрофон рукой по области вокруг головы и обоих ушей, выполняя "
@@ -39,7 +39,7 @@ class MeasurementPreparationPanel(QFrame):
             "пространственную выборку. Не держите микрофон неподвижно в одной точке.",
             "Я готов перемещать микрофон в зоне головы слушателя на протяжении MMM",
         )
-        self._sweep_heading, self._sweep_instruction, self._sweep_confirmation = self._build_page(
+        self._sweep_page, self._sweep_heading, self._sweep_instruction, self._sweep_confirmation = self._build_page(
             "Подготовка Sweep · измерение в фиксированной точке",
             "Закрепите микрофон на устойчивом штативе в выбранной точке прослушивания "
             "на высоте и в ориентации, соответствующих измерению. После начала Sweep "
