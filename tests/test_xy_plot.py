@@ -84,3 +84,18 @@ def test_xy_plot_reset_restores_last_autoscale_range(application) -> None:
     plot.reset_view()
     assert plot.x_range == (2.0, 8.0)
     assert plot.y_range == (-0.5, 0.5)
+
+
+def test_xy_plot_regenerates_ticks_for_zoomed_ranges(application) -> None:
+    plot = XYPlot(
+        x_label="Frequency, Hz",
+        y_label="Phase, degrees",
+        x_range=(20.0, 20_000.0),
+        y_range=(-180.0, 180.0),
+        x_scale="log",
+    )
+    plot.set_ranges((300.0, 900.0), (-30.0, 30.0), remember=False)
+    assert plot.x_ticks
+    assert all(300.0 <= value <= 900.0 for value, _ in plot.x_ticks)
+    assert plot.y_ticks
+    assert all(-30.0 <= value <= 30.0 for value, _ in plot.y_ticks)
