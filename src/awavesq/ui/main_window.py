@@ -2014,6 +2014,13 @@ class SystemConfigurationDialog(QDialog):
         buttons.rejected.connect(self.reject)
         root.addWidget(buttons)
         self._table = table
+        self.channel_count.valueChanged.connect(self._sync_channel_ranges)
+        self._sync_channel_ranges(self.channel_count.value())
+
+    def _sync_channel_ranges(self, maximum):
+        for row in self.rows:
+            row.channel1.setMaximum(maximum)
+            row.channel2.setMaximum(maximum)
 
     def _select_position(self, position, side):
         for index, row in enumerate(self.rows):
