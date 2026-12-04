@@ -129,3 +129,16 @@ def test_environment_refresh_cannot_fabricate_acoustic_or_routing_success(applic
             ambient_noise_preflight_passed=True,
         )
     panel.close()
+
+
+
+def test_format_compatibility_must_be_verified_and_is_invalidated(application):
+    panel = MeasurementPreparationPanel()
+    assert not panel.preparation.checks.format_compatibility_verified
+
+    panel.set_format_compatibility(True)
+    assert panel.preparation.checks.format_compatibility_verified
+
+    panel.invalidate_format_compatibility()
+    assert not panel.preparation.checks.format_compatibility_verified
+    panel.close()
