@@ -32,16 +32,18 @@ class FakeStream:
         self.written: bytes | None = None
         self.callback = callback
         self.channels = channels
+        self.callback_repeats = 1
 
     def start(self) -> None:
         self.started = True
         if self.callback is not None:
             frames = len(self.raw) // (4 * self.channels)
-            self.callback(
-                self.raw, frames,
-                SimpleNamespace(inputBufferAdcTime=1.0, currentTime=1.01),
-                SimpleNamespace(input_overflow=self.overflow),
-            )
+            for _ in range(self.callback_repeats):
+                self.callback(
+                    self.raw, frames,
+                    SimpleNamespace(inputBufferAdcTime=1.0, currentTime=1.01),
+                    SimpleNamespace(input_overflow=self.overflow),
+                )
 
     def read(self, frames: int) -> tuple[bytes, bool]:
         return self.raw, self.overflow
@@ -85,6 +87,7 @@ class FakeAudioApi:
         self.streams: list[FakeStream] = []
         self.reject_rates: set[int] = set()
         self.reject_exclusive = False
+        self.callback_repeats = 1
 
     def query_devices(self) -> list[dict[str, Any]]:
         return self.devices
@@ -112,6 +115,7 @@ class FakeAudioApi:
             callback=kwargs.get("callback"),
             channels=kwargs.get("channels", 1),
         )
+        stream.callback_repeats = self.callback_repeats
         self.streams.append(stream)
         return stream
 
@@ -455,4 +459,28 @@ def test_backend_capture_callback_preserves_adc_timestamps_and_frame_index(monke
     assert block.callback_monotonic_ns > 0
     assert block.overflowed
     assert not block.samples.flags.writeable
+    capture.close()
+
+
+
+def test_capture_callback_loss_counters_survive_when_no_later_block_arrives(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(platform, "system", lambda: "Windows")
+    audio = FakeAudioApi()
+    audio.callback_repeats = 130
+    backend = WindowsAudioBackend(audio_api=audio, pnp_enumerator=FakePnp())
+    microphone = backend.list_microphones()[0]
+    capture = backend.open_capture(
+        microphone.device_id, sample_rate_hz=48_000, channel=0, block_size_frames=256
+    )
+
+    diagnostics = capture.diagnostics
+    assert diagnostics.dropped_blocks == 2
+    assert diagnostics.dropped_frames == 4
+    assert diagnostics.malformed_blocks == 0
+    # The last lost callbacks are visible even though no subsequent callback
+    # arrived to carry an overflow flag into a queued AudioCaptureBlock.
+    assert capture.read_block(timeout_seconds=0.1).overflowed is False
+    assert capture.diagnostics.dropped_blocks == 2
     capture.close()
