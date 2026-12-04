@@ -16,13 +16,13 @@ from awavesq.domain.measurement import MmmSettings, MeasurementSettings, mmm_cap
 
 def _alignment(valid: bool = True) -> AudioClockAlignment:
     capture = ClockTimelineEstimate(
-        48_000, 48_000.0, 1_000_000_000.0, 0.01, 0.01, 21, 5.0, valid
+        48_000, 48_000.0, 1_000_000_000.0, 0.01, 0.01, 21, 5.0, valid, 0.01
     )
     playback = ClockTimelineEstimate(
         48_000, 48_000.0, 1_000_000_000.0, 0.01, 0.01, 21, 5.0, valid
     )
     return AudioClockAlignment(
-        capture, playback, 0.0, 0.1 if valid else float("inf"), valid
+        capture, playback, 0.0, 0.1 if valid else float("inf"), valid, 0.01 if valid else float("inf")
     )
 
 
