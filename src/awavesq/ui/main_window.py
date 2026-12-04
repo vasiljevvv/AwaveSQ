@@ -945,6 +945,29 @@ class AwaveSQMainWindow(QMainWindow):
                 Qt.ItemDataRole.ToolTipRole,
             )
         for candidate in raw_inputs:
+            # A verified USB microphone is already represented by its trusted
+            # descriptor above. Do not append the same physical endpoint again
+            # as an unverified PortAudio row: selecting that alias would lose
+            # the verified descriptor identity and falsely report "unverified".
+            candidate_name = " ".join(candidate.name.casefold().split())
+            verified_alias = any(
+                any(
+                    identity
+                    and " ".join(identity.casefold().split()) in candidate_name
+                    for identity in (
+                        microphone.name,
+                        microphone.product,
+                        " ".join(
+                            value for value in (
+                                microphone.manufacturer, microphone.product
+                            ) if value
+                        ),
+                    )
+                )
+                for microphone in microphones
+            )
+            if verified_alias:
+                continue
             # Discovery and selection are separate from trust/measurement readiness.
             # Never disable a real PortAudio input merely because PnP name matching failed.
             label = (
