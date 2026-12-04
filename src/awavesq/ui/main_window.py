@@ -1001,12 +1001,15 @@ class AwaveSQMainWindow(QMainWindow):
                     active_output_channels=(0, 1),
                 )
                 session_id = str(uuid4())
-                analysis = AnalyzeAcquiredSweep().execute(
-                    acquisition, stimulus,
-                    timing_reference_id=f"{output_device_id}:stereo-marker",
-                    timing_session_id=session_id,
-                )
-                return {"mode": "sweep", "acquisition": acquisition, "analysis": analysis}
+                try:
+                    analysis = AnalyzeAcquiredSweep().execute(
+                        acquisition, stimulus,
+                        timing_reference_id=f"{output_device_id}:stereo-marker",
+                        timing_session_id=session_id,
+                    )
+                    return {"mode": "sweep", "acquisition": acquisition, "analysis": analysis}
+                except (ValueError, RuntimeError) as exc:
+                    return {"mode": "sweep", "acquisition": acquisition, "analysis_error": str(exc)}
             finally:
                 session.close()
 
@@ -1045,14 +1048,20 @@ class AwaveSQMainWindow(QMainWindow):
                 summary += "Захват сохранён в оперативной сессии, но анализ отклонён: " + result.get("analysis_error", "неизвестная причина")
         else:
             self._measurement_arrays["last_sweep_capture"] = acquisition.recording_samples
-            analysis = result["analysis"]
+            analysis = result.get("analysis")
             metrics = acquisition.capture_level_metrics
             summary = (
-                f"Sweep: захват и анализ завершены. {acquisition.sample_rate_hz} Hz, "
+                f"Sweep: USB-захват завершён. {acquisition.sample_rate_hz} Hz, "
                 f"{acquisition.recording_samples.size} отсчётов, пик {metrics.peak_dbfs:.1f} dBFS, "
                 f"RMS {metrics.rms_dbfs:.1f} dBFS, запас {metrics.headroom_db:.1f} dB. "
-                f"IR: {analysis.impulse_response.size} отсчётов."
             )
+            if analysis is not None:
+                summary += (
+                    f"IR рассчитана: {analysis.impulse_response.size} отсчётов; "
+                    f"clock drift {analysis.clock_drift_ppm:.1f} ppm."
+                )
+            else:
+                summary += "Захват сохранён в оперативной сессии, анализ отклонён: " + result.get("analysis_error", "неизвестная причина")
         self.measurement_preflight_label.setText(summary)
         QMessageBox.information(self, "Результат измерения", summary)
 
