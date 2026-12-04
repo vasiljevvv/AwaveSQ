@@ -624,7 +624,7 @@ def test_pnp_enumerator_maps_endpoint_to_usb_parent(monkeypatch: pytest.MonkeyPa
     endpoints = _WindowsPnpEnumerator().enumerate()
     assert len(endpoints) == 1
     assert endpoints[0].endpoint_instance_id == "SWD\\MMDEVAPI\\{ENDPOINT}"
-    assert endpoints[0].usb_transport_id == "USB\\VID_1234&PID_5678\\SERIAL"
+    assert endpoints[0].usb_transport_id == "USB\\VID_1234&PID_5678\\MIC-SERIAL"
     assert endpoints[0].usb_manufacturer == "Eversolo"
     assert endpoints[0].usb_product == "EM-01"
     assert endpoints[0].usb_serial_number == "SERIAL-123"
@@ -774,7 +774,7 @@ def test_unknown_usb_audio_product_is_not_misidentified_as_em01() -> None:
         name="USB Audio Device",
         sample_rates_hz=(48_000,),
         input_channels=1,
-        usb_transport_id=r"USB\\VID_1234&PID_5678\\SERIAL",
+        usb_transport_id=r"USB\VID_1234&PID_5678\SERIAL",
         manufacturer="Generic",
         product="USB Audio Device",
     )
