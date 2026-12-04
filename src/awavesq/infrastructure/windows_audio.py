@@ -582,20 +582,23 @@ class WindowsAudioBackend:
                 continue
             exclusive_supported: bool | None = None
             if profile is not None:
-                # Windows shared mode may resample even when PortAudio accepts
-                # 48 kHz. Probe WASAPI exclusive mode before treating it as the
-                # EM-01's native ADC rate.
-                try:
-                    exclusive_settings = self._audio.WasapiSettings(exclusive=True)
-                    exclusive_rates = self._supports_input(
-                        index, selected_channels, extra_settings=exclusive_settings
-                    )
-                    exclusive_supported = profile.native_sample_rate_hz in exclusive_rates
-                except Exception:
+                exclusive_rates: tuple[int, ...] = ()
+                if is_wasapi:
+                    # Windows shared mode may resample even when PortAudio accepts
+                    # 48 kHz. Probe WASAPI exclusive mode before treating it as the
+                    # EM-01's native ADC rate.
+                    try:
+                        exclusive_settings = self._audio.WasapiSettings(exclusive=True)
+                        exclusive_rates = self._supports_input(
+                            index, selected_channels, extra_settings=exclusive_settings
+                        )
+                        exclusive_supported = profile.native_sample_rate_hz in exclusive_rates
+                    except Exception:
+                        exclusive_supported = False
+                else:
+                    # MME/DirectSound have no WASAPI-exclusive mode. Keep this
+                    # compatibility path explicitly marked as non-exclusive.
                     exclusive_supported = False
-                # When exclusive mode is available, expose rates validated in
-                # that exact mode. Shared-mode capability is only a fallback for
-                # diagnostics; it must not hide an exclusive-only native device.
                 shared_rates = self._supports_input(index, selected_channels)
                 validated_rates = exclusive_rates if exclusive_supported else shared_rates
                 rates = (
