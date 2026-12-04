@@ -43,6 +43,8 @@ def validate_mmm_compatibility(
         )
     if profile is not None and channel >= profile.channels:
         errors.append(f"{profile.display_name} exposes only {profile.channels} measurement channel.")
+    if profile is None:
+        warnings.append("USB microphone model is not recognized; verify its specification and calibration manually.")
     if profile is not None and profile.calibration_required and not calibration_loaded:
         warnings.append(
             f"{profile.display_name} calibration is not loaded; do not use this result for AutoEQ."
@@ -84,6 +86,8 @@ def validate_sweep_compatibility(
         warnings.append(
             f"{profile.display_name} published response starts at {profile.frequency_low_hz:g} Hz."
         )
+    if profile is None:
+        warnings.append("USB microphone model is not recognized; verify its specification and calibration manually.")
     if profile is not None and profile.calibration_required and not calibration_loaded:
         warnings.append(
             f"{profile.display_name} calibration is not loaded; do not use this result for AutoEQ."
