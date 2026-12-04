@@ -47,16 +47,53 @@ class SweepAcquisitionResult:
                 raise ValueError(f"{name} must be a finite mono array.")
             values.setflags(write=False)
             object.__setattr__(self, name, values)
-        if self.sample_rate_hz < 8_000 or self.stimulus_frames < 1:
-            raise ValueError("Sweep acquisition sample-rate or stimulus metadata is invalid.")
-        if self.recording_samples.size < self.stimulus_frames + self.post_roll_frames:
-            raise ValueError("Sweep recording does not contain the requested stimulus and post-roll.")
+        if (
+            isinstance(self.sample_rate_hz, bool)
+            or not isinstance(self.sample_rate_hz, int)
+            or self.sample_rate_hz < 8_000
+            or isinstance(self.stimulus_frames, bool)
+            or not isinstance(self.stimulus_frames, int)
+            or self.stimulus_frames < 1
+            or isinstance(self.post_roll_frames, bool)
+            or not isinstance(self.post_roll_frames, int)
+            or self.post_roll_frames < 1
+        ):
+            raise ValueError("Sweep acquisition sample-rate or frame metadata is invalid.")
+        if self.recording_samples.size != self.stimulus_frames + self.post_roll_frames:
+            raise ValueError("Sweep recording must contain exactly the requested stimulus and post-roll.")
+        if (
+            isinstance(self.capture_block_count, bool)
+            or not isinstance(self.capture_block_count, int)
+            or self.capture_block_count < 1
+            or isinstance(self.playback_timing_block_count, bool)
+            or not isinstance(self.playback_timing_block_count, int)
+            or self.playback_timing_block_count < 1
+            or isinstance(self.measured_first_frame_index, bool)
+            or not isinstance(self.measured_first_frame_index, int)
+            or self.measured_first_frame_index < 0
+        ):
+            raise ValueError("Sweep acquisition callback counts or ADC frame origin are invalid.")
+        if (
+            not isinstance(self.microphone_device_id, str)
+            or not self.microphone_device_id.strip()
+            or not isinstance(self.output_device_id, str)
+            or not self.output_device_id.strip()
+        ):
+            raise ValueError("Sweep acquisition device identities must be non-empty.")
+        if (
+            isinstance(self.microphone_channel, bool)
+            or not isinstance(self.microphone_channel, int)
+            or self.microphone_channel < 0
+        ):
+            raise ValueError("Sweep microphone channel is invalid.")
         if len(self.stimulus_sha256) != 64 or any(
             character not in "0123456789abcdef" for character in self.stimulus_sha256
         ):
             raise ValueError("Sweep stimulus digest is invalid.")
-        if len(self.output_channel_map) != 2 or self.output_channel_map != (0, 1):
+        if self.output_channel_map != (0, 1):
             raise ValueError("Sweep stereo output must be routed to output channels 0 and 1.")
+        if not isinstance(self.capture_overflowed, bool) or not isinstance(self.playback_underflowed, bool):
+            raise TypeError("Sweep overflow and underflow state must be boolean.")
 
 
 class RunSweepAcquisition:
