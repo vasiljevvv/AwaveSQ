@@ -1,0 +1,70 @@
+# Vehicle system configuration
+
+## Purpose
+
+Project creation starts by defining the physical speaker topology, DSP channel
+capacity and the single system-wide target curve. The configuration is a
+domain object, independent of Qt widgets, audio capture and DSP filter design.
+
+## Vehicle layout
+
+The first supported layout exposes four selectable zones:
+
+- Front pillars: fullrange or tweeter, left and right.
+- Front doors: midbass or coaxial, left and right.
+- Rear doors: midbass or coaxial, left and right.
+- Trunk: subwoofer.
+
+Each physical speaker has a stable UUID, display name, position, side, type,
+enabled state and one or more DSP channel assignments. The UI will render the
+vehicle as an interactive top-view illustration and open a speaker inspector
+when a location is selected.
+
+## DSP routing rules
+
+The user enters the number of DSP channels available to the system. Channel
+numbers are one-based and must fit that capacity. A channel can be assigned to
+only one enabled physical speaker. Every non-subwoofer speaker uses exactly
+one channel. A subwoofer may use one or two channels. Free channels remain
+visible and unassigned; channel count is not inferred from the number of
+speakers.
+
+A later extension may model a bridged/summed output or multiple physical
+subwoofers explicitly. Those must not be silently conflated with a single
+subwoofer driven by two independent DSP outputs.
+
+## Acoustic crossover targets
+
+Each speaker can have an optional acoustic HPF and an optional acoustic LPF.
+Either can independently be absent, meaning that boundary is disabled. The
+target stores filter family, slope and frequency. The initial slope domain is
+6–48 dB/oct in 6 dB steps; Linkwitz–Riley permits even orders (12, 24, 36,
+48 dB/oct).
+
+These are acoustic targets supplied by the user or measured from the installed
+speaker. They are not electrical filter coefficients or DSP settings. The DSP
+optimizer must later derive electrical IIR filters from measured complex
+speaker/cabin transfer functions and the desired acoustic sum. No FIR is used.
+
+## Target curve
+
+The project configuration references one existing project target curve by UUID.
+The project aggregate must validate that the referenced curve exists. The
+overall target remains separate from individual speaker operating bands and
+from each speaker's measured response.
+
+## Validation
+
+Configuration validation rejects duplicate speaker IDs, invalid speaker types
+for their locations, duplicate DSP channel assignments, channel numbers outside
+the configured capacity, invalid subwoofer channel counts, and incorrectly
+typed or ordered acoustic crossover boundaries.
+
+## Persistence and UI integration plan
+
+The first implementation slice adds the immutable domain model and its unit
+tests. The next slice integrates it into the Project aggregate and .awavesq
+manifest with backwards-compatible loading of projects that predate system
+configuration. The UI slice adds a project-creation wizard, interactive vehicle
+layout, speaker editor and target-curve selection. No placeholder configuration
+or fake vehicle image is to be presented as a completed workflow.
