@@ -9,7 +9,7 @@ from typing import Any
 import numpy as np
 import pytest
 
-from awavesq.infrastructure.windows_audio import (
+from awavesq.application.ports.audio import UsbMicrophoneDescriptor\n\nfrom awavesq.infrastructure.windows_audio import (
     AudioBackendError,
     WindowsAudioBackend,
     _WindowsPnpEnumerator,
@@ -313,3 +313,51 @@ def test_windows_pnp_powershell_script_syntax() -> None:
         text=True,
         timeout=15,
     )
+
+
+
+def test_backend_detects_eversolo_em01_and_locks_native_mono_48khz(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(platform, "system", lambda: "Windows")
+    audio = FakeAudioApi()
+    audio.devices[0]["name"] = "Eversolo EM-01"
+    pnp = type(
+        "EversoloPnp",
+        (),
+        {
+            "enumerate": lambda self: (
+                _PnpEndpoint(
+                    "Eversolo EM-01",
+                    "SWD\\\\MMDEVAPI\\\\{EM01}",
+                    "USB\\\\VID_1234&PID_5678\\\\EM01SERIAL",
+                    "Eversolo",
+                    "EM-01",
+                ),
+            )
+        },
+    )()
+    backend = WindowsAudioBackend(audio_api=audio, pnp_enumerator=pnp)
+    microphone = backend.list_microphones()[0]
+
+    assert microphone.manufacturer == "Eversolo"
+    assert microphone.product == "EM-01"
+    assert microphone.serial_number == "EM01SERIAL"
+    assert microphone.input_channels == 1
+    assert microphone.sample_rates_hz == (48_000,)
+    assert microphone.default_sample_rate_hz == 48_000
+
+
+def test_unknown_usb_audio_product_is_not_misidentified_as_em01() -> None:
+    from awavesq.application.microphone_profiles import detect_usb_microphone_profile
+
+    unknown = UsbMicrophoneDescriptor(
+        device_id="unknown",
+        name="USB Audio Device",
+        sample_rates_hz=(48_000,),
+        input_channels=1,
+        usb_transport_id="USB\\\\VID_1234&PID_5678\\\\SERIAL",
+        manufacturer="Generic",
+        product="USB Audio Device",
+    )
+    assert detect_usb_microphone_profile(unknown) is None
