@@ -36,6 +36,7 @@ class FakeStream:
         self.channels = channels
         self.callback_repeats = 1
         self.output_callback_repeats = 2
+        self.output_callback_repeats = 2
         self.callback_output: bytes | None = None
         self.callback_outputs: list[bytes] = []
 
