@@ -1055,6 +1055,17 @@ class AwaveSQMainWindow(QMainWindow):
                 kind="mmm",
                 sample_rate_hz=acquisition.sample_rate_hz,
                 samples=acquisition.measured_samples,
+                microphone_device_id=acquisition.microphone_device_id,
+                output_device_id=acquisition.output_device_id,
+                microphone_channel=acquisition.microphone_channel,
+                output_channel=acquisition.active_output_channel,
+                calibration_file_sha256=acquisition.calibration_file_sha256,
+                orientation_degrees=acquisition.orientation_degrees,
+                analog_gain_db=acquisition.analog_gain_db,
+                capture_metrics=acquisition.capture_level_metrics,
+                capture_block_count=acquisition.capture_block_count,
+                first_adc_frame_index=acquisition.measured_first_frame_index,
+                stimulus_sha256=acquisition.periodic_stimulus_sha256,
             )
             metrics = acquisition.capture_level_metrics
             analysis = result.get("analysis")
@@ -1078,6 +1089,14 @@ class AwaveSQMainWindow(QMainWindow):
                 samples=acquisition.recording_samples,
                 timing_reference_id=result.get("timing_reference_id"),
                 timing_session_id=result.get("timing_session_id"),
+                microphone_device_id=acquisition.microphone_device_id,
+                output_device_id=acquisition.output_device_id,
+                microphone_channel=acquisition.microphone_channel,
+                output_channel=0,
+                capture_metrics=acquisition.capture_level_metrics,
+                capture_block_count=acquisition.capture_block_count,
+                first_adc_frame_index=acquisition.measured_first_frame_index,
+                stimulus_sha256=acquisition.stimulus_sha256,
             )
             analysis = result.get("analysis")
             metrics = acquisition.capture_level_metrics
@@ -1112,6 +1131,17 @@ class AwaveSQMainWindow(QMainWindow):
         samples: np.ndarray,
         timing_reference_id: str | None = None,
         timing_session_id: str | None = None,
+        microphone_device_id: str | None = None,
+        output_device_id: str | None = None,
+        microphone_channel: int | None = None,
+        output_channel: int | None = None,
+        calibration_file_sha256: str | None = None,
+        orientation_degrees: int | None = None,
+        analog_gain_db: float | None = None,
+        capture_metrics: object | None = None,
+        capture_block_count: int | None = None,
+        first_adc_frame_index: int | None = None,
+        stimulus_sha256: str | None = None,
     ) -> str:
         """Attach an immutable raw capture/IR array to the active project snapshot."""
         values = np.asarray(samples, dtype=np.float64)
@@ -1129,6 +1159,21 @@ class AwaveSQMainWindow(QMainWindow):
             channel_count=1,
             timing_reference_id=timing_reference_id,
             timing_session_id=timing_session_id,
+            microphone_device_id=microphone_device_id,
+            output_device_id=output_device_id,
+            microphone_channel=microphone_channel,
+            output_channel=output_channel,
+            calibration_file_sha256=calibration_file_sha256,
+            orientation_degrees=orientation_degrees,
+            analog_gain_db=analog_gain_db,
+            peak_dbfs=getattr(capture_metrics, "peak_dbfs", None),
+            rms_dbfs=getattr(capture_metrics, "rms_dbfs", None),
+            headroom_db=getattr(capture_metrics, "headroom_db", None),
+            clipped_sample_count=getattr(capture_metrics, "clipped_sample_count", None),
+            near_clipping_sample_count=getattr(capture_metrics, "near_clipping_sample_count", None),
+            capture_block_count=capture_block_count,
+            first_adc_frame_index=first_adc_frame_index,
+            stimulus_sha256=stimulus_sha256,
         )
         self._measurement_arrays[measurement_id] = np.array(values, copy=True)
         self._project = replace(
