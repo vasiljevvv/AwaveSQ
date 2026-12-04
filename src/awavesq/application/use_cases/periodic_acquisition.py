@@ -231,10 +231,10 @@ class RunPeriodicAcquisition:
                 expected_capture_frame += block.samples.size
                 previous_capture_time_ns = block.adc_time_ns
                 monitor.add_capture_block(block)
-                level_monitor.update(block.samples)
+                remaining = target_frames - captured_frames
+                level_monitor.update(block.samples[:remaining])
                 if level_monitor.metrics().clipped_sample_count:
                     raise RuntimeError("ADC clipping detected during MMM periodic capture; run rejected.")
-                remaining = target_frames - captured_frames
                 captured.append(np.array(block.samples[:remaining], copy=True))
                 captured_frames += min(remaining, block.samples.size)
 
