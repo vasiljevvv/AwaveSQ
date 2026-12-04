@@ -235,3 +235,14 @@ Remaining measurement limitations include the absence of a verified absolute ADC
 - Invalid phase samples remain gaps; the plot does not interpolate, unwrap, smooth or synthesize missing phase values. The displayed phase is the wrapped phase supplied by Sweep analysis.
 - The impulse-response plot uses the persisted time/amplitude samples directly and scales its axes to the available data. Reopening a project restores phase and impulse plots from the derived datasets, independently of the raw Sweep recording.
 - These are presentation features only. They do not establish an absolute acoustic time reference or validate the microphone / ADC / DAC hardware path. Phase-sensitive alignment still requires matching timing-reference and measurement-session identities, and physical validation remains outstanding.
+
+
+### Sweep group-delay validity and presentation
+
+- `SweepAnalysis` now carries a dedicated immutable group-delay validity mask.
+- The mask excludes DC and non-finite frequency/derivative values. When phase validity is available, a group-delay sample is valid only when the phase samples required by its numerical derivative stencil are all valid.
+- Explicit masks are intersected with phase-derivative support; they cannot re-authorize bins whose phase data are invalid.
+- The mask is persisted with the Sweep analysis. Project restoration revalidates stored masks against the phase-validity stencil so older archives with finite-only masks do not expose unreliable group-delay regions.
+- The Analysis workspace now includes a group-delay graph. The phase graph preserves the numerical core's unwrapped phase and fits its vertical range to valid samples; it does not wrap or re-unwrap phase in the presentation layer.
+- Automated regression tests cover derivative-stencil masking, DC exclusion, immutable masks, explicit-mask intersection, and legacy archive revalidation.
+- CI for the current branch head is pending. These changes have not yet been validated against a physical acoustic measurement.
