@@ -114,3 +114,29 @@ def test_periodic_reference_requires_valid_clock_alignment():
             capture_frame_count=1024,
             alignment=alignment,
         )
+
+
+
+def test_periodic_reference_rejects_accumulated_clock_rate_uncertainty():
+    import numpy as np
+
+    from awavesq.core.audio_clock import (
+        AudioClockAlignment,
+        ClockTimelineEstimate,
+        build_periodic_reference_on_capture_timeline,
+    )
+
+    capture = ClockTimelineEstimate(
+        48_000, 48_000.0, 1_000_000_000.0, 0.01, 0.01, 21, 5.0, True, 10.0
+    )
+    playback = ClockTimelineEstimate(
+        48_000, 48_000.0, 1_000_000_000.0, 0.01, 0.01, 21, 5.0, True, 10.0
+    )
+    alignment = AudioClockAlignment(capture, playback, 0.0, 0.1, True, 14.14)
+    with pytest.raises(ValueError, match="alignment uncertainty"):
+        build_periodic_reference_on_capture_timeline(
+            np.ones(1024, dtype=np.float32),
+            capture_first_frame_index=0,
+            capture_frame_count=480_000,
+            alignment=alignment,
+        )
