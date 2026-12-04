@@ -94,7 +94,7 @@ def test_autoeq_result_rejects_non_one_dimensional_trace() -> None:
     frequencies = np.geomspace(20.0, 20_000.0, 300)
     result = design_auto_eq(frequencies, np.zeros(300), _flat_target())
     with pytest.raises(ValueError, match="paired one-dimensional"):
-        replace(result, residual_db=result.residual_db.reshape(15, 20))
+        replace(result, residual_db=result.residual_db.reshape(2, -1))
 
 
 def test_autoeq_result_rejects_non_boolean_validity_mask() -> None:
