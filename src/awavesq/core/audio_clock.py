@@ -272,3 +272,57 @@ def align_audio_clock_timelines(
         float(uncertainty_samples),
         bool(valid),
     )
+
+
+def build_periodic_reference_on_capture_timeline(
+    periodic_samples: np.ndarray,
+    *,
+    capture_first_frame_index: int,
+    capture_frame_count: int,
+    alignment: AudioClockAlignment,
+) -> np.ndarray:
+    """Resample the known DAC period onto the measured ADC sample timeline.
+
+    The relative clock-rate ratio compensates linear ADC/DAC sample-rate drift.
+    The frame-zero offset comes from the callback-derived host-monotonic
+    alignment. Linear interpolation is periodic at the loop boundary.
+    """
+    period = np.asarray(periodic_samples, dtype=np.float64)
+    if period.ndim != 1 or period.size < 2 or not np.all(np.isfinite(period)):
+        raise ValueError("Periodic reference must be a finite mono array with at least two samples.")
+    if (
+        isinstance(capture_first_frame_index, bool)
+        or not isinstance(capture_first_frame_index, int)
+        or capture_first_frame_index < 0
+    ):
+        raise ValueError("capture_first_frame_index must be a non-negative integer.")
+    if (
+        isinstance(capture_frame_count, bool)
+        or not isinstance(capture_frame_count, int)
+        or capture_frame_count < 1
+    ):
+        raise ValueError("capture_frame_count must be a positive integer.")
+    if not alignment.valid:
+        raise ValueError("A valid ADC/DAC timeline alignment is required for periodic reference reconstruction.")
+    capture_rate = alignment.capture.measured_sample_rate_hz
+    playback_rate = alignment.playback.measured_sample_rate_hz
+    if (
+        not np.isfinite(capture_rate)
+        or not np.isfinite(playback_rate)
+        or capture_rate <= 0.0
+        or playback_rate <= 0.0
+    ):
+        raise ValueError("ADC/DAC measured sample rates must be positive and finite.")
+    ratio = playback_rate / capture_rate
+    positions = (
+        alignment.playback_frame_at_capture_frame_zero
+        + capture_first_frame_index * ratio
+        + np.arange(capture_frame_count, dtype=np.float64) * ratio
+    ) % period.size
+    lower = np.floor(positions).astype(np.int64)
+    fraction = positions - lower
+    upper = (lower + 1) % period.size
+    aligned = period[lower] * (1.0 - fraction) + period[upper] * fraction
+    result = np.asarray(aligned, dtype=np.float32)
+    result.setflags(write=False)
+    return result
