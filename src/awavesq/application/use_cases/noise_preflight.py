@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from numbers import Real
 
 import numpy as np
 
@@ -27,12 +28,17 @@ class NoiseCaptureMetadata:
             raise ValueError("Input channel must be a non-negative integer.")
         if isinstance(self.sample_rate_hz, bool) or not isinstance(self.sample_rate_hz, int) or self.sample_rate_hz < 8_000:
             raise ValueError("Sample rate must be an integer of at least 8000 Hz.")
-        if not np.isfinite(self.analog_gain_db):
-            raise ValueError("Analog gain must be finite.")
-        if self.orientation_degrees not in (None, 0, 90, 180, 270):
+        if (
+            isinstance(self.analog_gain_db, (bool, np.bool_))
+            or not isinstance(self.analog_gain_db, (Real, np.integer, np.floating))
+            or not np.isfinite(self.analog_gain_db)
+        ):
+            raise ValueError("Analog gain must be a finite real number.")
+        if isinstance(self.orientation_degrees, bool) or self.orientation_degrees not in (None, 0, 90, 180, 270):
             raise ValueError("Microphone orientation must be 0, 90, 180, 270 degrees or unknown.")
         if self.calibration_file_sha256 is not None and (
-            len(self.calibration_file_sha256) != 64
+            not isinstance(self.calibration_file_sha256, str)
+            or len(self.calibration_file_sha256) != 64
             or any(character not in "0123456789abcdef" for character in self.calibration_file_sha256)
         ):
             raise ValueError("Calibration file SHA-256 must be a lowercase hexadecimal digest.")
@@ -127,9 +133,19 @@ class NoiseCaptureResult:
         samples = np.array(self.samples, dtype=np.float32, copy=True)
         if samples.ndim != 1 or samples.size != self.sample_count or not np.isfinite(samples).all():
             raise ValueError("Ambient-noise samples must be finite mono data matching sample_count.")
-        if self.first_frame_index < 0 or self.sample_count < 1 or self.block_count < 1:
-            raise ValueError("Ambient-noise capture frame/count metadata is invalid.")
-        if not np.isfinite(self.duration_seconds) or self.duration_seconds <= 0:
+        for name, value, minimum in (
+            ("first_frame_index", self.first_frame_index, 0),
+            ("sample_count", self.sample_count, 1),
+            ("block_count", self.block_count, 1),
+        ):
+            if isinstance(value, bool) or not isinstance(value, int) or value < minimum:
+                raise ValueError(f"Ambient-noise {name} is invalid.")
+        if (
+            isinstance(self.duration_seconds, (bool, np.bool_))
+            or not isinstance(self.duration_seconds, (Real, np.integer, np.floating))
+            or not np.isfinite(self.duration_seconds)
+            or self.duration_seconds <= 0
+        ):
             raise ValueError("Ambient-noise capture duration must be positive and finite.")
         if not np.isfinite(self.clipped_fraction) or not 0.0 <= self.clipped_fraction <= 1.0:
             raise ValueError("Ambient-noise clipping fraction must be in 0..1.")
