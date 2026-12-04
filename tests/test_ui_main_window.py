@@ -933,7 +933,7 @@ def test_system_configuration_dialog_builds_vehicle_topology_and_target(applicat
 def test_system_configuration_dialog_imports_valid_txt_target_curve(application, tmp_path, monkeypatch):
     path = tmp_path / "Velvet_Abyss.txt"
     path.write_text(
-        "# Frequency_Hz Level_dB\\n20 17\\n40 12\\n100 5\\n1000 0\\n20000 2\\n",
+        "# Frequency_Hz Level_dB\n20 17\n40 12\n100 5\n1000 0\n20000 2\n",
         encoding="utf-8",
     )
     monkeypatch.setattr(
@@ -954,7 +954,7 @@ def test_system_configuration_dialog_imports_valid_txt_target_curve(application,
 
 def test_system_configuration_dialog_rejects_invalid_txt_target_curve(application, tmp_path, monkeypatch):
     path = tmp_path / "invalid.txt"
-    path.write_text("20 0\\n100 1\\n80 2\\n", encoding="utf-8")
+    path.write_text("20 0\n100 1\n80 2\n", encoding="utf-8")
     monkeypatch.setattr(
         QFileDialog,
         "getOpenFileName",
