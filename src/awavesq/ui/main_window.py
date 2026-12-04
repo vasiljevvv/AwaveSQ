@@ -118,6 +118,7 @@ class AwaveSQMainWindow(QMainWindow):
         self._provider_window: QWidget | None = None
         self._acoustic_preflight_task: MeasurementTask | None = None
         self._measurement_task: MeasurementTask | None = None
+        self._audio_discovery_task: MeasurementTask | None = None
         self._measurement_speaker_options: dict[
             str, tuple[str | None, str, str, float | None, float | None, str | None]
         ] = {}
@@ -267,7 +268,7 @@ class AwaveSQMainWindow(QMainWindow):
         self.navigation.currentRowChanged.connect(self.pages.setCurrentIndex)
         self.navigation.currentRowChanged.connect(self._update_inspector)
         self.providers_button.clicked.connect(self._open_provider_settings)
-        self.refresh_audio_devices_button.clicked.connect(self._refresh_audio_devices)
+        self.refresh_audio_devices_button.clicked.connect(self._refresh_audio_devices_async)
         self.usb_microphone_combo.currentIndexChanged.connect(self._update_calibration_status)
         self.audio_output_combo.currentIndexChanged.connect(self._on_output_device_changed)
         self.calibration_orientation_combo.currentIndexChanged.connect(self._update_calibration_status)
@@ -284,7 +285,7 @@ class AwaveSQMainWindow(QMainWindow):
             # PortAudio capability probes and Windows PnP/PowerShell enumeration
             # can take several seconds. Never run them inside the constructor:
             # let Qt display the main window before starting device discovery.
-            QTimer.singleShot(0, self._refresh_audio_devices)
+            QTimer.singleShot(0, self._refresh_audio_devices_async)
 
     def closeEvent(self, event) -> None:
         """Do not destroy a live audio worker or its device streams."""
@@ -782,12 +783,66 @@ class AwaveSQMainWindow(QMainWindow):
         self.measurements_table = table
         return page
 
-    def _refresh_audio_devices(self) -> None:
-        """Refresh microphone and playback lists independently.
+    def _refresh_audio_devices_async(self) -> None:
+        """Discover audio devices off the GUI thread and apply results on the UI thread."""
+        if self._audio_discovery_task is not None and self._audio_discovery_task.is_running:
+            return
+        if self._usb_microphone_port is None or self._audio_output_port is None:
+            self._refresh_audio_devices()
+            return
 
-        A failure in USB/PnP microphone discovery must never suppress otherwise
-        available Windows playback endpoints.
-        """
+        self.refresh_audio_devices_button.setEnabled(False)
+        self.audio_status_label.setText("Audio I/O: поиск устройств…")
+        self.audio_devices_detail_label.setText(
+            "Проверка USB-микрофонов и выходов выполняется в фоновом потоке."
+        )
+
+        microphone_port = self._usb_microphone_port
+        output_port = self._audio_output_port
+
+        def discover(cancel_event):
+            microphones = ()
+            outputs = ()
+            microphone_error = None
+            output_error = None
+            if not cancel_event.is_set():
+                try:
+                    microphones = microphone_port.list_microphones()
+                except Exception as exc:
+                    microphone_error = f"{type(exc).__name__}: {exc}"
+            if not cancel_event.is_set():
+                try:
+                    outputs = output_port.list_outputs()
+                except Exception as exc:
+                    output_error = f"{type(exc).__name__}: {exc}"
+            return microphones, outputs, microphone_error, output_error
+
+        task = MeasurementTask(discover, parent=self)
+        self._audio_discovery_task = task
+        task.completed.connect(self._apply_audio_device_discovery)
+        task.failed.connect(self._audio_device_discovery_failed)
+        task.finished.connect(lambda: self._finish_audio_device_discovery(task))
+        task.start()
+
+    def _finish_audio_device_discovery(self, task: MeasurementTask) -> None:
+        if self._audio_discovery_task is task:
+            self._audio_discovery_task = None
+        self.refresh_audio_devices_button.setEnabled(True)
+
+    def _audio_device_discovery_failed(self, message: str) -> None:
+        self.audio_devices_detail_label.setText(
+            f"Не удалось завершить обнаружение аудиоустройств: {message}"
+        )
+        self.audio_status_label.setText("Audio I/O: ошибка обнаружения")
+
+    def _apply_audio_device_discovery(self, result: object) -> None:
+        microphones, outputs, microphone_error, output_error = result
+        self._known_microphones = microphones
+        self._known_outputs = outputs
+        self._render_audio_device_discovery(microphone_error, output_error)
+
+    def _refresh_audio_devices(self) -> None:
+        """Synchronous refresh retained for deterministic callers and tests."""
         self.usb_microphone_combo.clear()
         self.audio_output_combo.clear()
         self._known_microphones = ()
@@ -809,7 +864,12 @@ class AwaveSQMainWindow(QMainWindow):
             self._known_outputs = self._audio_output_port.list_outputs()
         except Exception as exc:
             output_error = f"{type(exc).__name__}: {exc}"
+        self._render_audio_device_discovery(microphone_error, output_error)
 
+    def _render_audio_device_discovery(self, microphone_error, output_error) -> None:
+        """Update widgets from completed discovery results; called only on GUI thread."""
+        self.usb_microphone_combo.clear()
+        self.audio_output_combo.clear()
         microphones = self._known_microphones
         outputs = self._known_outputs
         for device in microphones:
