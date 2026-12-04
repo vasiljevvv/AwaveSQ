@@ -1673,6 +1673,7 @@ class AwaveSQMainWindow(QMainWindow):
             f"Состояние: {'есть несохранённые изменения' if self._dirty else 'сохранён'}\n\n"
             "Исходные записи MMM/Sweep и рассчитанные Sweep IR сохраняются в архиве "
             ".awavesq вместе с метаданными измерений."
+            + self._system_configuration_summary(project)
         )
 
         self.measurements_table.setRowCount(len(project.measurements))
@@ -1712,6 +1713,25 @@ class AwaveSQMainWindow(QMainWindow):
             f"Открыт проект «{project.name}»"
             + (f" — {self._project_path}" if self._project_path else " — не сохранён")
             + state
+        )
+
+    @staticmethod
+    def _system_configuration_summary(project: Project) -> str:
+        configuration = project.system_configuration
+        if configuration is None:
+            return "\nКонфигурация акустической системы ещё не задана."
+        speakers = sum(item.enabled for item in configuration.speakers)
+        curve_name = next(
+            (item.name for item in project.target_curves
+             if item.target_curve_id == configuration.target_curve_id),
+            "не найдена",
+        )
+        return (
+            f"\n\nАкустическая система: {speakers} активных излучателей; "
+            f"DSP {configuration.dsp_channel_count} каналов; "
+            f"занято {len(configuration.used_dsp_channels)}, "
+            f"свободно {configuration.unused_channel_count}. "
+            f"Целевая кривая: {curve_name}."
         )
 
     @staticmethod
