@@ -662,6 +662,7 @@ def test_system_configuration_dialog_builds_vehicle_topology_and_target(applicat
     dialog = SystemConfigurationDialog()
     dialog.curve_points.setText("20:12, 100:5, 1000:0, 10000:1, 20000:2")
     dialog.rows[-1].enabled.setChecked(True)
+    dialog.rows[-1].channel2_enabled.setChecked(True)
     dialog._accept()
 
     configuration = dialog.configuration
