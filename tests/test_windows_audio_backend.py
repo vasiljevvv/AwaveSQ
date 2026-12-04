@@ -23,16 +23,25 @@ from awavesq.infrastructure.windows_audio import (
 
 
 class FakeStream:
-    def __init__(self, *, raw: bytes = b"", overflow: bool = False, underflow: bool = False) -> None:
+    def __init__(self, *, raw: bytes = b"", overflow: bool = False, underflow: bool = False, callback: Any = None, channels: int = 1) -> None:
         self.raw = raw
         self.overflow = overflow
         self.underflow = underflow
         self.started = False
         self.closed = False
         self.written: bytes | None = None
+        self.callback = callback
+        self.channels = channels
 
     def start(self) -> None:
         self.started = True
+        if self.callback is not None:
+            frames = len(self.raw) // (4 * self.channels)
+            self.callback(
+                self.raw, frames,
+                SimpleNamespace(inputBufferAdcTime=1.0, currentTime=1.01),
+                SimpleNamespace(input_overflow=self.overflow),
+            )
 
     def read(self, frames: int) -> tuple[bytes, bool]:
         return self.raw, self.overflow
@@ -100,6 +109,8 @@ class FakeAudioApi:
         stream = FakeStream(
             raw=np.array([[0.1, 0.2], [0.3, 0.4]], dtype=np.float32).tobytes(),
             overflow=True,
+            callback=kwargs.get("callback"),
+            channels=kwargs.get("channels", 1),
         )
         self.streams.append(stream)
         return stream
