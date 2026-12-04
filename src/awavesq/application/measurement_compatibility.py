@@ -61,6 +61,11 @@ def validate_mmm_compatibility(
                 f"Calibration file covers {low:g}–{high:g} Hz only; "
                 f"{profile.frequency_low_hz:g}–{profile.frequency_high_hz:g} Hz is the full profile band."
             )
+        if low > settings.reference_band_low_hz or high < settings.reference_band_high_hz:
+            errors.append(
+                f"MMM calibration must cover the {settings.reference_band_low_hz:g}–"
+                f"{settings.reference_band_high_hz:g} Hz normalization band."
+            )
     if settings.segment_length_samples / rate < 1.0:
         warnings.append("MMM analysis window is shorter than one second.")
     return MeasurementCompatibilityReport(not errors, tuple(errors), tuple(warnings))
