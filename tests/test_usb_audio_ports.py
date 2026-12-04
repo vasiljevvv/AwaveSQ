@@ -25,6 +25,7 @@ def test_usb_microphone_descriptor_preserves_identity_and_capabilities() -> None
     assert device.product_id == 0x5678
     assert device.sample_rates_hz == (44_100, 48_000, 96_000)
     assert device.input_channels == 1
+    assert isinstance(device.sample_rates_hz, tuple)
 
 
 @pytest.mark.parametrize(
@@ -52,3 +53,18 @@ def test_playback_descriptor_is_independent_from_usb_microphone() -> None:
     )
     assert output.output_channels == 2
     assert output.device_id != "usb:measurement-microphone"
+
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"device_id": "", "name": "Output", "sample_rates_hz": (48_000,), "output_channels": 2},
+        {"device_id": "out:1", "name": "Output", "sample_rates_hz": (), "output_channels": 2},
+        {"device_id": "out:1", "name": "Output", "sample_rates_hz": (48_000, 48_000), "output_channels": 2},
+        {"device_id": "out:1", "name": "Output", "sample_rates_hz": (48_000,), "output_channels": 0},
+    ],
+)
+def test_audio_output_descriptor_rejects_invalid_capabilities(kwargs: dict[str, object]) -> None:
+    with pytest.raises((TypeError, ValueError)):
+        AudioOutputDescriptor(**kwargs)  # type: ignore[arg-type]
