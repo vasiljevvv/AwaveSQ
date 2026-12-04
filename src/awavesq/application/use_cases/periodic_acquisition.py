@@ -11,7 +11,7 @@ from numbers import Real
 
 import numpy as np
 
-from awavesq.application.use_cases.audio_clock_monitor import (
+from awavesq.application.use_cases.capture_level_monitor import (\n    CaptureLevelMetrics,\n    CaptureLevelMonitor,\n)\nfrom awavesq.application.use_cases.audio_clock_monitor import (
     AudioClockDiagnostics,
     AudioClockMonitor,
 )
@@ -57,6 +57,14 @@ class PeriodicAcquisitionResult:
             object.__setattr__(self, name, values)
         if self.measured_samples.size < 1 or self.pre_roll_samples.size < 1:
             raise ValueError("Acquisition must contain measured data and a pre-roll block.")
+        metrics = self.capture_level_metrics
+        if metrics is None:
+            monitor = CaptureLevelMonitor()
+            monitor.update(self.measured_samples)
+            metrics = monitor.metrics()
+            object.__setattr__(self, "capture_level_metrics", metrics)
+        if metrics.sample_count != self.measured_samples.size:
+            raise ValueError("Capture level metrics do not match the measured ADC sample count.")
         if (
             isinstance(self.measured_first_frame_index, bool)
             or not isinstance(self.measured_first_frame_index, int)
