@@ -840,6 +840,18 @@ def test_direct_arrival_uses_first_wave_not_later_larger_peak() -> None:
     assert threshold_fraction == pytest.approx(0.5, abs=1e-6)
 
 
+def test_direct_arrival_detects_weak_wave_before_much_stronger_reflection() -> None:
+    impulse = np.zeros(20_000, dtype=np.float64)
+    impulse[4_800] = 0.02
+    impulse[5_100] = 1.0  # 34 dB stronger than the first direct wave.
+    onset, confidence_db, threshold_fraction = sweep._estimate_direct_arrival(
+        impulse, 4_800, 48_000, search_window_ms=20.0
+    )
+    assert onset == pytest.approx(4_799.5, abs=0.1)
+    assert confidence_db > 20.0
+    assert threshold_fraction == pytest.approx(0.5, abs=1e-6)
+
+
 def test_sweep_analysis_reports_direct_onset_and_peak_separately() -> None:
     stimulus = sweep.build_sweep_stimulus(
         48_000,
