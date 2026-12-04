@@ -56,6 +56,8 @@ class UsbMicrophoneDescriptor:
             self.default_sample_rate_hz not in self.sample_rates_hz
         ):
             raise ValueError("Default sample rate must be one of the advertised rates.")
+        if self.exclusive_mode_supported not in (None, True, False):
+            raise ValueError("exclusive_mode_supported must be true, false or unknown.")
         for name, value in (("vendor_id", self.vendor_id), ("product_id", self.product_id)):
             if value is not None and (
                 isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= 0xFFFF
