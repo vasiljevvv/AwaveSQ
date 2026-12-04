@@ -783,6 +783,12 @@ def test_analyze_sweep_recording_recovers_synthetic_delayed_system_end_to_end() 
     )
     assert result.timing_reference_id == "right_cdt"
     assert result.timing_session_id == "synthetic-session"
+    assert result.magnitude_valid_mask is not None
+    assert result.magnitude_valid_mask.shape == result.frequencies_hz.shape
+    assert result.magnitude_valid_mask.dtype == np.bool_
+    assert np.count_nonzero(result.magnitude_valid_mask) > 0
+    assert result.phase_valid_mask is not None
+    assert np.array_equal(result.magnitude_valid_mask, result.phase_valid_mask)
 
 
 def test_direct_arrival_uses_first_wave_not_later_larger_peak() -> None:
