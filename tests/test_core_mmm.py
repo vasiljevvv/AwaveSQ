@@ -106,6 +106,7 @@ def test_reference_band_for_speaker_rejects_uuid_instead_of_guessing_wideband() 
         ("midrange", 80),
         ("midbass", 80),
         ("subwoofer", 50),
+        ("sub", 50),
     ],
 )
 def test_mmm_averaging_presets_accept_vehicle_speaker_classes(
