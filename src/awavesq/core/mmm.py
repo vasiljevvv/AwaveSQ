@@ -32,13 +32,16 @@ class MmmResult:
     normalization_band_hz: tuple[float, float] = (500.0, 1000.0)
 
 
-def reference_band_for_speaker(speaker_id: str | None) -> tuple[float, float]:
-    """Choose a sensible MMM shape reference band inside typical driver passbands."""
-    if str(speaker_id or "").startswith("mid_"):
+def reference_band_for_speaker(speaker_class: str | None) -> tuple[float, float]:
+    """Choose an MMM normalization band from a physical driver class, not its UUID."""
+    key = str(speaker_class or "").strip().lower()
+    if key in ("midrange", "midbass"):
         return (150.0, 300.0)
-    if str(speaker_id or "") == "sub":
+    if key in ("sub", "subwoofer"):
         return (30.0, 60.0)
-    return (500.0, 1000.0)
+    if key == "tweeter":
+        return (5_000.0, 10_000.0)
+    return (500.0, 1_000.0)
 
 
 def generate_periodic_pink_noise(
