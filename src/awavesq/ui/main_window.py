@@ -266,7 +266,10 @@ class AwaveSQMainWindow(QMainWindow):
 
     def closeEvent(self, event) -> None:
         """Do not destroy a live audio worker or its device streams."""
-        if self._acoustic_preflight_task is not None and self._acoustic_preflight_task.is_running:
+        if (
+            (self._acoustic_preflight_task is not None and self._acoustic_preflight_task.is_running)
+            or (self._measurement_task is not None and self._measurement_task.is_running)
+        ):
             QMessageBox.information(
                 self,
                 "Акустический preflight выполняется",
@@ -420,8 +423,8 @@ class AwaveSQMainWindow(QMainWindow):
             "Подключение USB-измерительного микрофона и отдельного выхода воспроизведения для MMM и Sweep.",
             (
                 ("USB-микрофон", "Только USB-измерительные микрофоны: идентификация устройства, частоты дискретизации, каналы и калибровка.", "USB-обнаружение работает; потоки измерения не подключены из UI"),
-                ("MMM", "Периодический розовый шум, уровни, позиции и контроль качества.", "Алгоритм и сценарий USB-захвата реализованы; запуск из UI не подключён"),
-                ("Sweep", "Свип, акустическая временная опора, clock drift и IR gate.", "Запуск измерения пока недоступен"),
+                ("MMM", "Периодический розовый шум, уровни, позиции и контроль качества.", "Запуск USB-захвата доступен; анализ зависит от качества и синхронизации"),
+                ("Sweep", "Свип, акустическая временная опора, clock drift и IR gate.", "Запуск USB-захвата и анализа доступен для аппаратного тестирования"),
             ),
         )
         device_panel = QWidget()
@@ -892,7 +895,10 @@ class AwaveSQMainWindow(QMainWindow):
 
     def _start_measurement_run(self, mode: str) -> None:
         """Run the real USB acquisition path; readiness checklists are advisory only."""
-        if self._measurement_task is not None and self._measurement_task.is_running:
+        if (
+            (self._measurement_task is not None and self._measurement_task.is_running)
+            or (self._acoustic_preflight_task is not None and self._acoustic_preflight_task.is_running)
+        ):
             return
         microphone = self._selected_microphone_descriptor()
         output_id = self.audio_output_combo.currentData()
