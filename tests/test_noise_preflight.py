@@ -33,6 +33,14 @@ def test_noise_preflight_rejects_non_mono_and_mismatched_invalid_inputs():
         analyze_ambient_noise_margin(np.zeros(1024), np.zeros(1024), 48_000)
 
 
+def test_noise_preflight_rejects_boolean_margin_threshold():
+    samples = np.zeros(65_536, dtype=np.float64)
+    with pytest.raises(TypeError, match="real numeric value"):
+        analyze_ambient_noise_margin(
+            samples, samples * 2.0, 48_000, recommended_margin_db=True
+        )
+
+
 def test_noise_preflight_requires_positive_margin_threshold():
     samples = np.ones(65_536)
     with pytest.raises(ValueError, match="positive and finite"):
