@@ -85,3 +85,27 @@ def test_em01_sweep_is_compatible_at_native_rate_with_calibration_warning() -> N
     )
     assert report.compatible
     assert any("calibration is not loaded" in warning for warning in report.warnings)
+
+
+
+def test_em01_preflight_rejects_missing_wasapi_exclusive_mode() -> None:
+    descriptor = em01()
+    descriptor = UsbMicrophoneDescriptor(
+        device_id=descriptor.device_id,
+        name=descriptor.name,
+        sample_rates_hz=descriptor.sample_rates_hz,
+        input_channels=descriptor.input_channels,
+        usb_transport_id=descriptor.usb_transport_id,
+        manufacturer=descriptor.manufacturer,
+        product=descriptor.product,
+        vendor_id=descriptor.vendor_id,
+        product_id=descriptor.product_id,
+        serial_number=descriptor.serial_number,
+        default_sample_rate_hz=descriptor.default_sample_rate_hz,
+        exclusive_mode_supported=False,
+    )
+    report = validate_mmm_compatibility(
+        descriptor, stereo_output(), MmmSettings(), calibration_loaded=True
+    )
+    assert not report.compatible
+    assert any("WASAPI exclusive mode" in error for error in report.errors)
