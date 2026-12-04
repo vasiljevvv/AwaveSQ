@@ -41,11 +41,11 @@ class MeasurementTask(QObject):
         self._operation = operation
         self._cleanup = cleanup
         self._cancel_event = Event()
+        self._started_once = False
         self._thread = QThread(self)
         self.moveToThread(self._thread)
         self._thread.started.connect(self._run)
         self.finished.connect(self._thread.quit)
-        self._thread.finished.connect(self.deleteLater)
         self._thread.finished.connect(self._thread.deleteLater)
 
     @property
@@ -57,8 +57,9 @@ class MeasurementTask(QObject):
         return self._cancel_event.is_set()
 
     def start(self) -> None:
-        if self._thread.isRunning():
-            raise RuntimeError("Measurement task is already running.")
+        if self._started_once:
+            raise RuntimeError("Measurement task instances can only be started once.")
+        self._started_once = True
         self._thread.start()
 
     def cancel(self) -> None:
