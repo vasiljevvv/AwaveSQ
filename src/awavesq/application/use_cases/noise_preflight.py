@@ -17,7 +17,7 @@ class NoiseCaptureMetadata:
     microphone_device_id: str
     input_channel: int
     sample_rate_hz: int
-    analog_gain_db: float
+    analog_gain_db: float | None
     calibration_file_sha256: str | None = None
     orientation_degrees: int | None = None
 
@@ -28,12 +28,12 @@ class NoiseCaptureMetadata:
             raise ValueError("Input channel must be a non-negative integer.")
         if isinstance(self.sample_rate_hz, bool) or not isinstance(self.sample_rate_hz, int) or self.sample_rate_hz < 8_000:
             raise ValueError("Sample rate must be an integer of at least 8000 Hz.")
-        if (
+        if self.analog_gain_db is not None and (
             isinstance(self.analog_gain_db, (bool, np.bool_))
             or not isinstance(self.analog_gain_db, (Real, np.integer, np.floating))
             or not np.isfinite(self.analog_gain_db)
         ):
-            raise ValueError("Analog gain must be a finite real number.")
+            raise ValueError("Analog gain must be a finite real number or unknown (None).")
         if isinstance(self.orientation_degrees, bool) or self.orientation_degrees not in (None, 0, 90, 180, 270):
             raise ValueError("Microphone orientation must be 0, 90, 180, 270 degrees or unknown.")
         if self.calibration_file_sha256 is not None and (
@@ -162,7 +162,7 @@ class CaptureAmbientNoise:
         *,
         duration_seconds: float = 5.0,
         block_size_frames: int = 1_024,
-        analog_gain_db: float = 0.0,
+        analog_gain_db: float | None = None,
         calibration_file_sha256: str | None = None,
         orientation_degrees: int | None = None,
         capture_timeout_seconds: float = 2.0,
