@@ -463,7 +463,7 @@ class AwaveSQMainWindow(QMainWindow):
             "Измерения",
             "Подключение USB-измерительного микрофона и отдельного выхода воспроизведения для MMM и Sweep.",
             (
-                ("USB-микрофон", "Только USB-измерительные микрофоны: идентификация устройства, частоты дискретизации, каналы и калибровка.", "USB-обнаружение работает; потоки измерения не подключены из UI"),
+                ("USB-микрофон", "Только USB-измерительные микрофоны: идентификация устройства, частоты дискретизации, каналы и калибровка.", "USB-устройства обнаруживаются; потоки открываются при запуске MMM/Sweep"),
                 ("MMM", "Периодический розовый шум, уровни, позиции и контроль качества.", "Запуск USB-захвата доступен; анализ зависит от качества и синхронизации"),
                 ("Sweep", "Свип, акустическая временная опора, clock drift и IR gate.", "Запуск USB-захвата и анализа доступен для аппаратного тестирования"),
             ),
@@ -633,7 +633,7 @@ class AwaveSQMainWindow(QMainWindow):
             f"USB mic: {len(microphones)} · Audio out: {len(outputs)}"
         )
         self.audio_status_label.setToolTip(
-            "Обнаружение завершено. Потоки не открыты; запуск измерительной сессии из UI пока не подключён."
+            "Обнаружение завершено. Потоки откроются при запуске MMM или Sweep; статус не подтверждает акустическую точность."
         )
         self._update_calibration_status()
         self._update_measurement_preparation_environment()
@@ -696,7 +696,7 @@ class AwaveSQMainWindow(QMainWindow):
                 message = (
                     f"{Path(assignment.file_path).name} · SHA-256 проверен · "
                     f"{assignment.minimum_frequency_hz:g}–{assignment.maximum_frequency_hz:g} Hz · {coverage}. "
-                    "Назначение сохранено; подключение к измерительному конвейеру ещё выполняется."
+                    "Калибровка применяется к анализу MMM/Sweep в пределах частотного диапазона файла."
                 )
         self.microphone_calibration_detail_label.setText(message)
         if self._selected_calibration is None:
