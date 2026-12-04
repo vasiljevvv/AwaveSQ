@@ -170,6 +170,35 @@ def test_coherent_sum_of_opposite_phase_sources_cancels() -> None:
     assert np.all(result.magnitude_db <= -150.0)
 
 
+def test_coherent_sum_rejects_invalid_magnitude_bins() -> None:
+    base = _analysis(0.0)
+    mask = np.ones(base.frequencies_hz.shape, dtype=bool)
+    mask[119:182] = False
+    invalid_magnitude = replace(base, magnitude_valid_mask=mask)
+
+    low = float(base.frequencies_hz[120])
+    high = float(base.frequencies_hz[180])
+    with pytest.raises(ValueError, match="АЧХ Sweep.*недостоверна"):
+        sweep.coherent_sum_responses(
+            {"invalid": invalid_magnitude, "reference": base},
+            frequency_min_hz=low,
+            frequency_max_hz=high,
+            points=128,
+        )
+
+
+def test_coherent_sum_allows_valid_magnitude_mask() -> None:
+    base = _analysis(0.0)
+    valid = replace(base, magnitude_valid_mask=np.ones(base.frequencies_hz.shape, dtype=bool))
+    result = sweep.coherent_sum_responses(
+        {"left": valid, "right": base},
+        frequency_min_hz=200.0,
+        frequency_max_hz=8_000.0,
+        points=128,
+    )
+    np.testing.assert_allclose(result.magnitude_db, 20.0 * np.log10(2.0), atol=1e-10)
+
+
 def test_coherent_sum_rejects_non_overlapping_frequency_bands() -> None:
     first = _analysis(0.0)
     second = sweep.SweepAnalysis(
