@@ -1,0 +1,32 @@
+# USB microphone and playback boundary
+
+AwaveSQ's measurement input is intentionally limited to **USB measurement microphones**.
+The application must not expose built-in laptop microphones, analog microphone inputs,
+XLR/phantom-powered microphones, or external analog microphone preamplifiers as supported
+measurement sources.
+
+The measurement microphone and playback endpoint are independent devices:
+
+- Input: a positively identified USB Audio Class microphone, with stable device identity,
+  advertised sample rates/channel count, and its own calibration file and orientation.
+- Output: a separately selected computer audio playback endpoint connected to the DSP.
+  It is not required to be USB and must never be assumed to share the microphone's clock.
+- Reference: the generated digital stimulus is retained as a known reference signal;
+  Sweep timing markers and measured clock drift must account for independent device clocks.
+- Calibration: calibration file, file hash, microphone identity, orientation (0°/90°),
+  and valid frequency range belong to the measurement provenance.
+
+A backend may enumerate an endpoint as a supported USB microphone only when the operating
+system/device metadata positively identifies its USB transport. A generic PortAudio device
+name or the fact that an endpoint has an input channel is not sufficient proof that it is USB.
+If transport cannot be verified, the endpoint must be reported as unsupported/unknown rather
+than presented as a USB measurement microphone.
+
+The application layer defines separate USB-microphone capture and playback ports. Hardware
+libraries remain in infrastructure adapters; the numerical core and domain models do not
+depend on USB, PortAudio, WASAPI, CoreAudio, or ALSA. Device capability negotiation must
+reject unsupported sample rates/channels instead of silently resampling or remapping.
+
+Physical acceptance must cover USB unplug/replug, stable identity, exclusive/shared-mode
+behavior, sample-rate negotiation, dropped/overrun frames, playback underruns, independent
+clock drift, calibration-file selection, and a complete MMM/Sweep capture on Windows.
