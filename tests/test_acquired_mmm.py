@@ -5,6 +5,7 @@ import hashlib
 import numpy as np
 import pytest
 
+from awavesq.application.use_cases import mmm as mmm_use_cases
 from awavesq.application.use_cases.audio_clock_monitor import AudioClockDiagnostics
 from awavesq.application.use_cases.mmm import AnalyzeAcquiredMmm, CreateMmmStimulus, MmmStimulus
 from awavesq.application.use_cases.periodic_acquisition import PeriodicAcquisitionResult
@@ -262,3 +263,82 @@ def test_acquired_mmm_refuses_measurement_below_required_noise_margin():
             background_noise=baseline,
             working_band_hz=(1_000.0, 8_000.0),
         )
+
+@pytest.mark.parametrize(
+    ("background_level", "analysis_accepted"),
+    [(1e-4, True), (0.1, False)],
+)
+def test_run_mmm_measurement_applies_noise_gate_and_preserves_raw_capture(
+    monkeypatch, background_level: float, analysis_accepted: bool
+) -> None:
+    settings = MmmSettings(
+        acquisition=MeasurementSettings(sample_rate_hz=48_000),
+        duration_seconds=mmm_capture_duration_seconds(48_000, 1024, 512, 3),
+        segment_length_samples=1024,
+        hop_length_samples=512,
+    )
+    stimulus = CreateMmmStimulus().execute(settings)
+    expected_reference = stimulus.periodic_samples[
+        (np.arange(2048, dtype=np.int64) + 512) % 1024
+    ]
+    acquisition = _acquisition(expected_reference.copy(), stimulus)
+    baseline = NoiseCaptureResult(
+        samples=np.random.default_rng(20261204).normal(
+            0.0, background_level, 4096
+        ).astype(np.float32),
+        metadata=NoiseCaptureMetadata(
+            microphone_device_id="usb-em01",
+            input_channel=0,
+            sample_rate_hz=48_000,
+            analog_gain_db=0.0,
+        ),
+        first_frame_index=0,
+        sample_count=4096,
+        block_count=4,
+        duration_seconds=4096 / 48_000,
+        clipped_fraction=0.0,
+    )
+    events: list[str] = []
+
+    class FakeStimulusFactory:
+        def execute(self, _settings, *, speaker_class):
+            assert speaker_class == "wideband"
+            events.append("stimulus")
+            return stimulus
+
+    class FakeBackgroundCapture:
+        def execute(self, _session, **_kwargs):
+            events.append("background")
+            return baseline
+
+    class FakeActiveAcquisition:
+        def execute(self, _session, periodic_samples, **_kwargs):
+            np.testing.assert_array_equal(periodic_samples, stimulus.periodic_samples)
+            events.append("active")
+            return acquisition
+
+    monkeypatch.setattr(mmm_use_cases, "CreateMmmStimulus", FakeStimulusFactory)
+    monkeypatch.setattr(mmm_use_cases, "CaptureAmbientNoise", FakeBackgroundCapture)
+    monkeypatch.setattr(mmm_use_cases, "RunPeriodicAcquisition", FakeActiveAcquisition)
+
+    result = mmm_use_cases.RunMmmMeasurement().execute(
+        object(),
+        settings,
+        speaker_class="wideband",
+        active_output_channel=1,
+        block_size_frames=1024,
+        working_band_hz=(1_000.0, 8_000.0),
+    )
+
+    assert events == ["stimulus", "background", "active"]
+    assert result.acquisition is acquisition
+    if analysis_accepted:
+        assert result.analysis is not None
+        assert result.noise_preflight_result is not None
+        assert result.noise_preflight_result.passed
+        assert result.analysis_error is None
+    else:
+        assert result.analysis is None
+        assert result.noise_preflight_result is None
+        assert "ambient-noise preflight failed" in result.analysis_error
+
