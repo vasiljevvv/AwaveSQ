@@ -1,5 +1,8 @@
 import json
+import os
 import uuid
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
 
@@ -15,6 +18,14 @@ from awavesq.domain.system_configuration import (  # noqa: E402
     SpeakerPosition, SpeakerSide, SpeakerType, SystemConfiguration, VehicleSpeaker,
 )
 from awavesq.ui.dsp_eq_export_panel import DspEqExportPanel  # noqa: E402
+
+
+@pytest.fixture
+def application():
+    app = QApplication.instance()
+    if app is None:
+        app = QApplication([])
+    return app
 
 
 def _project(*, source_speaker_id: str | None, channels: tuple[int, ...] = (1,)) -> Project:
