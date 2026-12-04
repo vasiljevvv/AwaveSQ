@@ -505,8 +505,8 @@ class WindowsAudioBackend:
             )
         if not usb_endpoints:
             lines.append("Reason: Windows PnP did not resolve an AudioEndpoint to a USB VID/PID parent.")
-        elif not any("USB PnP name matches: 1" in line for line in lines):
-            lines.append("Reason: no unique PortAudio WASAPI-to-PnP name match was found.")
+        elif not any("USB PnP identity matches: 1" in line for line in lines):
+            lines.append("Reason: no unique PortAudio-to-PnP identity match was found.")
         lines.append("Serial numbers and full PnP instance IDs are intentionally omitted.")
         return "\n".join(lines)
 
