@@ -13,6 +13,7 @@ def complete_common(preparation: MeasurementPreparation) -> MeasurementPreparati
     for field in (
         "usb_microphone_selected",
         "calibration_verified",
+        "format_compatibility_verified",
         "output_routing_verified",
         "ambient_noise_preflight_passed",
     ):
@@ -75,3 +76,20 @@ def test_only_mode_applicable_boolean_checks_can_be_changed() -> None:
         preparation.confirm("sweep_microphone_fixed_confirmed")
     with pytest.raises(TypeError, match="must be bool"):
         preparation.confirm("usb_microphone_selected", 1)  # type: ignore[arg-type]
+
+
+
+def test_incomplete_format_compatibility_blocks_preparation() -> None:
+    preparation = MeasurementPreparation.start(MeasurementMode.MMM)
+    for field in (
+        "usb_microphone_selected",
+        "calibration_verified",
+        "output_routing_verified",
+        "ambient_noise_preflight_passed",
+        "mmm_movement_procedure_confirmed",
+    ):
+        preparation = preparation.confirm(field)
+    assert not preparation.checks.is_ready
+    assert "частота дискретизации" in " ".join(preparation.checks.missing_requirements)
+    preparation = preparation.confirm("format_compatibility_verified")
+    assert preparation.checks.is_ready
