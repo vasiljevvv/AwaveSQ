@@ -2381,7 +2381,7 @@ class AwaveSQMainWindow(QMainWindow):
                     speaker.speaker_id, speaker.name, speaker.side.value
                 )
                 combo.addItem(label, key)
-                if (
+                if preferred_key is None and (
                     speaker.side.value == "right"
                     and speaker.position.value == "front_pillar"
                     and speaker.speaker_type.value == "fullrange"
@@ -2410,6 +2410,8 @@ class AwaveSQMainWindow(QMainWindow):
         self.sweep_reference_speaker_label.setEnabled(enabled)
         combo.setEnabled(enabled)
         self.new_sweep_session_button.setEnabled(enabled)
+        if enabled:
+            self._ensure_sweep_target_differs_from_reference()
 
     def _refresh(self) -> None:
         self._refresh_measurement_speaker_options()
