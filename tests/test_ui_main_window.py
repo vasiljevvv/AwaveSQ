@@ -584,7 +584,7 @@ def test_sweep_analysis_dataset_is_saved_and_restored(application, tmp_path) -> 
         analysis_metadata={"format": "awavesq.sweep-impulse.v1", "arrival_delay_ms": 2.5},
     )
     stored = window._measurement_arrays[analysis_id]
-    assert stored.shape == (3, 6)
+    assert stored.shape == (3, 7)
     np.testing.assert_array_equal(stored[:, 2], result.phase_rad)
     np.testing.assert_array_equal(stored[:, 3], result.group_delay_ms)
 
