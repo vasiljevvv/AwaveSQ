@@ -3,7 +3,7 @@ import pytest
 
 from awavesq.core.autoeq import design_auto_eq
 from awavesq.core.filters import frequency_response, magnitude_db, peaking_eq
-from awavesq.core.target_curves import TargetCurve
+from awavesq.core.target_curves import TargetCurve, interpolate_target
 from awavesq.domain.autoeq import AutoEqSettings
 
 
@@ -225,3 +225,25 @@ def test_autoeq_rejects_invalid_confidence_weights() -> None:
             frequencies, np.zeros(300), _flat_target(),
             confidence_weights=weights,
         )
+
+
+def test_autoeq_smooths_measurement_without_modifying_target_curve() -> None:
+    frequencies = np.geomspace(20.0, 20_000.0, 800)
+    target_frequencies = np.geomspace(20.0, 20_000.0, 120)
+    target_levels = np.zeros(target_frequencies.size)
+    target_levels[58:63] = 4.0
+    target = TargetCurve(target_frequencies, target_levels, "Intentional narrow feature")
+    result = design_auto_eq(
+        frequencies,
+        np.zeros(frequencies.size),
+        target,
+        AutoEqSettings(
+            frequency_min_hz=100.0,
+            frequency_max_hz=10_000.0,
+            max_filters=1,
+            smoothing_octaves=1.0 / 6.0,
+            max_nfev=40,
+        ),
+    )
+    expected = interpolate_target(target, result.frequencies_hz)
+    np.testing.assert_allclose(result.target_db, expected, rtol=0.0, atol=1e-12)
