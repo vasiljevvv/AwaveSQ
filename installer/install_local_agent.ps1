@@ -155,6 +155,7 @@ try {
         Write-Log "Model $Model is already present; no download is needed."
     } else {
         Write-AgentStatus -State "downloading_model" -Stage "model" -Message "Загрузка модели $Model…" -Progress 0
+        Write-AgentStatus -State "checking_network" -Stage "network" -Message "Проверка доступа к реестру моделей Ollama…"
         Write-Log "Checking DNS and HTTPS access to the Ollama model registry."
         Test-HttpsEndpoint -Uri "https://registry.ollama.ai/" -Purpose "Ollama model registry"
         Write-Log "Downloading $Model. This may take several minutes and requires an internet connection."
