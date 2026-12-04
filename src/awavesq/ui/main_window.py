@@ -252,6 +252,18 @@ class AwaveSQMainWindow(QMainWindow):
         if self._usb_microphone_port is not None and self._audio_output_port is not None:
             self._refresh_audio_devices()
 
+    def closeEvent(self, event) -> None:
+        """Do not destroy a live audio worker or its device streams."""
+        if self._acoustic_preflight_task is not None and self._acoustic_preflight_task.is_running:
+            QMessageBox.information(
+                self,
+                "Акустический preflight выполняется",
+                "Дождитесь завершения теста. Аудиопотоки будут закрыты автоматически.",
+            )
+            event.ignore()
+            return
+        event.accept()
+
     def _update_inspector(self, page_index: int) -> None:
         """Update contextual help without owning workspace or measurement state."""
         summaries = {
