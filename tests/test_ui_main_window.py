@@ -13,7 +13,7 @@ import numpy as np
 from PySide6.QtWidgets import QApplication, QLabel
 
 from awavesq.application.project_session import ActiveProjectSession
-from awavesq.domain.project import Project, ProjectMeasurement
+from awavesq.domain.project import Project, ProjectMeasurement, ProjectTargetCurve
 from awavesq.core.sweep import SweepAnalysis, TimingMarkers
 from awavesq.application.use_cases.mmm import MmmAnalysisResult
 from awavesq.application.ports.audio import AudioOutputDescriptor, UsbMicrophoneDescriptor
@@ -660,7 +660,12 @@ def test_mmm_analysis_dataset_is_saved_and_restored(application, tmp_path) -> No
 
 def test_system_configuration_dialog_builds_vehicle_topology_and_target(application):
     dialog = SystemConfigurationDialog()
-    dialog.curve_points.setText("20:12, 100:5, 1000:0, 10000:1, 20000:2")
+    dialog._loaded_target_curve = ProjectTargetCurve(
+        target_curve_id="f3a5a58b-5bb6-4b6d-b49a-9b48b2d8e09f",
+        name="target_from_txt",
+        frequencies_hz=(20.0, 100.0, 1000.0, 10000.0, 20000.0),
+        levels_db=(12.0, 5.0, 0.0, 1.0, 2.0),
+    )
     dialog.rows[-1].enabled.setChecked(True)
     dialog.rows[-1].channel2_enabled.setChecked(True)
     dialog._accept()
