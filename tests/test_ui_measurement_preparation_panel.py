@@ -1,0 +1,82 @@
+from __future__ import annotations
+
+import os
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+import pytest
+
+pytest.importorskip("PySide6")
+
+from PySide6.QtWidgets import QApplication
+
+from awavesq.application.use_cases.measurement_preparation import MeasurementMode
+from awavesq.ui.measurement_preparation_panel import MeasurementPreparationPanel
+
+
+@pytest.fixture
+def application():
+    app = QApplication.instance()
+    if app is None:
+        app = QApplication([])
+    return app
+
+
+def test_mmm_panel_requires_and_describes_spatial_microphone_motion(application):
+    panel = MeasurementPreparationPanel()
+    assert panel.mode is MeasurementMode.MMM
+    assert "пространственное измерение" in panel.heading.text()
+    assert "перемещайте микрофон рукой" in panel.instruction.text()
+    assert "обязательно" in panel.instruction.text()
+
+    panel.physical_confirmation.setChecked(True)
+    assert panel.preparation.checks.mmm_movement_procedure_confirmed
+    assert "Физическая подготовка подтверждена" in panel.readiness.text()
+    assert "общие проверки ещё не пройдены" in panel.readiness.text().casefold()
+    panel.close()
+
+
+def test_sweep_panel_requires_fixed_microphone_and_warns_on_motion(application):
+    panel = MeasurementPreparationPanel()
+    panel.set_mode(MeasurementMode.SWEEP)
+
+    assert panel.mode is MeasurementMode.SWEEP
+    assert "фиксированной точке" in panel.heading.text()
+    assert "жёстко закрепите микрофон" in panel.instruction.text().casefold()
+    assert "не перемещайте" in panel.instruction.text().casefold()
+    assert "повторите" in panel.instruction.text().casefold()
+
+    panel.physical_confirmation.setChecked(True)
+    assert panel.preparation.checks.sweep_microphone_fixed_confirmed
+    assert not panel.preparation.checks.mmm_movement_procedure_confirmed
+    panel.close()
+
+
+def test_switching_modes_resets_physical_confirmation(application):
+    panel = MeasurementPreparationPanel()
+    panel.physical_confirmation.setChecked(True)
+    assert panel.preparation.checks.mmm_movement_procedure_confirmed
+
+    panel.set_mode(MeasurementMode.SWEEP)
+    assert not panel.physical_confirmation.isChecked()
+    assert not panel.preparation.checks.mmm_movement_procedure_confirmed
+    assert not panel.preparation.checks.sweep_microphone_fixed_confirmed
+
+    panel.set_mode(MeasurementMode.MMM)
+    assert not panel.physical_confirmation.isChecked()
+    panel.close()
+
+
+def test_environment_updates_do_not_fabricate_routing_or_noise_preflight(application):
+    panel = MeasurementPreparationPanel()
+    panel.set_environment(
+        usb_microphone_selected=True,
+        calibration_verified=True,
+    )
+    checks = panel.preparation.checks
+    assert checks.usb_microphone_selected
+    assert checks.calibration_verified
+    assert not checks.output_routing_verified
+    assert not checks.ambient_noise_preflight_passed
+    assert not panel.preparation.checks.is_ready
+    panel.close()
