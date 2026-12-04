@@ -135,7 +135,7 @@ _PREFERRED_FONTS = (
     "Microsoft Sans Serif",
     "DejaVu Sans",
 )
-_REQUIRED_GLYPHS = tuple(map(ord, "АяЁё№₽ΔΩµ°→←↑↓"))
+_REQUIRED_GLYPHS = tuple(map(ord, "АяЁё№"))
 
 
 def _register_bundled_font() -> None:
