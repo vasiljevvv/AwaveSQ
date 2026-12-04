@@ -425,3 +425,51 @@ def test_application_theme_uses_a_font_with_cyrillic_glyphs(application):
     raw_font = QRawFont.fromFont(QFont(family))
     assert raw_font.isValid()
     assert all(raw_font.supportsCharacter(ord(character)) for character in "АяЁё№")
+
+def test_acquired_capture_is_added_to_project_and_persisted(application, tmp_path) -> None:
+    window = AwaveSQMainWindow(storage=ProjectArchiveStorage())
+    samples = np.linspace(-0.2, 0.2, 4096, dtype=np.float32)
+
+    measurement_id = window._register_acquired_measurement(
+        name="MMM — исходная запись",
+        kind="mmm",
+        sample_rate_hz=48_000,
+        samples=samples,
+    )
+
+    assert window.active_project is not None
+    assert window.active_project.measurements[0].measurement_id == measurement_id
+    assert window.active_project.measurements[0].sample_count == samples.size
+    assert window._dirty is True
+    assert np.array_equal(window._measurement_arrays[measurement_id], samples)
+
+    path = tmp_path / "captured.awavesq"
+    assert window._save_to_path(path) is True
+
+    reopened = AwaveSQMainWindow(storage=ProjectArchiveStorage())
+    assert reopened._open_from_path(path) is True
+    assert reopened.active_project is not None
+    assert reopened.active_project.measurements[0].kind == "mmm"
+    assert np.array_equal(reopened._measurement_arrays[measurement_id], samples)
+
+    window.close()
+    reopened.close()
+
+
+def test_sweep_capture_persists_timing_reference_identity(application) -> None:
+    window = AwaveSQMainWindow(storage=ProjectArchiveStorage())
+    measurement_id = window._register_acquired_measurement(
+        name="Sweep — исходная запись",
+        kind="sweep",
+        sample_rate_hz=48_000,
+        samples=np.zeros(2048, dtype=np.float32),
+        timing_reference_id="usb-output:stereo-marker",
+        timing_session_id="session-001",
+    )
+
+    record = window.active_project.measurements[0]
+    assert record.measurement_id == measurement_id
+    assert record.timing_reference_id == "usb-output:stereo-marker"
+    assert record.timing_session_id == "session-001"
+    window.close()
+
