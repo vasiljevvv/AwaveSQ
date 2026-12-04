@@ -29,6 +29,7 @@ class FakeCapture:
 class FakePlayback:
     def __init__(self):
         self.started = False
+        self.finished = False
         self.blocks = []
         self.timing_index = 0
         self.diagnostics = type("Diagnostics", (), {
@@ -42,6 +43,9 @@ class FakePlayback:
 
     def start(self):
         self.started = True
+
+    def finish(self):
+        self.finished = True
 
     def read_timing_block(self, timeout_seconds=5.0):
         raise TimeoutError("no queued callback timing")
@@ -90,6 +94,7 @@ def test_periodic_acquisition_prerolls_then_captures_requested_frames():
         preload_blocks=1,
     )
     assert playback.started
+    assert playback.finished
     assert result.pre_roll_samples.size == 8
     assert result.measured_samples.size == 16
     assert result.capture_block_count == 2
@@ -126,3 +131,4 @@ def test_periodic_acquisition_queues_a_short_final_block_without_padding():
     assert result.measured_samples.size == 12
     assert [block.shape[0] for block in playback.blocks] == [8, 4]
     assert sum(block.shape[0] for block in playback.blocks) == 12
+    assert playback.finished
