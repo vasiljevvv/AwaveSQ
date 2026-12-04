@@ -72,6 +72,16 @@ def test_explicit_group_delay_mask_is_type_and_shape_checked() -> None:
         )
 
 
+def test_explicit_group_delay_mask_is_intersected_with_phase_support() -> None:
+    result = _analysis(
+        frequencies=np.array([100.0, 200.0, 300.0, 400.0]),
+        phase_mask=np.array([True, False, True, True]),
+        group_delay_mask=np.array([True, True, True, True]),
+    )
+
+    assert result.group_delay_valid_mask.tolist() == [False, False, False, True]
+
+
 def test_explicit_group_delay_mask_cannot_validate_nonfinite_or_dc_bins() -> None:
     frequencies = np.array([0.0, 100.0, 200.0])
     result = _analysis(
