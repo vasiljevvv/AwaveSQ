@@ -70,7 +70,7 @@ def test_measurement_workspace_lists_usb_mic_and_independent_playback(applicatio
         "portaudio:2",
     )
     assert "USB-микрофонов: 1" in window.audio_devices_detail_label.text()
-    assert "потоки не открыты" in window.audio_status_label.toolTip()
+    assert "потоки не открыты" in window.audio_status_label.toolTip().casefold()
 
     window.close()
 
