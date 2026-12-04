@@ -270,3 +270,6 @@ Remaining measurement limitations include the absence of a verified absolute ADC
 - Phase validity uses the same response-SNR threshold, then phase is unwrapped independently within each contiguous valid region. The magnitude mask is no longer absent by default for newly acquired Sweep data.
 - The masks are persisted by the existing analysis dataset path and consumed by coherent summation; invalid response regions are not silently treated as valid merely because their stored dB values are finite.
 - Synthetic end-to-end coverage now asserts that acquisition emits correctly shaped boolean magnitude and phase masks with valid bins. This remains a software regression check, not a physical SNR calibration.
+
+
+- Phase lookup for crossover alignment now also checks the magnitude-validity mask at both interpolation support bins. A manually supplied phase-valid flag cannot override an invalid/low-SNR response magnitude.
