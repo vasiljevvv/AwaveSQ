@@ -349,3 +349,29 @@ def test_mmm_quality_with_silent_reference_has_no_valid_coherence() -> None:
     assert quality.frequencies_hz.size == 0
     assert quality.temporal_coherence.size == 0
     assert quality.coherence_valid_mask.size == 0
+
+
+
+def test_periodic_mmm_stimulus_has_pink_noise_power_slope() -> None:
+    sample_rate = 48_000
+    signal = generate_periodic_pink_noise(
+        sample_rate,
+        duration_seconds=131_072 / sample_rate,
+        level_dbfs=-12.0,
+        seed=20261204,
+    )
+    spectrum = np.fft.rfft(signal.astype(np.float64))
+    power = np.abs(spectrum) ** 2
+    frequencies = np.fft.rfftfreq(signal.size, 1.0 / sample_rate)
+    octave_centers = np.array([125.0, 250.0, 500.0, 1_000.0, 2_000.0, 4_000.0, 8_000.0])
+    octave_power = []
+    for center in octave_centers:
+        band = (
+            (frequencies >= center / np.sqrt(2.0))
+            & (frequencies < center * np.sqrt(2.0))
+        )
+        octave_power.append(float(np.mean(power[band])))
+    slope_db_per_octave = float(
+        np.polyfit(np.log2(octave_centers), 10.0 * np.log10(octave_power), 1)[0]
+    )
+    assert slope_db_per_octave == pytest.approx(-3.0103, abs=0.25)
