@@ -161,7 +161,7 @@ def test_copy_paste_formatter_round_trips_full_float_precision() -> None:
         channel_id="front_left",
         autoeq=_result((_filter(frequency, gain, quality),)),
     )
-    fields = format_dsp_eq_copy_paste(export).splitlines()[1].split("\\t")
+    fields = format_dsp_eq_copy_paste(export).splitlines()[1].split("\t")
     assert float(fields[1]) == frequency
     assert float(fields[2]) == gain
     assert float(fields[3]) == quality
