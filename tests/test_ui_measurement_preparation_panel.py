@@ -38,6 +38,8 @@ def test_mmm_panel_requires_and_describes_spatial_microphone_motion(application)
     assert "Физическая подготовка: подтверждена" in panel.readiness.text()
     assert "общих замечаний:" in panel.readiness.text().casefold()
     assert "общие проверки ещё не пройдены" in panel.readiness.toolTip().casefold()
+    assert "измерение запускается отдельно" in panel.readiness.toolTip().casefold()
+    assert "запуск измерения доступен отдельно" in panel.readiness.text().casefold()
     panel.close()
 
 
