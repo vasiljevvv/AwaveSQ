@@ -6,6 +6,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from awavesq.core.calibration import CalibrationCurve
+from awavesq.application.use_cases.periodic_acquisition import PeriodicAcquisitionResult
 from awavesq.core.audio_clock import build_periodic_reference_on_capture_timeline
 from awavesq.core.mmm import (
     analyze_mmm_quality,
@@ -297,17 +298,11 @@ class AnalyzeAcquiredMmm:
 
     def execute(
         self,
-        acquisition: object,
+        acquisition: PeriodicAcquisitionResult,
         stimulus: MmmStimulus,
         settings: MmmSettings,
         calibration: CalibrationCurve | None = None,
     ) -> AcquiredMmmResult:
-        from awavesq.application.use_cases.periodic_acquisition import (
-            PeriodicAcquisitionResult,
-        )
-
-        if not isinstance(acquisition, PeriodicAcquisitionResult):
-            raise TypeError("acquisition must be a PeriodicAcquisitionResult.")
         if acquisition.capture_overflowed or acquisition.playback_underflowed:
             raise ValueError("MMM acquisition contains an ADC overflow or DAC underflow.")
         if acquisition.sample_rate_hz != settings.acquisition.sample_rate_hz:
