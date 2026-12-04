@@ -476,11 +476,17 @@ class RunMmmMeasurement:
         working_band_hz: tuple[float, float] | None = None,
         reference_band_hz: tuple[float, float] | None = None,
     ) -> MmmMeasurementRunResult:
-        reference_band = (
-            reference_band_for_speaker(speaker_class)
-            if reference_band_hz is None
-            else reference_band_hz
-        )
+        if reference_band_hz is not None:
+            reference_band = reference_band_hz
+        elif (settings.reference_band_low_hz, settings.reference_band_high_hz) == (
+            500.0, 1_000.0
+        ):
+            reference_band = reference_band_for_speaker(speaker_class)
+        else:
+            reference_band = (
+                settings.reference_band_low_hz,
+                settings.reference_band_high_hz,
+            )
         if not isinstance(reference_band, tuple) or len(reference_band) != 2:
             raise ValueError("MMM reference band must contain exactly two frequency limits.")
         settings = replace(
