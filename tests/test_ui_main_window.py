@@ -129,7 +129,7 @@ def test_audio_device_discovery_runs_without_blocking_gui(application) -> None:
     window.close()
 
 
-def test_unverified_portaudio_inputs_are_visible_but_not_selectable(application) -> None:
+def test_unverified_portaudio_inputs_remain_selectable_but_untrusted(application) -> None:
     class RawInputPort:
         def list_microphones(self):
             return ()
@@ -159,8 +159,12 @@ def test_unverified_portaudio_inputs_are_visible_but_not_selectable(application)
     assert window.usb_microphone_combo.count() == 1
     assert "Microphone (Eversolo EM-01)" in window.usb_microphone_combo.itemText(0)
     assert "USB не подтверждён" in window.usb_microphone_combo.itemText(0)
-    assert not window.usb_microphone_combo.model().item(0).isEnabled()
+    assert window.usb_microphone_combo.model().item(0).isEnabled()
+    window.usb_microphone_combo.setCurrentIndex(0)
+    assert window.usb_microphone_combo.currentData() == "portaudio:4"
+    assert window._selected_input_candidate().device_id == "portaudio:4"
     assert window._selected_microphone_descriptor() is None
+    assert "USB-идентичность пока не подтверждена" in window.calibration_status_label.text()
     assert "Входов PortAudio: 1" in window.audio_devices_detail_label.text()
     window.close()
 
