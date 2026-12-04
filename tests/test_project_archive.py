@@ -348,6 +348,43 @@ def test_project_measurement_requires_complete_sweep_timing_identity() -> None:
 
 
 
+def test_sweep_derived_records_can_retain_timing_reference_provenance() -> None:
+    source_id = str(uuid.uuid4())
+    response_id = str(uuid.uuid4())
+    impulse_id = str(uuid.uuid4())
+    source = ProjectMeasurement(
+        source_id, "Sweep source", "sweep", 48_000, 32, 1,
+        timing_reference_id="right-cdt",
+        timing_session_id="session-001",
+    )
+    response = ProjectMeasurement(
+        response_id, "Sweep response", "response", 48_000, 3, 6,
+        timing_reference_id="right-cdt",
+        timing_session_id="session-001",
+        source_measurement_id=source_id,
+        data_role="sweep_analysis",
+        analysis_metadata_json='{"format":"awavesq.sweep-analysis.v1"}',
+    )
+    impulse = ProjectMeasurement(
+        impulse_id, "Sweep impulse", "impulse", 48_000, 32, 1,
+        timing_reference_id="right-cdt",
+        timing_session_id="session-001",
+        source_measurement_id=source_id,
+        data_role="sweep_impulse",
+        analysis_metadata_json='{"format":"awavesq.sweep-impulse.v1"}',
+    )
+
+    project = Project(
+        "Sweep timing provenance",
+        measurements=(source, response, impulse),
+    )
+
+    assert project.measurements[1].timing_reference_id == "right-cdt"
+    assert project.measurements[1].timing_session_id == "session-001"
+    assert project.measurements[2].timing_reference_id == "right-cdt"
+    assert project.measurements[2].timing_session_id == "session-001"
+
+
 def test_analysis_arrays_and_source_link_round_trip(tmp_path) -> None:
     source_id = str(uuid.uuid4())
     analysis_id = str(uuid.uuid4())
