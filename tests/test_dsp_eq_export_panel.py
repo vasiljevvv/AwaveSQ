@@ -1,0 +1,146 @@
+import json
+import uuid
+
+from PySide6.QtWidgets import QApplication
+
+from awavesq.domain.autoeq import AutoEqSettings
+from awavesq.domain.dsp import DspEqBand
+from awavesq.domain.project import (
+    Project, ProjectAutoEqResult, ProjectMeasurement, ProjectTargetCurve,
+)
+from awavesq.domain.system_configuration import (
+    SpeakerPosition, SpeakerSide, SpeakerType, SystemConfiguration, VehicleSpeaker,
+)
+from awavesq.ui.dsp_eq_export_panel import DspEqExportPanel
+
+
+def _project(*, source_speaker_id: str | None, channels: tuple[int, ...] = (1,)) -> Project:
+    speaker_id = str(uuid.uuid4())
+    target_id = str(uuid.uuid4())
+    source_id = str(uuid.uuid4())
+    response_id = str(uuid.uuid4())
+    result_id = str(uuid.uuid4())
+    speaker = VehicleSpeaker(
+        speaker_id=speaker_id,
+        name="Front left",
+        position=SpeakerPosition.FRONT_PILLAR if len(channels) == 1 else SpeakerPosition.TRUNK,
+        side=SpeakerSide.LEFT if len(channels) == 1 else SpeakerSide.CENTER,
+        speaker_type=SpeakerType.FULLRANGE if len(channels) == 1 else SpeakerType.SUBWOOFER,
+        dsp_channel_ids=channels,
+    )
+    metadata = (
+        json.dumps({"speaker_id": source_speaker_id})
+        if source_speaker_id is not None else None
+    )
+    source = ProjectMeasurement(
+        source_id, "MMM source", "mmm", 48_000, 256, 1,
+        analysis_metadata_json=metadata,
+    )
+    response = ProjectMeasurement(
+        response_id, "AutoEQ response", "autoeq_response", 48_000, 3, 5,
+    )
+    target = ProjectTargetCurve(
+        target_id, "Target", (20.0, 1_000.0, 20_000.0), (5.0, 0.0, 2.0),
+    )
+    settings = AutoEqSettings()
+    stored_result = ProjectAutoEqResult(
+        result_id=result_id,
+        name="Front left AutoEQ",
+        source_measurement_id=source_id,
+        target_curve_id=target_id,
+        response_measurement_id=response_id,
+        sample_rate_hz=48_000,
+        settings=settings,
+        filters=(DspEqBand(1_000.0, -2.0, 1.2),),
+        initial_rms_error_db=2.0,
+        final_rms_error_db=0.5,
+        peak_boost_db=1.0,
+        recommended_preamp_db=-1.0,
+        converged=True,
+        optimizer_evaluations=12,
+    )
+    return Project(
+        name="Test",
+        measurements=(source, response),
+        target_curves=(target,),
+        autoeq_results=(stored_result,),
+        system_configuration=SystemConfiguration(
+            dsp_channel_count=max(channels),
+            speakers=(speaker,),
+            target_curve_id=target_id,
+        ),
+    )
+
+
+def test_export_panel_copies_only_selected_channel_peq(application) -> None:
+    project = _project(source_speaker_id="placeholder")
+    speaker_id = project.system_configuration.speakers[0].speaker_id
+    source = project.measurements[0]
+    project = Project(
+        name=project.name,
+        measurements=(
+            source.__class__(
+                source.measurement_id, source.name, source.kind, source.sample_rate_hz,
+                source.sample_count, source.channel_count,
+                analysis_metadata_json=json.dumps({"speaker_id": speaker_id}),
+            ),
+            project.measurements[1],
+        ),
+        target_curves=project.target_curves,
+        autoeq_results=project.autoeq_results,
+        system_configuration=project.system_configuration,
+    )
+    panel = DspEqExportPanel()
+    panel.set_project(project)
+
+    assert panel.copy_button.isEnabled()
+    panel.copy_button.click()
+    assert QApplication.clipboard().text() == (
+        "Type\tFrequency (Hz)\tGain (dB)\tQ\nPEQ\t1000.0\t-2.0\t1.2"
+    )
+    assert "не включены" in panel.status_label.text()
+    panel.close()
+
+
+def test_export_panel_blocks_mismatched_source_speaker(application) -> None:
+    panel = DspEqExportPanel()
+    panel.set_project(_project(source_speaker_id=str(uuid.uuid4())))
+
+    assert not panel.copy_button.isEnabled()
+    assert "Блокировка" in panel.status_label.text()
+    panel.close()
+
+
+def test_export_panel_requires_explicit_confirmation_without_source_identity(application) -> None:
+    panel = DspEqExportPanel()
+    panel.set_project(_project(source_speaker_id=None))
+
+    assert not panel.copy_button.isEnabled()
+    panel.confirm_mapping_checkbox.setChecked(True)
+    assert panel.copy_button.isEnabled()
+    panel.close()
+
+
+def test_export_panel_offers_each_channel_of_dual_channel_subwoofer(application) -> None:
+    project = _project(source_speaker_id="placeholder", channels=(7, 8))
+    speaker_id = project.system_configuration.speakers[0].speaker_id
+    source = project.measurements[0]
+    source = ProjectMeasurement(
+        source.measurement_id, source.name, source.kind, source.sample_rate_hz,
+        source.sample_count, source.channel_count,
+        analysis_metadata_json=json.dumps({"speaker_id": speaker_id}),
+    )
+    project = Project(
+        name=project.name,
+        measurements=(source, project.measurements[1]),
+        target_curves=project.target_curves,
+        autoeq_results=project.autoeq_results,
+        system_configuration=project.system_configuration,
+    )
+    panel = DspEqExportPanel()
+    panel.set_project(project)
+
+    assert panel.channel_combo.count() == 2
+    assert panel.channel_combo.itemData(0) == 7
+    assert panel.channel_combo.itemData(1) == 8
+    panel.close()
