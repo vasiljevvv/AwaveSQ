@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -173,6 +174,8 @@ def test_periodic_acquisition_queues_a_short_final_block_without_padding():
         preload_blocks=1,
     )
     assert result.measured_samples.size == 12
+    assert result.capture_level_metrics.sample_count == 12
+    assert result.capture_level_metrics.block_count == 2
     assert [block.shape[0] for block in playback.blocks] == [8, 4]
     assert sum(block.shape[0] for block in playback.blocks) == 12
     assert playback.finished
@@ -186,6 +189,25 @@ def test_periodic_acquisition_rejects_adc_frame_index_gap():
         RunPeriodicAcquisition().execute(
             make_session(capture, playback),
             np.ones(16, dtype=np.float32),
+            duration_seconds=8 / 48_000,
+            block_size_frames=8,
+            active_output_channel=0,
+        )
+
+
+
+def test_periodic_acquisition_rejects_adc_clipping_during_active_mmm_capture():
+    clipped = replace(
+        make_block(1),
+        samples=np.ones(8, dtype=np.float32),
+    )
+    capture = FakeCapture([make_block(0), clipped])
+    playback = FakePlayback()
+
+    with pytest.raises(RuntimeError, match="ADC clipping detected"):
+        RunPeriodicAcquisition().execute(
+            make_session(capture, playback),
+            np.ones(8, dtype=np.float32) * 0.1,
             duration_seconds=8 / 48_000,
             block_size_frames=8,
             active_output_channel=0,
