@@ -77,6 +77,14 @@ class XYPlot(QWidget):
     def traces(self) -> tuple[XYTrace, ...]:
         return self._traces
 
+    @property
+    def x_range(self) -> tuple[float, float]:
+        return self._x_min, self._x_max
+
+    @property
+    def y_range(self) -> tuple[float, float]:
+        return self._y_min, self._y_max
+
     def set_ranges(
         self,
         x_range: tuple[float, float],
