@@ -160,6 +160,8 @@ class RunSweepAcquisition:
         pre_roll = session.capture_stream.read_block(capture_timeout_seconds)
         if pre_roll.overflowed or pre_roll.samples.size != block_size_frames:
             raise RuntimeError("USB microphone pre-roll is incomplete or overflowed.")
+        if np.any(np.abs(pre_roll.samples) >= 1.0):
+            raise RuntimeError("ADC clipping detected during Sweep pre-roll; run rejected.")
         monitor.add_capture_block(pre_roll)
 
         cursor = 0
