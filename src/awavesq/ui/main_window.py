@@ -700,8 +700,6 @@ class AwaveSQMainWindow(QMainWindow):
             "Выбор динамика задаёт класс усреднения и полосу нормализации MMM. "
             "Он не переключает DSP-маршрутизацию."
         )
-        preflight_controls.addWidget(self.measurement_speaker_label)
-        preflight_controls.addWidget(self.measurement_speaker_combo, 1)
         self.measurement_preflight_button = QPushButton("Проверить совместимость")
         self.measurement_preflight_button.setObjectName("measurementPreflightButton")
         preflight_controls.addWidget(self.measurement_preflight_button)
@@ -710,6 +708,11 @@ class AwaveSQMainWindow(QMainWindow):
         preflight_controls.addWidget(self.run_acoustic_preflight_button)
         preflight_controls.addStretch(1)
         preflight_layout.addLayout(preflight_controls)
+        speaker_controls = QHBoxLayout()
+        speaker_controls.setContentsMargins(0, 0, 0, 0)
+        speaker_controls.addWidget(self.measurement_speaker_label)
+        speaker_controls.addWidget(self.measurement_speaker_combo, 1)
+        preflight_layout.addLayout(speaker_controls)
         self.measurement_speaker_hint = QLabel(
             "Выбор определяет усреднение и полосу нормализации. DSP-выходы программа пока не переключает: "
             "перед измерением проверьте, что тестовый сигнал направлен только на выбранный динамик."
