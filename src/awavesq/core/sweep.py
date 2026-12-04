@@ -76,6 +76,38 @@ class TimingMarkers:
             raise ValueError("Timing marker normalized correlations must be within 0..1.")
 
 
+def unwrap_phase_valid_segments(
+    wrapped_phase_rad: np.ndarray,
+    phase_valid_mask: np.ndarray,
+) -> np.ndarray:
+    """Unwrap each contiguous valid phase region independently.
+
+    Low-SNR bins have arbitrary phase. Allowing them to participate in a global
+    unwrap can shift the 2π branch of every later valid region.
+    """
+    phase = np.asarray(wrapped_phase_rad, dtype=np.float64)
+    raw_mask = np.asarray(phase_valid_mask)
+    if phase.ndim != 1 or raw_mask.shape != phase.shape:
+        raise ValueError("Phase and validity mask must be matching 1D arrays.")
+    if raw_mask.dtype.kind != "b":
+        raise TypeError("Sweep phase validity mask must be boolean.")
+    if not np.all(np.isfinite(phase)):
+        raise ValueError("Wrapped phase must contain only finite values.")
+
+    result = np.array(phase, copy=True)
+    valid_indices = np.flatnonzero(raw_mask)
+    if valid_indices.size == 0:
+        result.setflags(write=False)
+        return result
+    split_points = np.flatnonzero(np.diff(valid_indices) > 1) + 1
+    for segment in np.split(valid_indices, split_points):
+        if segment.size:
+            start, end = int(segment[0]), int(segment[-1]) + 1
+            result[start:end] = np.unwrap(phase[start:end])
+    result.setflags(write=False)
+    return result
+
+
 def derive_group_delay_valid_mask(
     frequencies_hz: np.ndarray,
     group_delay_ms: np.ndarray,
@@ -778,7 +810,7 @@ def analyze_sweep_recording(
     frequencies = np.fft.rfftfreq(fft_size, 1.0 / stimulus.sample_rate)
     spectrum_magnitude = np.abs(spectrum)
     magnitude = 20.0 * np.log10(np.maximum(spectrum_magnitude, 1e-12))
-    phase = np.unwrap(np.angle(spectrum))
+    wrapped_phase = np.angle(spectrum)
     # Frequency-dependent noise floor estimated from the pre-arrival IR.
     noise_ir = np.asarray(ir, dtype=np.float64).copy()
     noise_end = max(0, int(math.floor(arrival_samples - 0.005 * stimulus.sample_rate)))
@@ -789,6 +821,7 @@ def analyze_sweep_recording(
         float(np.max(spectrum_magnitude)) * 1e-6,
     )
     phase_valid_mask = spectrum_magnitude > phase_noise_floor
+    phase = unwrap_phase_valid_segments(wrapped_phase, phase_valid_mask)
     angular_frequency = 2.0 * np.pi * frequencies
     group_delay_ms = -1000.0 * np.gradient(phase, angular_frequency)
     times = (np.arange(ir.size, dtype=float) - pre_roll_samples) / stimulus.sample_rate
