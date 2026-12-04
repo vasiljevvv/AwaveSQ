@@ -19,6 +19,7 @@ from awavesq.application.ports.audio import (
     AudioOutputDescriptor,
     UsbMicrophoneDescriptor,
 )
+from awavesq.application.microphone_profiles import detect_usb_microphone_profile
 
 _PROBE_RATES = (44_100, 48_000, 88_200, 96_000, 176_400, 192_000)
 _USB_ID = re.compile(r"USB\\VID_([0-9A-F]{4})&PID_([0-9A-F]{4})", re.IGNORECASE)
@@ -283,7 +284,28 @@ class WindowsAudioBackend:
             ids = _USB_ID.search(transport)
             if ids is None:
                 continue
-            rates = self._supports_input(index, min(channels, 2))
+            profile = detect_usb_microphone_profile(
+                UsbMicrophoneDescriptor(
+                    device_id=endpoint.endpoint_instance_id,
+                    name=endpoint.friendly_name,
+                    sample_rates_hz=(48_000,),
+                    input_channels=1,
+                    usb_transport_id=transport,
+                    manufacturer=endpoint.usb_manufacturer,
+                    product=endpoint.usb_product,
+                )
+            )
+            selected_channels = profile.channels if profile is not None else min(channels, 2)
+            if channels < selected_channels:
+                continue
+            probed_rates = self._supports_input(index, selected_channels)
+            # EM-01 contains a fixed 24-bit/48-kHz ADC. WASAPI shared mode can
+            # expose Windows-resampled rates; never advertise those as native.
+            rates = (
+                (profile.native_sample_rate_hz,)
+                if profile is not None and profile.native_sample_rate_hz in probed_rates
+                else probed_rates if profile is None else ()
+            )
             if not rates:
                 continue
             default_rate = int(float(device.get("default_samplerate", 0)) or 0)
@@ -291,7 +313,7 @@ class WindowsAudioBackend:
                 device_id=endpoint.endpoint_instance_id,
                 name=endpoint.friendly_name,
                 sample_rates_hz=rates,
-                input_channels=min(channels, 2),
+                input_channels=selected_channels,
                 usb_transport_id=transport,
                 vendor_id=int(ids.group(1), 16),
                 product_id=int(ids.group(2), 16),
