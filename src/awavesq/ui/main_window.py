@@ -38,6 +38,11 @@ from awavesq.application.ports.cloud_provider_settings import CloudProviderSetti
 from awavesq.application.ports.project_storage import ProjectStoragePort
 from awavesq.application.ports.audio import AudioOutputPort, UsbMicrophonePort
 from awavesq.application.microphone_profiles import detect_usb_microphone_profile
+from awavesq.application.measurement_compatibility import (
+    validate_mmm_compatibility,
+    validate_sweep_compatibility,
+)
+from awavesq.domain.measurement import MmmSettings, SweepSettings
 from awavesq.infrastructure.microphone_calibration_store import (
     CalibrationOrientation,
     MicrophoneCalibrationStore,
@@ -72,6 +77,7 @@ class AwaveSQMainWindow(QMainWindow):
         self._selected_calibration = None
         self._selected_microphone = None
         self._known_microphones = ()
+        self._known_outputs = ()
         self._project_session = project_session or ActiveProjectSession()
         self._project: Project | None = None
         self._measurement_arrays: dict[str, np.ndarray] = {}
@@ -234,6 +240,7 @@ class AwaveSQMainWindow(QMainWindow):
         self.usb_microphone_combo.currentIndexChanged.connect(self._update_calibration_status)
         self.calibration_orientation_combo.currentIndexChanged.connect(self._update_calibration_status)
         self.select_calibration_button.clicked.connect(self._select_microphone_calibration)
+        self.measurement_preflight_button.clicked.connect(self._check_measurement_compatibility)
 
         apply_dark_theme(self)
         self._refresh()
@@ -427,6 +434,23 @@ class AwaveSQMainWindow(QMainWindow):
         self.microphone_calibration_detail_label.setWordWrap(True)
         calibration_layout.addWidget(self.microphone_calibration_detail_label, 1)
         layout.addWidget(calibration_panel)
+        preflight_panel = QWidget()
+        preflight_layout = QHBoxLayout(preflight_panel)
+        preflight_layout.setContentsMargins(0, 0, 0, 0)
+        preflight_layout.addWidget(QLabel("Режим:"))
+        self.measurement_mode_combo = QComboBox()
+        self.measurement_mode_combo.setObjectName("measurementModeCombo")
+        self.measurement_mode_combo.addItem("MMM · периодический розовый шум", "mmm")
+        self.measurement_mode_combo.addItem("Sweep · логарифмический свип", "sweep")
+        preflight_layout.addWidget(self.measurement_mode_combo)
+        self.measurement_preflight_button = QPushButton("Проверить совместимость")
+        self.measurement_preflight_button.setObjectName("measurementPreflightButton")
+        preflight_layout.addWidget(self.measurement_preflight_button)
+        self.measurement_preflight_label = QLabel("Перед измерением выполните проверку выбранного режима.")
+        self.measurement_preflight_label.setObjectName("muted")
+        self.measurement_preflight_label.setWordWrap(True)
+        preflight_layout.addWidget(self.measurement_preflight_label, 1)
+        layout.addWidget(preflight_panel)
         overview.setMaximumHeight(270)
         layout.addWidget(overview)
         table_title = QLabel("Измерения в текущем проекте")
@@ -457,8 +481,10 @@ class AwaveSQMainWindow(QMainWindow):
             microphones = self._usb_microphone_port.list_microphones()
             outputs = self._audio_output_port.list_outputs()
             self._known_microphones = microphones
+            self._known_outputs = outputs
         except Exception as exc:
             self._known_microphones = ()
+            self._known_outputs = ()
             self.audio_devices_detail_label.setText(
                 f"Не удалось обновить устройства: {type(exc).__name__}: {exc}"
             )
@@ -573,6 +599,41 @@ class AwaveSQMainWindow(QMainWindow):
             self._calibration_store is not None
             and self._selected_microphone is not None
             and bool(self._selected_microphone.serial_number)
+        )
+
+    def _check_measurement_compatibility(self) -> None:
+        microphone = self._selected_microphone_descriptor()
+        output_id = self.audio_output_combo.currentData()
+        output = next((item for item in self._known_outputs if item.device_id == output_id), None)
+        if microphone is None or output is None:
+            self.measurement_preflight_label.setText(
+                "Выберите обнаруженный USB-микрофон и выход воспроизведения."
+            )
+            return
+        mode = self.measurement_mode_combo.currentData()
+        if mode == "mmm":
+            report = validate_mmm_compatibility(
+                microphone, output, MmmSettings(),
+                calibration_loaded=self._selected_calibration is not None,
+            )
+        else:
+            report = validate_sweep_compatibility(
+                microphone, output, SweepSettings(),
+                calibration_loaded=self._selected_calibration is not None,
+            )
+        details = list(report.errors) + list(report.warnings)
+        if report.errors:
+            headline = "Формат несовместим — измерение запускать нельзя."
+        elif report.warnings:
+            headline = "Формат совместим, но есть предупреждения."
+        else:
+            headline = "Формат совместим."
+        self.measurement_preflight_label.setText(
+            headline + (" " + " ".join(details) if details else "")
+            + " Потоки ещё не открыты; уровни, синхронизация и фактический захват не проверены."
+        )
+        self.audio_devices_detail_label.setToolTip(
+            "Предварительная проверка формата не заменяет проверку уровней и аппаратный тест."
         )
 
     def _select_microphone_calibration(self) -> None:
