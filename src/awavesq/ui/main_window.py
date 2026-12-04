@@ -1797,7 +1797,7 @@ class AwaveSQMainWindow(QMainWindow):
                     color="#a78bfa",
                 ))
                 traces.append(FrequencyTrace(
-                    label=record.name, frequency_hz=tuple(values[:, 0]),
+                    label=display_name, frequency_hz=tuple(values[:, 0]),
                     level_db=tuple(values[:, 1]), valid_mask=tuple(mask), color="#e3a34b",
                 ))
                 group_delay_values = values[:, 3]
@@ -1815,7 +1815,7 @@ class AwaveSQMainWindow(QMainWindow):
                     color="#f59e0b",
                 ))
                 phase_count = int(np.count_nonzero(values[:, 5] > 0.5))
-                group_delay_count = int(np.count_nonzero(values[:, 6] > 0.5))
+                group_delay_count = int(np.count_nonzero(group_delay_mask))
                 summaries.append(
                     f"Sweep из проекта: задержка {metadata['arrival_delay_ms']:.3f} ms; "
                     f"дрейф {metadata['clock_drift_ppm']:.1f} ppm; "
