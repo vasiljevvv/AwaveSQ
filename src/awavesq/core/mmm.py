@@ -41,7 +41,12 @@ def reference_band_for_speaker(speaker_class: str | None) -> tuple[float, float]
         return (30.0, 60.0)
     if key == "tweeter":
         return (5_000.0, 10_000.0)
-    return (500.0, 1_000.0)
+    if key in ("", "wideband", "fullrange", "coaxial"):
+        return (500.0, 1_000.0)
+    raise ValueError(
+        "speaker_class must be wideband, fullrange, tweeter, midrange, "
+        "midbass, coaxial or subwoofer."
+    )
 
 
 def generate_periodic_pink_noise(
