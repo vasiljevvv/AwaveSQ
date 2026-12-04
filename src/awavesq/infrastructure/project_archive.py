@@ -30,6 +30,16 @@ from awavesq.domain.project import (
     ProjectMeasurement,
     ProjectTargetCurve,
 )
+from awavesq.domain.system_configuration import (
+    AcousticCrossover,
+    CrossoverAlignment,
+    CrossoverKind,
+    SpeakerPosition,
+    SpeakerSide,
+    SpeakerType,
+    SystemConfiguration,
+    VehicleSpeaker,
+)
 
 _FORMAT = "awavesq-project"
 _VERSION = 1
@@ -124,6 +134,81 @@ def _dsp_from_dict(data: dict[str, Any]) -> DspProfile:
         schema_version=data.get("schema_version", 1),
     )
 
+def _system_configuration_to_dict(configuration: SystemConfiguration) -> dict[str, Any]:
+    def crossover(value: AcousticCrossover | None) -> dict[str, Any] | None:
+        if value is None:
+            return None
+        return {
+            "kind": value.kind.value,
+            "frequency_hz": value.frequency_hz,
+            "alignment": value.alignment.value,
+            "slope_db_oct": value.slope_db_oct,
+        }
+
+    return {
+        "dsp_channel_count": configuration.dsp_channel_count,
+        "target_curve_id": configuration.target_curve_id,
+        "speakers": [
+            {
+                "speaker_id": speaker.speaker_id,
+                "name": speaker.name,
+                "position": speaker.position.value,
+                "side": speaker.side.value,
+                "speaker_type": speaker.speaker_type.value,
+                "dsp_channel_ids": list(speaker.dsp_channel_ids),
+                "acoustic_hpf": crossover(speaker.acoustic_hpf),
+                "acoustic_lpf": crossover(speaker.acoustic_lpf),
+                "enabled": speaker.enabled,
+            }
+            for speaker in configuration.speakers
+        ],
+    }
+
+
+def _system_configuration_from_dict(data: dict[str, Any]) -> SystemConfiguration:
+    if not isinstance(data, dict):
+        raise ValueError("System configuration must be an object.")
+    speakers = data.get("speakers")
+    if not isinstance(speakers, list):
+        raise ValueError("System configuration speakers must be an array.")
+
+    def crossover(value: Any, field_name: str) -> AcousticCrossover | None:
+        if value is None:
+            return None
+        if not isinstance(value, dict):
+            raise ValueError(f"{field_name} must be an object or null.")
+        return AcousticCrossover(
+            kind=CrossoverKind(value["kind"]),
+            frequency_hz=value["frequency_hz"],
+            alignment=CrossoverAlignment(value["alignment"]),
+            slope_db_oct=value["slope_db_oct"],
+        )
+
+    parsed = []
+    for index, speaker in enumerate(speakers):
+        if not isinstance(speaker, dict):
+            raise ValueError(f"System speaker {index} must be an object.")
+        channels = speaker.get("dsp_channel_ids")
+        if not isinstance(channels, list):
+            raise ValueError(f"System speaker {index} DSP channels must be an array.")
+        parsed.append(VehicleSpeaker(
+            speaker_id=speaker["speaker_id"],
+            name=speaker["name"],
+            position=SpeakerPosition(speaker["position"]),
+            side=SpeakerSide(speaker["side"]),
+            speaker_type=SpeakerType(speaker["speaker_type"]),
+            dsp_channel_ids=tuple(channels),
+            acoustic_hpf=crossover(speaker.get("acoustic_hpf"), "acoustic_hpf"),
+            acoustic_lpf=crossover(speaker.get("acoustic_lpf"), "acoustic_lpf"),
+            enabled=speaker.get("enabled", True),
+        ))
+    return SystemConfiguration(
+        dsp_channel_count=data["dsp_channel_count"],
+        speakers=tuple(parsed),
+        target_curve_id=data["target_curve_id"],
+    )
+
+
 def _project_to_manifest(project: Project) -> dict[str, Any]:
     return {
         "format": _FORMAT,
@@ -141,6 +226,10 @@ def _project_to_manifest(project: Project) -> dict[str, Any]:
             "measurements": [asdict(item) for item in project.measurements],
             "dsp_profiles": [_dsp_to_dict(item) for item in project.dsp_profiles],
             "target_curves": [asdict(item) for item in project.target_curves],
+            "system_configuration": (
+                _system_configuration_to_dict(project.system_configuration)
+                if project.system_configuration is not None else None
+            ),
             "autoeq_results": [
                 {
                     **asdict(item),
@@ -200,6 +289,10 @@ def _project_from_manifest(manifest: dict[str, Any]) -> Project:
                 levels_db=tuple(item["levels_db"]),
             )
             for item in target_curves
+        ),
+        system_configuration=(
+            _system_configuration_from_dict(data["system_configuration"])
+            if data.get("system_configuration") is not None else None
         ),
         autoeq_results=tuple(
             ProjectAutoEqResult(
