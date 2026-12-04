@@ -125,10 +125,14 @@ def test_mmm_speaker_selector_uses_project_system_configuration(application) -> 
     assert combo.count() == 3
     assert "DSP 1" in combo.itemText(0)
     assert "DSP 3/4" in combo.itemText(2)
-    midbass_index = combo.findData((speakers[1].speaker_id, "midbass", "Left midbass"))
+    midbass_key = f"speaker:{speakers[1].speaker_id}"
+    midbass_index = combo.findData(midbass_key)
     assert midbass_index == 1
     combo.setCurrentIndex(midbass_index)
-    assert combo.currentData() == (speakers[1].speaker_id, "midbass", "Left midbass")
+    assert combo.currentData() == midbass_key
+    assert window._measurement_speaker_options[midbass_key][:3] == (
+        speakers[1].speaker_id, "midbass", "Left midbass"
+    )
 
     window.measurement_mode_combo.setCurrentIndex(1)
     assert not combo.isEnabled()
