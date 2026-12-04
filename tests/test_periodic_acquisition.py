@@ -126,6 +126,7 @@ def test_periodic_acquisition_prerolls_then_captures_requested_frames():
     assert result.pre_roll_samples.size == 8
     assert result.measured_samples.size == 16
     assert result.capture_block_count == 2
+    assert result.clock_diagnostics.capture.observation_count == 3
     assert result.microphone_device_id == "usb-mic"
     assert result.output_device_id == "output"
     assert result.microphone_channel == 0
