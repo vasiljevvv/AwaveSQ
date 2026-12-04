@@ -11,6 +11,7 @@ def _analysis(
     frequencies: np.ndarray,
     phase_mask: np.ndarray | None,
     group_delay_mask: np.ndarray | None = None,
+    group_delay_values: np.ndarray | None = None,
 ) -> SweepAnalysis:
     markers = TimingMarkers(
         first_sample=100,
@@ -26,7 +27,11 @@ def _analysis(
         frequencies_hz=frequencies,
         magnitude_db=np.zeros(count),
         phase_rad=np.zeros(count),
-        group_delay_ms=np.arange(count, dtype=np.float64),
+        group_delay_ms=(
+            np.arange(count, dtype=np.float64)
+            if group_delay_values is None
+            else group_delay_values
+        ),
         impulse_response=np.array([0.0, 1.0, 0.0]),
         impulse_time_seconds=np.array([0.0, 1 / 48_000, 2 / 48_000]),
         arrival_delay_ms=2.5,
@@ -88,6 +93,7 @@ def test_explicit_group_delay_mask_cannot_validate_nonfinite_or_dc_bins() -> Non
         frequencies=frequencies,
         phase_mask=None,
         group_delay_mask=np.array([True, True, True]),
+        group_delay_values=np.array([1.0, np.nan, 2.0]),
     )
 
-    assert result.group_delay_valid_mask.tolist() == [False, True, True]
+    assert result.group_delay_valid_mask.tolist() == [False, False, True]
