@@ -234,6 +234,7 @@ class RunPeriodicAcquisition:
                 remaining = target_frames - captured_frames
                 level_monitor.update(block.samples[:remaining])
                 if level_monitor.metrics().clipped_sample_count:
+                    session.playback_stream.finish()
                     raise RuntimeError("ADC clipping detected during MMM periodic capture; run rejected.")
                 captured.append(np.array(block.samples[:remaining], copy=True))
                 captured_frames += min(remaining, block.samples.size)
