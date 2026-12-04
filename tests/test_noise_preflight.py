@@ -37,3 +37,82 @@ def test_noise_preflight_requires_positive_margin_threshold():
     samples = np.ones(65_536)
     with pytest.raises(ValueError, match="positive and finite"):
         analyze_ambient_noise_margin(samples, samples * 2, 48_000, recommended_margin_db=0)
+
+
+
+def test_noise_preflight_use_case_requires_matching_capture_provenance():
+    from awavesq.application.use_cases.noise_preflight import (
+        NoiseCaptureMetadata,
+        RunNoisePreflight,
+    )
+
+    sample_count = 262_144
+    rng = np.random.default_rng(20261204)
+    background = rng.normal(0.0, 1e-4, sample_count)
+    signal = rng.normal(0.0, 1e-4 * 100.0, sample_count)
+    active = background + signal
+    metadata = NoiseCaptureMetadata(
+        microphone_device_id="usb-em01-instance",
+        input_channel=0,
+        sample_rate_hz=48_000,
+        analog_gain_db=0.0,
+        calibration_file_sha256="a" * 64,
+        orientation_degrees=90,
+    )
+    result = RunNoisePreflight().execute(
+        background,
+        active,
+        metadata,
+        metadata,
+        working_band_hz=(100.0, 10_000.0),
+        required_margin_db=30.0,
+    )
+    assert result.passed
+    assert result.valid_band_count == result.total_band_count
+    assert not result.failed_center_frequencies_hz
+
+
+def test_noise_preflight_use_case_rejects_changed_gain_or_microphone():
+    from dataclasses import replace
+
+    from awavesq.application.use_cases.noise_preflight import (
+        NoiseCaptureMetadata,
+        RunNoisePreflight,
+    )
+
+    metadata = NoiseCaptureMetadata(
+        microphone_device_id="usb-em01-instance",
+        input_channel=0,
+        sample_rate_hz=48_000,
+        analog_gain_db=0.0,
+    )
+    changed = replace(metadata, analog_gain_db=6.0)
+    samples = np.ones(65_536, dtype=np.float64)
+    with pytest.raises(ValueError, match="same USB microphone"):
+        RunNoisePreflight().execute(samples, samples * 2, metadata, changed)
+
+
+def test_noise_preflight_use_case_fails_if_any_required_band_is_invalid():
+    from awavesq.application.use_cases.noise_preflight import (
+        NoiseCaptureMetadata,
+        RunNoisePreflight,
+    )
+
+    metadata = NoiseCaptureMetadata(
+        microphone_device_id="usb-em01-instance",
+        input_channel=0,
+        sample_rate_hz=48_000,
+        analog_gain_db=0.0,
+    )
+    background = np.zeros(131_072, dtype=np.float64)
+    active = np.zeros_like(background)
+    result = RunNoisePreflight().execute(
+        background,
+        active,
+        metadata,
+        metadata,
+        working_band_hz=(100.0, 10_000.0),
+    )
+    assert not result.passed
+    assert result.valid_band_count == 0
+    assert result.failed_center_frequencies_hz
