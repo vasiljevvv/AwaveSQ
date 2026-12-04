@@ -82,12 +82,12 @@ class PeriodicAcquisitionResult:
             or not 0 <= self.active_output_channel < self.output_channels
         ):
             raise ValueError("Acquisition channel routing metadata is invalid.")
-        if (
+        if self.analog_gain_db is not None and (
             isinstance(self.analog_gain_db, (bool, np.bool_))
             or not isinstance(self.analog_gain_db, (Real, np.integer, np.floating))
             or not np.isfinite(self.analog_gain_db)
         ):
-            raise ValueError("Acquisition analog gain must be a finite real number.")
+            raise ValueError("Acquisition analog gain must be finite or unknown (None).")
         if isinstance(self.orientation_degrees, bool) or self.orientation_degrees not in (None, 0, 90, 180, 270):
             raise ValueError("Acquisition microphone orientation is invalid.")
         if self.calibration_file_sha256 is not None and (
@@ -126,7 +126,7 @@ class RunPeriodicAcquisition:
         active_output_channel: int,
         preload_blocks: int = 8,
         capture_timeout_seconds: float = 2.0,
-        analog_gain_db: float = 0.0,
+        analog_gain_db: float | None = None,
         calibration_file_sha256: str | None = None,
         orientation_degrees: int | None = None,
     ) -> PeriodicAcquisitionResult:
@@ -136,12 +136,12 @@ class RunPeriodicAcquisition:
             raise ValueError("block_size_frames must be a positive integer.")
         if not np.isfinite(capture_timeout_seconds) or capture_timeout_seconds <= 0:
             raise ValueError("capture_timeout_seconds must be positive and finite.")
-        if (
+        if analog_gain_db is not None and (
             isinstance(analog_gain_db, (bool, np.bool_))
             or not isinstance(analog_gain_db, (Real, np.integer, np.floating))
             or not np.isfinite(analog_gain_db)
         ):
-            raise ValueError("analog_gain_db must be a finite real number.")
+            raise ValueError("analog_gain_db must be finite or unknown (None).")
         if isinstance(orientation_degrees, bool) or orientation_degrees not in (None, 0, 90, 180, 270):
             raise ValueError("orientation_degrees must be 0, 90, 180, 270 or None.")
         if calibration_file_sha256 is not None and (
@@ -309,7 +309,7 @@ class RunPeriodicAcquisition:
             clock_diagnostics=monitor.diagnostics(),
             capture_overflowed=capture_overflow,
             playback_underflowed=playback_underflow,
-            analog_gain_db=float(analog_gain_db),
+            analog_gain_db=(None if analog_gain_db is None else float(analog_gain_db)),
             calibration_file_sha256=calibration_file_sha256,
             orientation_degrees=orientation_degrees,
         )
