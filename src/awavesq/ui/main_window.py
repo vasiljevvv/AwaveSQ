@@ -1855,6 +1855,8 @@ class AwaveSQMainWindow(QMainWindow):
         return self._sweep_session_id
 
     def _ensure_sweep_target_differs_from_reference(self, *_args: object) -> None:
+        if self.measurement_mode_combo.currentData() != "sweep":
+            return
         reference_key = self.sweep_reference_speaker_combo.currentData()
         reference = self._sweep_reference_speaker_options.get(reference_key)
         reference_id = reference[0] if reference is not None else None
