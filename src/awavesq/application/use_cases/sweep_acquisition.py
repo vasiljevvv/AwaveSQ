@@ -12,6 +12,10 @@ import hashlib
 import numpy as np
 
 from awavesq.application.ports.audio import AudioCaptureBlock, AudioPlaybackTimingBlock
+from awavesq.application.use_cases.capture_level_monitor import (
+    CaptureLevelMetrics,
+    CaptureLevelMonitor,
+)
 from awavesq.application.use_cases.audio_clock_monitor import AudioClockDiagnostics, AudioClockMonitor
 from awavesq.application.use_cases.audio_devices import MeasurementAudioSession
 from awavesq.core.sweep import SweepAnalysis, SweepStimulus
@@ -39,6 +43,7 @@ class SweepAcquisitionResult:
     clock_diagnostics: AudioClockDiagnostics
     capture_overflowed: bool
     playback_underflowed: bool
+    capture_level_metrics: CaptureLevelMetrics | None = None
 
     def __post_init__(self) -> None:
         for name in ("recording_samples", "pre_roll_samples"):
@@ -61,6 +66,14 @@ class SweepAcquisitionResult:
             raise ValueError("Sweep acquisition sample-rate or frame metadata is invalid.")
         if self.recording_samples.size != self.stimulus_frames + self.post_roll_frames:
             raise ValueError("Sweep recording must contain exactly the requested stimulus and post-roll.")
+        metrics = self.capture_level_metrics
+        if metrics is None:
+            monitor = CaptureLevelMonitor()
+            monitor.update(self.recording_samples)
+            metrics = monitor.metrics()
+            object.__setattr__(self, "capture_level_metrics", metrics)
+        if metrics.sample_count != self.recording_samples.size:
+            raise ValueError("Sweep capture level metrics do not match the recorded ADC sample count.")
         if (
             isinstance(self.capture_block_count, bool)
             or not isinstance(self.capture_block_count, int)
@@ -172,6 +185,7 @@ class RunSweepAcquisition:
             session.playback_stream.finish()
 
         captured: list[np.ndarray] = []
+        level_monitor = CaptureLevelMonitor()
         capture_blocks = 0
         timing_blocks = 0
         expected_capture_frame = pre_roll.first_frame_index + pre_roll.samples.size
@@ -194,6 +208,9 @@ class RunSweepAcquisition:
             capture_blocks += 1
             monitor.add_capture_block(block)
             count = min(block.samples.size, capture_target - captured_frames)
+            level_monitor.update(block.samples[:count])
+            if level_monitor.metrics().clipped_sample_count:
+                raise RuntimeError("ADC clipping detected during Sweep capture; run rejected.")
             captured.append(np.array(block.samples[:count], copy=True))
             captured_frames += count
 
@@ -264,6 +281,7 @@ class RunSweepAcquisition:
             clock_diagnostics=monitor.diagnostics(),
             capture_overflowed=False,
             playback_underflowed=False,
+            capture_level_metrics=level_monitor.metrics(),
         )
 
 
@@ -282,6 +300,8 @@ class AnalyzeAcquiredSweep:
     ) -> SweepAnalysis:
         if acquisition.capture_overflowed or acquisition.playback_underflowed:
             raise ValueError("Sweep acquisition contains an ADC overflow or DAC underflow.")
+        if acquisition.capture_level_metrics is None or not acquisition.capture_level_metrics.passed:
+            raise ValueError("Sweep ADC capture is clipped and cannot be analyzed.")
         if acquisition.sample_rate_hz != stimulus.sample_rate:
             raise ValueError("Sweep stimulus sample rate does not match the acquired recording.")
         if acquisition.stimulus_frames != stimulus.audio.shape[0]:
