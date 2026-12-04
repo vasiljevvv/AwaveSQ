@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 import numpy as np
 import pytest
 
@@ -79,6 +81,27 @@ def test_autoeq_result_arrays_are_read_only() -> None:
     result = design_auto_eq(frequencies, np.zeros(300), _flat_target())
     with pytest.raises(ValueError):
         result.corrected_db[0] = 5.0
+
+
+def test_autoeq_result_rejects_mismatched_trace_lengths() -> None:
+    frequencies = np.geomspace(20.0, 20_000.0, 300)
+    result = design_auto_eq(frequencies, np.zeros(300), _flat_target())
+    with pytest.raises(ValueError, match="paired one-dimensional"):
+        replace(result, corrected_db=result.corrected_db[:-1])
+
+
+def test_autoeq_result_rejects_non_one_dimensional_trace() -> None:
+    frequencies = np.geomspace(20.0, 20_000.0, 300)
+    result = design_auto_eq(frequencies, np.zeros(300), _flat_target())
+    with pytest.raises(ValueError, match="paired one-dimensional"):
+        replace(result, residual_db=result.residual_db.reshape(15, 20))
+
+
+def test_autoeq_result_rejects_non_boolean_validity_mask() -> None:
+    frequencies = np.geomspace(20.0, 20_000.0, 300)
+    result = design_auto_eq(frequencies, np.zeros(300), _flat_target())
+    with pytest.raises(TypeError, match="contain booleans"):
+        replace(result, valid_mask=np.ones(result.frequencies_hz.size, dtype=float))
 
 
 
