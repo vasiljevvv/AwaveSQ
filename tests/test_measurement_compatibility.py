@@ -133,3 +133,16 @@ def test_preflight_warns_when_calibration_does_not_cover_full_em01_band(
     )
     assert report.compatible
     assert any("Calibration file covers 100–10000 Hz only" in warning for warning in report.warnings)
+
+
+
+def test_mmm_preflight_rejects_calibration_that_misses_normalization_band() -> None:
+    report = validate_mmm_compatibility(
+        em01(),
+        stereo_output(),
+        MmmSettings(),
+        calibration_loaded=True,
+        calibration_range_hz=(20.0, 400.0),
+    )
+    assert not report.compatible
+    assert any("normalization band" in error for error in report.errors)
