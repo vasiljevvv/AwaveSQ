@@ -414,3 +414,14 @@ def test_measurement_workspace_exposes_real_acoustic_preflight_action(applicatio
     assert not window.measurement_preparation_panel.preparation.checks.ambient_noise_preflight_passed
 
     window.close()
+
+
+def test_application_theme_uses_a_font_with_cyrillic_glyphs(application):
+    from PySide6.QtGui import QFont, QRawFont
+
+    from awavesq.ui.theme import resolve_ui_font_family
+
+    family = resolve_ui_font_family()
+    raw_font = QRawFont.fromFont(QFont(family))
+    assert raw_font.isValid()
+    assert all(raw_font.supportsCharacter(ord(character)) for character in "АяЁё№")
