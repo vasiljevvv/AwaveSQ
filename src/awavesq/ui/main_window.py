@@ -256,8 +256,32 @@ class AwaveSQMainWindow(QMainWindow):
         self.inspector_dock.setWidget(inspector_content)
         self.inspector_dock.setMinimumWidth(220)
         self.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, self.inspector_dock)
-        view_menu = self.menuBar().addMenu("Вид")
+        menu_bar = self.menuBar()
+        project_menu = menu_bar.addMenu("Проект")
+        project_menu.addAction("Новый проект", self._new_project_dialog, "Ctrl+N")
+        project_menu.addAction("Открыть проект…", self._open_dialog, "Ctrl+O")
+        project_menu.addAction("Сохранить проект", self._save_dialog, "Ctrl+S")
+        project_menu.addSeparator()
+        project_menu.addAction("Настройки AI-провайдеров…", self._open_provider_settings)
+
+        tools_menu = menu_bar.addMenu("Инструменты")
+        tools_menu.addAction("Обновить аудиоустройства", self._refresh_audio_devices_async)
+        tools_menu.addAction("Проверить совместимость измерительного тракта", self._check_measurement_compatibility)
+        tools_menu.addSeparator()
+        tools_menu.addAction("Запустить MMM", lambda: self._start_measurement_run("mmm"))
+        tools_menu.addAction("Запустить Sweep", lambda: self._start_measurement_run("sweep"))
+
+        view_menu = menu_bar.addMenu("Вид")
         view_menu.addAction(self.inspector_dock.toggleViewAction())
+        view_menu.addSeparator()
+        for page_index, page_name in enumerate(
+            ("Обзор", "Измерения", "Анализ", "Эквализация", "Сведение полос",
+             "DSP", "Данные проекта", "AI-ассистент")
+        ):
+            action = view_menu.addAction(page_name)
+            action.triggered.connect(
+                lambda checked=False, index=page_index: self.navigation.setCurrentRow(index)
+            )
 
         self.status = QLabel("Проект не открыт")
         self.status.setObjectName("statusBarText")
