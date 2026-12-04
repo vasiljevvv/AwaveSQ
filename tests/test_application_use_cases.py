@@ -322,4 +322,4 @@ def test_create_mmm_stimulus_uses_speaker_class_capture_duration(
 
 def test_create_mmm_stimulus_rejects_unknown_speaker_class() -> None:
     with pytest.raises(ValueError, match="speaker_class"):
-        CreateMmmStimulus().execute(MmmSettings(), speaker_class="tweeter")
+        CreateMmmStimulus().execute(MmmSettings(), speaker_class="horn")
