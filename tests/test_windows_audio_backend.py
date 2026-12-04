@@ -235,6 +235,8 @@ def test_pnp_enumerator_maps_endpoint_to_usb_parent(monkeypatch: pytest.MonkeyPa
             "USB\\VID_1234&PID_5678\\SERIAL",
             "USB\\ROOT_HUB30\\1",
         ],
+        "UsbManufacturer": "Eversolo",
+        "UsbProduct": "EM-01",
     }]
     monkeypatch.setattr(
         "awavesq.infrastructure.windows_audio.subprocess.run",
@@ -244,6 +246,8 @@ def test_pnp_enumerator_maps_endpoint_to_usb_parent(monkeypatch: pytest.MonkeyPa
     assert len(endpoints) == 1
     assert endpoints[0].endpoint_instance_id == "SWD\\MMDEVAPI\\{ENDPOINT}"
     assert endpoints[0].usb_transport_id == "USB\\VID_1234&PID_5678\\SERIAL"
+    assert endpoints[0].usb_manufacturer == "Eversolo"
+    assert endpoints[0].usb_product == "EM-01"
 
 
 def test_pnp_enumerator_leaves_non_usb_parent_unverified(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -329,8 +333,8 @@ def test_backend_detects_eversolo_em01_and_locks_native_mono_48khz(
             "enumerate": lambda self: (
                 _PnpEndpoint(
                     "Eversolo EM-01",
-                    "SWD\\\\MMDEVAPI\\\\{EM01}",
-                    "USB\\\\VID_1234&PID_5678\\\\EM01SERIAL",
+                    r"SWD\\MMDEVAPI\\{EM01}",
+                    r"USB\\VID_1234&PID_5678\\EM01SERIAL",
                     "Eversolo",
                     "EM-01",
                 ),
@@ -356,7 +360,7 @@ def test_unknown_usb_audio_product_is_not_misidentified_as_em01() -> None:
         name="USB Audio Device",
         sample_rates_hz=(48_000,),
         input_channels=1,
-        usb_transport_id="USB\\\\VID_1234&PID_5678\\\\SERIAL",
+        usb_transport_id=r"USB\\VID_1234&PID_5678\\SERIAL",
         manufacturer="Generic",
         product="USB Audio Device",
     )
