@@ -6,7 +6,11 @@ from dataclasses import dataclass
 import numpy as np
 
 from awavesq.core.calibration import CalibrationCurve
-from awavesq.core.mmm import analyze_mmm_quality, analyze_mmm_recording
+from awavesq.core.mmm import (
+    analyze_mmm_quality,
+    analyze_mmm_recording,
+    generate_periodic_pink_noise,
+)
 from awavesq.domain.measurement import MmmSettings
 
 
@@ -97,6 +101,52 @@ class MmmAnalysisResult:
         resolution.setflags(write=False)
         object.__setattr__(self, "resolution_confidence", resolution)
 
+
+@dataclass(frozen=True, slots=True)
+class MmmStimulus:
+    """One exact periodic pink-noise period plus the intended capture duration."""
+
+    periodic_samples: np.ndarray
+    sample_rate_hz: int
+    level_dbfs_peak: float
+    measurement_duration_seconds: float
+
+    def __post_init__(self) -> None:
+        samples = np.array(self.periodic_samples, dtype=np.float32, copy=True)
+        if samples.ndim != 1 or samples.size < 1024 or not np.isfinite(samples).all():
+            raise ValueError("MMM stimulus must be a finite mono periodic signal.")
+        if self.sample_rate_hz < 8_000:
+            raise ValueError("MMM stimulus sample rate is invalid.")
+        if not np.isfinite(self.level_dbfs_peak) or not -30.0 <= self.level_dbfs_peak <= -0.1:
+            raise ValueError("MMM stimulus peak level must be in -30..-0.1 dBFS.")
+        if not np.isfinite(self.measurement_duration_seconds) or self.measurement_duration_seconds <= 0:
+            raise ValueError("MMM measurement duration must be positive.")
+        samples.setflags(write=False)
+        object.__setattr__(self, "periodic_samples", samples)
+
+    @property
+    def period_duration_seconds(self) -> float:
+        return self.periodic_samples.size / self.sample_rate_hz
+
+
+class CreateMmmStimulus:
+    """Create one seamless periodic pink-noise period for the acquisition layer to loop."""
+
+    def execute(self, settings: MmmSettings) -> MmmStimulus:
+        rate = settings.acquisition.sample_rate_hz
+        level = settings.acquisition.signal_level_dbfs
+        period_duration = settings.segment_length_samples / rate
+        samples = generate_periodic_pink_noise(
+            rate,
+            duration_seconds=period_duration,
+            level_dbfs=level,
+        )
+        return MmmStimulus(
+            periodic_samples=samples,
+            sample_rate_hz=rate,
+            level_dbfs_peak=level,
+            measurement_duration_seconds=settings.duration_seconds,
+        )
 
 class AnalyzeMmm:
     """Coordinate validated settings and the pure MMM calculation."""
