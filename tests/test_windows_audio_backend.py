@@ -41,7 +41,7 @@ class FakeStream:
             frames = len(self.raw) // (4 * self.channels)
             for _ in range(self.callback_repeats):
                 self.callback(
-                    self.raw, frames,
+                    bytearray(self.raw), frames,
                     SimpleNamespace(inputBufferAdcTime=1.0, currentTime=1.01),
                     SimpleNamespace(input_overflow=self.overflow),
                 )
