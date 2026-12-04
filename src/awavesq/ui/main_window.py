@@ -27,6 +27,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QWidget,
     QInputDialog,
+    QDockWidget,
 )
 
 from awavesq.application.project_session import ActiveProjectSession
@@ -185,6 +186,35 @@ class AwaveSQMainWindow(QMainWindow):
         body.addWidget(self.pages, 1)
         root.addLayout(body, 1)
 
+        self.inspector_dock = QDockWidget("Инспектор", self)
+        self.inspector_dock.setObjectName("inspectorDock")
+        self.inspector_dock.setAllowedAreas(
+            Qt.DockWidgetArea.LeftDockWidgetArea | Qt.DockWidgetArea.RightDockWidgetArea
+        )
+        self.inspector_dock.setFeatures(
+            QDockWidget.DockWidgetFeature.DockWidgetMovable
+            | QDockWidget.DockWidgetFeature.DockWidgetFloatable
+            | QDockWidget.DockWidgetFeature.DockWidgetClosable
+        )
+        inspector_content = QWidget()
+        inspector_layout = QVBoxLayout(inspector_content)
+        inspector_layout.setContentsMargins(14, 14, 14, 14)
+        self.inspector_heading = QLabel("Обзор проекта")
+        self.inspector_heading.setStyleSheet("font-size: 11pt; font-weight: 650;")
+        self.inspector_description = QLabel(
+            "Здесь отображаются свойства выбранного измерения, фильтра, канала или проекта."
+        )
+        self.inspector_description.setObjectName("muted")
+        self.inspector_description.setWordWrap(True)
+        inspector_layout.addWidget(self.inspector_heading)
+        inspector_layout.addWidget(self.inspector_description)
+        inspector_layout.addStretch(1)
+        self.inspector_dock.setWidget(inspector_content)
+        self.inspector_dock.setMinimumWidth(220)
+        self.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, self.inspector_dock)
+        view_menu = self.menuBar().addMenu("Вид")
+        view_menu.addAction(self.inspector_dock.toggleViewAction())
+
         self.status = QLabel("Проект не открыт")
         self.status.setObjectName("statusBarText")
         root.addWidget(self.status)
@@ -193,10 +223,29 @@ class AwaveSQMainWindow(QMainWindow):
         self.open_button.clicked.connect(self._open_dialog)
         self.save_button.clicked.connect(self._save_dialog)
         self.navigation.currentRowChanged.connect(self.pages.setCurrentIndex)
+        self.navigation.currentRowChanged.connect(self._update_inspector)
         self.providers_button.clicked.connect(self._open_provider_settings)
 
         apply_dark_theme(self)
         self._refresh()
+
+    def _update_inspector(self, page_index: int) -> None:
+        """Update contextual help without owning workspace or measurement state."""
+        summaries = {
+            0: ("Обзор проекта", "Состояние проекта, количество данных и общие предупреждения."),
+            1: ("Измерительное оборудование", "Выбранные устройства, маршрутизация, уровни и калибровка появятся здесь после подключения audio I/O."),
+            2: ("Анализ измерения", "Выберите трассу, чтобы просмотреть её происхождение, качество и параметры отображения."),
+            3: ("Параметры эквализации", "Выбранные фильтры, ограничения AutoEQ и расчёт запаса по уровню будут показаны здесь."),
+            4: ("Сведение полос", "Параметры пары полос, общая временная опора и оценка комплексной суммы."),
+            5: ("DSP-профиль", "Свойства каналов и фильтров профиля. Нативная связь с A10D пока не подключена."),
+            6: ("Данные проекта", "Выберите целевую кривую или другой объект проекта для просмотра подробностей."),
+            7: ("AI-ассистент", "Контекст запроса и предлагаемые изменения должны быть видны до отправки или применения."),
+        }
+        heading, description = summaries.get(
+            page_index, ("Инспектор", "Нет доступного контекстного объекта.")
+        )
+        self.inspector_heading.setText(heading)
+        self.inspector_description.setText(description)
 
     def _build_overview_page(self) -> QWidget:
         page = QWidget()
