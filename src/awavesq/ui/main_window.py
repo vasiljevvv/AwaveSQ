@@ -292,11 +292,12 @@ class AwaveSQMainWindow(QMainWindow):
         if (
             (self._acoustic_preflight_task is not None and self._acoustic_preflight_task.is_running)
             or (self._measurement_task is not None and self._measurement_task.is_running)
+            or (self._audio_discovery_task is not None and self._audio_discovery_task.is_running)
         ):
             QMessageBox.information(
                 self,
-                "Акустический preflight выполняется",
-                "Дождитесь завершения теста. Аудиопотоки будут закрыты автоматически.",
+                "Операция выполняется",
+                "Дождитесь завершения фоновой операции. После этого окно можно будет закрыть.",
             )
             event.ignore()
             return
