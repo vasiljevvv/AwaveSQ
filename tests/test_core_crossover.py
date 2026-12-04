@@ -3,6 +3,7 @@ import pytest
 
 from awavesq.core.crossover import (
     _design_lr_sections,
+    design_electrical_crossover,
     acoustic_bandpass_target,
     acoustic_crossover_target,
     synthesize_acoustic_bandpass,
@@ -183,6 +184,29 @@ def test_linkwitz_riley_iir_sections_match_ideal_target(order: int) -> None:
     np.testing.assert_allclose(
         actual_db, np.maximum(target_db, -160.0), atol=1e-8, rtol=0.0
     )
+
+
+@pytest.mark.parametrize("slope", [24.0, np.float64(24.0), True])
+def test_electrical_crossover_rejects_non_integer_slope(slope) -> None:
+    with pytest.raises(TypeError, match="slope must be an integer"):
+        design_electrical_crossover(
+            48_000,
+            1_000.0,
+            filter_type="low_pass",
+            alignment="butterworth",
+            slope_db_oct=slope,
+        )
+
+
+def test_electrical_crossover_rejects_unsupported_integer_slope() -> None:
+    with pytest.raises(ValueError, match="Unsupported electrical crossover slope"):
+        design_electrical_crossover(
+            48_000,
+            1_000.0,
+            filter_type="low_pass",
+            alignment="butterworth",
+            slope_db_oct=10,
+        )
 
 
 def test_single_edge_synthesis_rejects_fractional_order() -> None:
