@@ -10,7 +10,7 @@ from awavesq.core.filters import Biquad
 from awavesq.domain.dsp import DspEqBand
 from awavesq.infrastructure.dsp_eq_copy_paste import (
     format_dsp_eq_copy_paste,
-    format_dsp_eq_headroom_advisory,
+    format_dsp_eq_headroom_advisory,\n    format_dsp_manual_setup_checklist,
 )
 
 
@@ -135,3 +135,19 @@ def test_copy_paste_export_rejects_malformed_autoeq_filter_collection() -> None:
         BuildDspEqCopyPasteExport().execute(
             channel_id="left", autoeq=malformed
         )
+
+
+def test_manual_setup_checklist_covers_settings_excluded_from_peq_block() -> None:
+    export = BuildDspEqCopyPasteExport().execute(
+        channel_id="front_left", autoeq=_result()
+    )
+    clipboard = format_dsp_eq_copy_paste(export)
+    checklist = format_dsp_manual_setup_checklist(export)
+    assert "crossover" not in clipboard.lower()
+    assert "delay" not in clipboard.lower()
+    assert "gain" not in clipboard.lower()
+    assert "phase" not in clipboard.lower()
+    assert "crossover frequencies" in checklist
+    assert "output gain" in checklist
+    assert "phase and polarity" in checklist
+    assert "delay / time alignment" in checklist
