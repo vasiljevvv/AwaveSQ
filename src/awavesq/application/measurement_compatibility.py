@@ -54,9 +54,11 @@ def validate_mmm_compatibility(
         warnings.append(
             f"{profile.display_name} calibration is not loaded; do not use this result for AutoEQ."
         )
-    if profile is not None and calibration_loaded and calibration_range_hz is not None:
+    if calibration_loaded and calibration_range_hz is not None:
         low, high = calibration_range_hz
-        if low > profile.frequency_low_hz or high < profile.frequency_high_hz:
+        if profile is not None and (
+            low > profile.frequency_low_hz or high < profile.frequency_high_hz
+        ):
             warnings.append(
                 f"Calibration file covers {low:g}–{high:g} Hz only; "
                 f"{profile.frequency_low_hz:g}–{profile.frequency_high_hz:g} Hz is the full profile band."
