@@ -23,3 +23,10 @@ physical audio devices. Device selectors therefore show the unavailable /
 unselected state, and no measurement data is invented. These are UI screenshots
 from the CI rendering environment, not photographs of a physical monitor or
 proof of hardware operation.
+
+
+The screenshot script also verifies that the selected Qt font contains Russian Cyrillic
+glyphs before capturing. The application theme performs the same font-family selection
+and fails explicitly if no suitable installed font is available. This prevents a
+successful CI artifact upload from silently publishing screenshots containing missing-
+glyph boxes.
