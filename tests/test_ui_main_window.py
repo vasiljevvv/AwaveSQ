@@ -86,7 +86,7 @@ def test_measurement_workspace_is_compact_and_has_no_page_scroll_area(applicatio
     assert "DSP-выходы программа пока не переключает" in window.measurement_speaker_hint.text()
     assert window.sweep_reference_speaker_combo.count() == 2
     assert window.sweep_reference_speaker_combo.currentData() == "channel:right"
-    assert not window.sweep_session_hint.isVisible()
+    assert window.sweep_session_hint.isHidden()
     assert window.audio_devices_detail_label.maximumHeight() <= 34
     assert window.microphone_calibration_detail_label.maximumHeight() <= 34
     assert window.measurement_preflight_label.maximumHeight() <= 34
@@ -153,7 +153,7 @@ def test_mmm_speaker_selector_uses_project_system_configuration(application) -> 
     assert combo.currentData() == midbass_key
     assert reference_combo.isEnabled()
     assert window.new_sweep_session_button.isEnabled()
-    assert window.sweep_session_hint.isVisible()
+    assert not window.sweep_session_hint.isHidden()
     context = ("output", "microphone", "reference")
     first_session = window._sweep_session_for_context(context)
     assert window._sweep_session_for_context(context) == first_session
