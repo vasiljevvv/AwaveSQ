@@ -275,14 +275,14 @@ class _PlaybackStream:
         playback_queue: queue.Queue[np.ndarray],
         timing_blocks: queue.Queue[AudioPlaybackTimingBlock],
         counters: dict[str, int],
-        playback_state: dict[str, bool],
+        playback_state: dict[str, bool] | None = None,
     ) -> None:
         self._stream = stream
         self._channels = channels
         self._playback_queue = playback_queue
         self._timing_blocks = timing_blocks
         self._counters = counters
-        self._playback_state = playback_state
+        self._playback_state = playback_state if playback_state is not None else {"finished": False}
         self._started = False
         self._closed = False
 
