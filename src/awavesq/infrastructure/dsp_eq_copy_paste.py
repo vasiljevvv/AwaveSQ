@@ -1,0 +1,37 @@
+"""Locale-independent text formatting for PEQ-only DSP copy/paste exports."""
+
+from __future__ import annotations
+
+from awavesq.application.use_cases.dsp_eq_copy_paste import DspEqCopyPasteExport
+
+
+def _number(value: float) -> str:
+    """Format a float deterministically with a decimal point and no locale effects."""
+    return format(value, ".12g")
+
+
+def format_dsp_eq_copy_paste(export: DspEqCopyPasteExport) -> str:
+    """Return a tab-separated PEQ block; this is not a vendor-native DSP file."""
+    if not isinstance(export, DspEqCopyPasteExport):
+        raise TypeError("export must be a DspEqCopyPasteExport.")
+    if not export.filters:
+        return ""
+    rows = ["Type\tFrequency (Hz)\tGain (dB)\tQ"]
+    rows.extend(
+        "\t".join(
+            ("PEQ", _number(item.frequency_hz), _number(item.gain_db), _number(item.q))
+        )
+        for item in export.filters
+    )
+    return "\n".join(rows)
+
+
+def format_dsp_eq_headroom_advisory(export: DspEqCopyPasteExport) -> str:
+    """Keep the AutoEQ preamp recommendation outside the PEQ clipboard payload."""
+    if not isinstance(export, DspEqCopyPasteExport):
+        raise TypeError("export must be a DspEqCopyPasteExport.")
+    return (
+        f"Channel {export.channel_id}: AutoEQ recommends a preamp/headroom adjustment "
+        f"of {_number(export.recommended_preamp_db)} dB. Apply or verify this separately "
+        "in the DSP; it is not included in the PEQ copy block."
+    )
