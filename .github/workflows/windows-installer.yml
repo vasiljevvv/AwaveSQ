@@ -1,8 +1,8 @@
 name: Windows installer
 
+# Installer builds are paused while application development is ongoing.
+# Re-enable the push trigger when the measurement workflow is ready for release.
 on:
-  push:
-    branches: ["foundation/**"]
   workflow_dispatch:
 
 concurrency:
