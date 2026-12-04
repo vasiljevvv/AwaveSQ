@@ -110,3 +110,19 @@ def test_periodic_acquisition_rejects_capture_overflow_before_playback():
             active_output_channel=0,
         )
     assert not playback.started
+
+
+def test_periodic_acquisition_queues_a_short_final_block_without_padding():
+    capture = FakeCapture([make_block(i) for i in range(4)])
+    playback = FakePlayback()
+    result = RunPeriodicAcquisition().execute(
+        make_session(capture, playback),
+        np.array([0.2, -0.2, 0.0], dtype=np.float32),
+        duration_seconds=12 / 48_000,
+        block_size_frames=8,
+        active_output_channel=0,
+        preload_blocks=1,
+    )
+    assert result.measured_samples.size == 12
+    assert [block.shape[0] for block in playback.blocks] == [8, 4]
+    assert sum(block.shape[0] for block in playback.blocks) == 12
