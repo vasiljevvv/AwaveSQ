@@ -396,3 +396,19 @@ def test_measurement_mode_selector_switches_dedicated_preparation_page_and_reset
     assert panel.pages.currentIndex() == 0
     assert not panel.physical_confirmation.isChecked()
     window.close()
+
+
+
+def test_measurement_workspace_exposes_real_acoustic_preflight_action(application) -> None:
+    window = AwaveSQMainWindow(
+        storage=ProjectArchiveStorage(),
+        usb_microphone_port=FakeUsbMicrophonePort(),
+        audio_output_port=FakeAudioOutputPort(),
+    )
+
+    assert window.run_acoustic_preflight_button.text() == "Проверить шум и акустический тракт"
+    assert window.run_acoustic_preflight_button.isEnabled()
+    assert not window.measurement_preparation_panel.routing_confirmation.isEnabled()
+    assert not window.measurement_preparation_panel.preparation.checks.ambient_noise_preflight_passed
+
+    window.close()
