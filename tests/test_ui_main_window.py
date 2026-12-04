@@ -15,7 +15,7 @@ pytest.importorskip("PySide6")
 import numpy as np
 from PySide6.QtWidgets import QApplication, QFileDialog, QLabel, QMessageBox
 from PySide6.QtTest import QSignalSpy, QTest
-from PySide6.QtCore import QPoint
+from PySide6.QtCore import QPoint, Qt
 
 from awavesq.application.project_session import ActiveProjectSession
 from awavesq.domain.project import Project, ProjectMeasurement, ProjectTargetCurve
