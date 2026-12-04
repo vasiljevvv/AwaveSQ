@@ -791,6 +791,43 @@ def test_analyze_sweep_recording_recovers_synthetic_delayed_system_end_to_end() 
     assert np.array_equal(result.magnitude_valid_mask, result.phase_valid_mask)
 
 
+def test_sweep_magnitude_mask_excludes_synthetic_comb_nulls() -> None:
+    stimulus = sweep.build_sweep_stimulus(
+        48_000,
+        sweep_duration_seconds=1.0,
+        start_frequency_hz=30.0,
+        end_frequency_hz=18_000.0,
+        sweep_level_dbfs=-18.0,
+        marker_level_dbfs=-12.0,
+        guard_seconds=0.2,
+        tail_seconds=0.5,
+    )
+    system_ir = np.zeros(512, dtype=np.float64)
+    system_ir[240] = 0.5
+    system_ir[256] = -0.5
+    reference_ir = np.zeros(512, dtype=np.float64)
+    reference_ir[480] = 0.4
+    sweep_capture = sweep.fftconvolve(stimulus.audio[:, 0], system_ir, mode="full")
+    marker_capture = sweep.fftconvolve(stimulus.audio[:, 1], reference_ir, mode="full")
+    recording = np.zeros(max(sweep_capture.size, marker_capture.size))
+    recording[:sweep_capture.size] += sweep_capture
+    recording[:marker_capture.size] += marker_capture
+
+    result = sweep.analyze_sweep_recording(
+        recording,
+        stimulus,
+        timing_reference_id="right_cdt",
+        timing_session_id="comb-null-test",
+        ir_gate_post_ms=100.0,
+        ir_gate_fade_ms=10.0,
+    )
+
+    assert result.magnitude_valid_mask is not None
+    null_index = int(np.argmin(np.abs(result.frequencies_hz - 3_000.0)))
+    assert not result.magnitude_valid_mask[null_index]
+    assert result.magnitude_valid_mask[int(np.argmin(np.abs(result.frequencies_hz - 1_000.0)))]
+
+
 def test_direct_arrival_uses_first_wave_not_later_larger_peak() -> None:
     impulse = np.zeros(20_000, dtype=np.float64)
     impulse[4_800] = 0.1
