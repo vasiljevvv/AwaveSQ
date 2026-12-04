@@ -561,6 +561,11 @@ class AwaveSQMainWindow(QMainWindow):
             message = "Выберите USB-микрофон."
         elif self._calibration_store is None:
             message = "Хранилище калибровок не подключено."
+        elif not self._selected_microphone.serial_number:
+            message = (
+                "Калибровка не назначена: Windows не предоставила проверенный USB-серийный номер; "
+                "автоматическая привязка к этому устройству заблокирована."
+            )
         else:
             orientation = self.calibration_orientation_combo.currentData()
             try:
