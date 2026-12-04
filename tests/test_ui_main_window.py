@@ -532,6 +532,11 @@ def test_sweep_analysis_is_rendered_in_analysis_workspace(application) -> None:
 
     assert len(window.analysis_plot.traces) == 1
     assert window.analysis_plot.traces[0].label == "Sweep"
+    assert len(window.phase_plot.traces) == 1
+    assert window.phase_plot.traces[0].label == "Sweep — фаза"
+    assert window.phase_plot.traces[0].valid_mask == (True, True, False)
+    assert len(window.impulse_plot.traces) == 1
+    assert window.impulse_plot.traces[0].label == "Sweep — IR"
     assert "валидные точки АЧХ 3/3" in window.analysis_quality_label.text()
     assert "задержка прихода 2.500 ms" in window.analysis_quality_label.text()
     window.close()
@@ -594,6 +599,11 @@ def test_sweep_analysis_dataset_is_saved_and_restored(application, tmp_path) -> 
     reopened = AwaveSQMainWindow(storage=ProjectArchiveStorage())
     assert reopened._open_from_path(path)
     assert len(reopened.analysis_plot.traces) == 1
+    assert len(reopened.phase_plot.traces) == 1
+    assert reopened.phase_plot.traces[0].valid_mask == (True, True, False)
+    assert len(reopened.impulse_plot.traces) == 1
+    np.testing.assert_array_equal(reopened.impulse_plot.traces[0].x_values, result.impulse_time_seconds * 1000.0)
+    np.testing.assert_array_equal(reopened.impulse_plot.traces[0].y_values, result.impulse_response)
     trace = reopened.analysis_plot.traces[0]
     assert trace.label == "Sweep — АЧХ, фаза и групповая задержка"
     np.testing.assert_array_equal(trace.frequency_hz, result.frequencies_hz)
