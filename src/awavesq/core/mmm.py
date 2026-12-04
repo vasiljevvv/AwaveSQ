@@ -93,6 +93,41 @@ def _as_mono_signal(values: np.ndarray, name: str) -> np.ndarray:
     return signal
 
 
+def estimate_effective_averages(
+    segment_count: int,
+    segment_length: int,
+    hop_length: int,
+) -> float:
+    """Estimate independent Welch averages after accounting for window overlap.
+
+    For a Hann window and stationary Gaussian input, adjacent periodogram
+    correlation is approximated by the squared normalized overlap of windows.
+    The estimate is bounded to [1, segment_count] and is diagnostic, not a
+    confidence interval or a guarantee for non-stationary moving-mic MMM.
+    """
+    for name, value in (("segment_count", segment_count), ("segment_length", segment_length), ("hop_length", hop_length)):
+        if isinstance(value, bool) or not isinstance(value, (int, np.integer)):
+            raise TypeError(f"{name} must be an integer.")
+        if value < 1:
+            raise ValueError(f"{name} must be positive.")
+    if hop_length > segment_length:
+        raise ValueError("hop_length cannot exceed segment_length.")
+    if segment_count == 1:
+        return 1.0
+    window = np.hanning(segment_length).astype(np.float64, copy=False)
+    energy = float(np.dot(window, window))
+    if energy <= 0.0:
+        raise ValueError("Window energy must be positive.")
+    denominator = 1.0
+    for lag in range(1, segment_count):
+        shift = lag * hop_length
+        if shift >= segment_length:
+            break
+        correlation = float(np.dot(window[:-shift], window[shift:]) / energy)
+        denominator += 2.0 * (1.0 - lag / segment_count) * correlation**2
+    return float(np.clip(segment_count / denominator, 1.0, float(segment_count)))
+
+
 def analyze_mmm_recording(
     input_signal: np.ndarray,
     output_reference: np.ndarray,
