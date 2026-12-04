@@ -82,7 +82,7 @@ def test_measurement_workspace_is_compact_and_has_no_page_scroll_area(applicatio
     assert window.measurement_preparation_panel.readiness.maximumHeight() <= 36
     assert window.measurement_speaker_combo.count() == 5
     assert window.measurement_speaker_combo.currentData()[1] == "wideband"
-    assert "DSP-маршрутизацию" in window.measurement_speaker_hint.text()
+    assert "DSP-выходы программа пока не переключает" in window.measurement_speaker_hint.text()
     assert window.audio_devices_detail_label.maximumHeight() <= 34
     assert window.microphone_calibration_detail_label.maximumHeight() <= 34
     assert window.measurement_preflight_label.maximumHeight() <= 34
