@@ -8,6 +8,12 @@ import numpy as np
 
 from awavesq.core.calibration import CalibrationCurve
 from awavesq.application.use_cases.periodic_acquisition import PeriodicAcquisitionResult
+from awavesq.application.use_cases.noise_preflight import (
+    NoiseCaptureMetadata,
+    NoiseCaptureResult,
+    NoisePreflightResult,
+    RunNoisePreflight,
+)
 from awavesq.core.audio_clock import (
     build_periodic_reference_on_capture_timeline,
     estimate_alignment_uncertainty_samples,
@@ -284,6 +290,7 @@ class AcquiredMmmResult:
     output_reference: np.ndarray
     clock_alignment_uncertainty_samples: float
     acquisition: PeriodicAcquisitionResult
+    noise_preflight_result: NoisePreflightResult | None = None
 
     def __post_init__(self) -> None:
         reference = np.array(self.output_reference, dtype=np.float32, copy=True)
@@ -307,6 +314,10 @@ class AnalyzeAcquiredMmm:
         stimulus: MmmStimulus,
         settings: MmmSettings,
         calibration: CalibrationCurve | None = None,
+        *,
+        background_noise: NoiseCaptureResult | None = None,
+        required_noise_margin_db: float = 30.0,
+        working_band_hz: tuple[float, float] | None = None,
     ) -> AcquiredMmmResult:
         if acquisition.capture_overflowed or acquisition.playback_underflowed:
             raise ValueError("MMM acquisition contains an ADC overflow or DAC underflow.")
@@ -338,6 +349,33 @@ class AnalyzeAcquiredMmm:
             capture_frame_count=acquisition.measured_samples.size,
             alignment=alignment,
         )
+        noise_result = None
+        if background_noise is not None:
+            active_metadata = NoiseCaptureMetadata(
+                microphone_device_id=acquisition.microphone_device_id,
+                input_channel=acquisition.microphone_channel,
+                sample_rate_hz=acquisition.sample_rate_hz,
+                analog_gain_db=acquisition.analog_gain_db,
+                calibration_file_sha256=acquisition.calibration_file_sha256,
+                orientation_degrees=acquisition.orientation_degrees,
+            )
+            selected_band = working_band_hz or (
+                20.0, min(20_000.0, acquisition.sample_rate_hz / 2.0)
+            )
+            noise_result = RunNoisePreflight().execute(
+                background_noise.samples,
+                acquisition.measured_samples,
+                background_noise.metadata,
+                active_metadata,
+                working_band_hz=selected_band,
+                required_margin_db=required_noise_margin_db,
+            )
+            if not noise_result.passed:
+                raise ValueError(
+                    "MMM ambient-noise preflight failed: "
+                    f"{noise_result.valid_band_count}/{noise_result.total_band_count} "
+                    "frequency bands met the required margin."
+                )
         analysis = AnalyzeMmm().execute(
             acquisition.measured_samples,
             output_reference,
@@ -356,4 +394,5 @@ class AnalyzeAcquiredMmm:
             output_reference=output_reference,
             clock_alignment_uncertainty_samples=uncertainty,
             acquisition=acquisition,
+            noise_preflight_result=noise_result,
         )
