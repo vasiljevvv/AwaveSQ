@@ -28,7 +28,13 @@ def application():
     return app
 
 
-def _project(*, source_speaker_id: str | None, channels: tuple[int, ...] = (1,)) -> Project:
+def _project(
+    *,
+    source_speaker_id: str | None,
+    channels: tuple[int, ...] = (1,),
+    source_kind: str = "mmm",
+    source_metadata_key: str = "speaker_id",
+) -> Project:
     speaker_id = str(uuid.uuid4())
     target_id = str(uuid.uuid4())
     source_id = str(uuid.uuid4())
@@ -43,11 +49,11 @@ def _project(*, source_speaker_id: str | None, channels: tuple[int, ...] = (1,))
         dsp_channel_ids=channels,
     )
     metadata = (
-        json.dumps({"speaker_id": source_speaker_id})
+        json.dumps({source_metadata_key: source_speaker_id})
         if source_speaker_id is not None else None
     )
     source = ProjectMeasurement(
-        source_id, "MMM source", "mmm", 48_000, 256, 1,
+        source_id, f"{source_kind.upper()} source", source_kind, 48_000, 256, 1,
         analysis_metadata_json=metadata,
     )
     response = ProjectMeasurement(
@@ -179,3 +185,95 @@ def test_export_panel_preserves_selection_and_confirmation_on_project_refresh(ap
     assert panel.copy_button.isEnabled()
     panel.close()
 
+
+
+def _with_source_identity(project: Project, key: str, speaker_id: str) -> Project:
+    source = project.measurements[0]
+    updated_source = ProjectMeasurement(
+        source.measurement_id, source.name, source.kind, source.sample_rate_hz,
+        source.sample_count, source.channel_count,
+        analysis_metadata_json=json.dumps({key: speaker_id}),
+    )
+    return Project(
+        name=project.name,
+        measurements=(updated_source, *project.measurements[1:]),
+        target_curves=project.target_curves,
+        autoeq_results=project.autoeq_results,
+        system_configuration=project.system_configuration,
+    )
+
+
+def test_sweep_measured_speaker_id_confirms_export_mapping(application) -> None:
+    project = _project(
+        source_speaker_id="placeholder",
+        source_kind="sweep",
+        source_metadata_key="measured_speaker_id",
+    )
+    speaker_id = project.system_configuration.speakers[0].speaker_id
+    project = _with_source_identity(project, "measured_speaker_id", speaker_id)
+    panel = DspEqExportPanel()
+    panel.set_project(project)
+
+    assert panel.source_label.text().endswith("(sweep)")
+    assert panel.copy_button.isEnabled()
+    panel.close()
+
+
+def test_refresh_does_not_fallback_when_selected_result_was_removed(application) -> None:
+    from dataclasses import replace
+
+    project = _project(source_speaker_id=None)
+    panel = DspEqExportPanel()
+    panel.set_project(project)
+    panel.confirm_mapping_checkbox.setChecked(True)
+    updated = replace(project, autoeq_results=())
+
+    panel.set_project(updated)
+
+    assert panel.result_combo.currentData() is None
+    assert not panel.copy_button.isEnabled()
+    assert not panel.confirm_mapping_checkbox.isChecked()
+    panel.close()
+
+
+def test_refresh_does_not_fallback_when_selected_speaker_was_removed(application) -> None:
+    from dataclasses import replace
+
+    project = _project(source_speaker_id=None)
+    panel = DspEqExportPanel()
+    panel.set_project(project)
+    panel.confirm_mapping_checkbox.setChecked(True)
+    configuration = replace(project.system_configuration, speakers=())
+    updated = replace(project, system_configuration=configuration)
+
+    panel.set_project(updated)
+
+    assert panel.speaker_combo.currentData() is None
+    assert panel.channel_combo.count() == 0
+    assert not panel.copy_button.isEnabled()
+    assert not panel.confirm_mapping_checkbox.isChecked()
+    panel.close()
+
+
+def test_refresh_does_not_fallback_when_selected_channel_was_removed(application) -> None:
+    from dataclasses import replace
+
+    project = _project(source_speaker_id=None, channels=(7, 8))
+    panel = DspEqExportPanel()
+    panel.set_project(project)
+    panel.channel_combo.setCurrentIndex(1)
+    panel.confirm_mapping_checkbox.setChecked(True)
+    speaker = project.system_configuration.speakers[0]
+    updated_speaker = replace(speaker, dsp_channel_ids=(7,))
+    configuration = replace(
+        project.system_configuration, speakers=(updated_speaker,)
+    )
+    updated = replace(project, system_configuration=configuration)
+
+    panel.set_project(updated)
+
+    assert panel.result_combo.currentData() == project.autoeq_results[0].result_id
+    assert panel.speaker_combo.currentData() == speaker.speaker_id
+    assert panel.channel_combo.currentData() is None
+    assert not panel.copy_button.isEnabled()
+    panel.close()
