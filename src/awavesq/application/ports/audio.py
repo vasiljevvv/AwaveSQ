@@ -33,7 +33,7 @@ class UsbMicrophoneDescriptor:
     def __post_init__(self) -> None:
         if not self.device_id.strip() or not self.name.strip():
             raise ValueError("USB microphone identity and name must not be empty.")
-        if not self.usb_transport_id.strip().upper().startswith("USB\\\\"):
+        if not self.usb_transport_id.strip().upper().startswith("USB\\"):
             raise ValueError("USB transport evidence must be a USB PnP instance or parent ID.")
         rates = tuple(self.sample_rates_hz)
         object.__setattr__(self, "sample_rates_hz", rates)
