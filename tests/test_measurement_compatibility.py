@@ -109,3 +109,25 @@ def test_em01_preflight_rejects_missing_wasapi_exclusive_mode() -> None:
     )
     assert not report.compatible
     assert any("WASAPI exclusive mode" in error for error in report.errors)
+
+
+
+@pytest.mark.parametrize(
+    "validator, settings",
+    [
+        (validate_mmm_compatibility, MmmSettings()),
+        (validate_sweep_compatibility, SweepSettings()),
+    ],
+)
+def test_preflight_warns_when_calibration_does_not_cover_full_em01_band(
+    validator, settings
+) -> None:
+    report = validator(
+        em01(),
+        stereo_output(),
+        settings,
+        calibration_loaded=True,
+        calibration_range_hz=(100.0, 10_000.0),
+    )
+    assert report.compatible
+    assert any("Calibration file covers 100–10000 Hz only" in warning for warning in report.warnings)
