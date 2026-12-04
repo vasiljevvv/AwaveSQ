@@ -17,7 +17,7 @@
 - Frequency and XY plots preserve input samples and validity masks. Invalid samples are drawn as gaps; the plot layer must not interpolate, smooth, unwrap or otherwise alter measurement data.
 - Mouse wheel zooms the horizontal axis around the cursor. Shift + wheel zooms the vertical axis. Middle-button drag pans both axes. Axis ticks are regenerated at each zoom level. Double-click restores the last data-fit view; the frequency response has a dedicated full-range reset.
 - Frequency response includes a cursor crosshair and readout, dB autoscale over valid visible samples, and fixed logarithmic frequency grid.
-- Click a trace's legend entry to hide or restore it. Hidden traces remain in the project/presentation data and can be re-enabled from the legend; dB autoscale ignores hidden traces. The same legend interaction is available on phase, group-delay and impulse plots.
+- Click a trace's legend entry to hide or restore it. Hidden traces remain in the project/presentation data and can be re-enabled from the legend; dB autoscale ignores hidden traces. The same legend interaction is available on phase, group-delay and impulse plots. When a new trace is added or a project is restored, automatic axis fitting uses only currently visible traces; hiding every trace leaves the raw series available for re-enabling without triggering an invalid range calculation.
 - Phase, group-delay and impulse plots include independent axis labels, grid, cursor readout and interactive zoom/pan.
 - Adding an MMM magnitude trace must not clear phase, group-delay or impulse traces belonging to previously displayed Sweep measurements.
 - The Analysis toolbar must remain compact and must not consume the area needed for graph readability.
