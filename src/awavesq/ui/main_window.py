@@ -363,13 +363,15 @@ class AwaveSQMainWindow(QMainWindow):
         if clipping > 0.0:
             summary = (
                 f"ВНИМАНИЕ: обнаружен клиппинг. Сегментов: {result.segments_averaged}; "
+                f"эффективных усреднений ≈ {result.effective_averages:.1f}; "
                 f"достоверные точки АЧХ: {valid_count}/{total_count}; "
                 f"вход/опора: {result.input_clipped_fraction * 100:.4f}% / "
                 f"{result.reference_clipped_fraction * 100:.4f}%."
             )
         else:
             summary = (
-                f"{result.segments_averaged} сегм.; достоверные точки АЧХ: "
+                f"{result.segments_averaged} сегм. (эффективных усреднений ≈ {result.effective_averages:.1f}); "
+                f"достоверные точки АЧХ: "
                 f"{valid_count}/{total_count}; когерентность доступна: "
                 f"{coherence_count}/{total_count}; клиппинг входа/опоры: 0%; "
                 f"частотный шаг FFT: {result.response_fft_bin_spacing_hz:.2f} Hz."
