@@ -1030,7 +1030,15 @@ class AwaveSQMainWindow(QMainWindow):
                         orientation_degrees=orientation,
                     )
                     try:
-                        analyzed = AnalyzeAcquiredMmm().execute(acquisition, stimulus, settings)
+                        analyzed = AnalyzeAcquiredMmm().execute(
+                            acquisition,
+                            stimulus,
+                            settings,
+                            calibration=(
+                                self._selected_calibration.curve
+                                if self._selected_calibration is not None else None
+                            ),
+                        )
                         return {"mode": "mmm", "acquisition": acquisition, "analysis": analyzed.analysis}
                     except (ValueError, RuntimeError) as exc:
                         return {"mode": "mmm", "acquisition": acquisition, "analysis_error": str(exc)}
