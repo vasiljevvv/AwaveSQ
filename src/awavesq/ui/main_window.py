@@ -3538,6 +3538,7 @@ class SystemConfigurationDialog(QDialog):
         self.channel_count.valueChanged.connect(self._sync_channel_ranges)
         self._sync_channel_ranges(self.channel_count.value())
         self._load_initial_configuration(initial_configuration, initial_target_curve)
+        self.vehicle.set_rows(self.rows)
 
     def _load_initial_configuration(self, configuration, target_curve):
         if configuration is not None:
