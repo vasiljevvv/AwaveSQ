@@ -2293,7 +2293,7 @@ class AwaveSQMainWindow(QMainWindow):
             root.addWidget(message)
             table = QTableWidget(0, 5)
             table.setHorizontalHeaderLabels(
-                ("Динамик", "Тип", "Расположение", "Каналы DSP", "Акустические границы")
+                ("Динамик", "Тип", "Расположение", "Выходы", "Акустические границы")
             )
             table.verticalHeader().setVisible(False)
             table.setAlternatingRowColors(True)
@@ -2355,7 +2355,7 @@ class AwaveSQMainWindow(QMainWindow):
         summary.setObjectName("muted")
         root.addWidget(summary)
         table = QTableWidget(0, 5)
-        table.setHorizontalHeaderLabels(("Динамик", "Тип", "Расположение", "Каналы DSP", "Акустические границы"))
+        table.setHorizontalHeaderLabels(("Динамик", "Тип", "Расположение", "Выходы", "Акустические границы"))
         table.verticalHeader().setVisible(False)
         table.setAlternatingRowColors(True)
         table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
@@ -2385,7 +2385,7 @@ class AwaveSQMainWindow(QMainWindow):
                 boundaries.append(f"LPF {speaker.acoustic_lpf.frequency_hz:g} Гц")
             values = (
                 speaker.name, labels[speaker.speaker_type], f"{position}, {side}",
-                " + ".join(str(channel) for channel in speaker.dsp_channel_ids),
+                " + ".join(f"ch{channel}" for channel in speaker.dsp_channel_ids),
                 " · ".join(boundaries) if boundaries else "не заданы",
             )
             for column, value in enumerate(values):
@@ -2418,9 +2418,9 @@ class AwaveSQMainWindow(QMainWindow):
                         if item.position is position and item.side is side and item.enabled), None)
         if speaker is not None:
             self.inspector_heading.setText(speaker.name)
-            channels = ", ".join(str(item) for item in speaker.dsp_channel_ids)
+            channels = ", ".join(f"ch{item}" for item in speaker.dsp_channel_ids)
             self.inspector_description.setText(
-                f"{speaker.speaker_type.value} · DSP {channels}. "
+                f"{speaker.speaker_type.value} · {channels}. "
                 "Акустические HPF/LPF отображаются отдельно от цифровых фильтров."
             )
 
@@ -3267,7 +3267,7 @@ class VehicleLayout(QWidget):
                 channels = [str(row.channel1.value())]
                 if row.speaker_type.currentData() is SpeakerType.SUBWOOFER and row.channel2_enabled.isChecked():
                     channels.append(str(row.channel2.value()))
-                channel = "CH " + "/".join(channels)
+                channel = " / ".join(f"ch{item}" for item in channels)
             radius = 13 if selected else 10
             painter.setPen(QPen(QColor("#eaf5ff") if active else QColor("#60758b"), 2))
             painter.setBrush(QColor("#19b6a4") if selected else (QColor("#2588c7") if active else QColor("#26384b")))
@@ -3468,7 +3468,7 @@ class SystemConfigurationDialog(QDialog):
         self.rows = []
         table = QTableWidget(0, 13)
         table.setHorizontalHeaderLabels([
-            "Динамик / вкл.", "Тип", "DSP 1", "2 канала", "DSP 2", "HPF", "Частота",
+            "Динамик / вкл.", "Тип", "ch1", "2 канала", "ch2", "HPF", "Частота",
             "Тип HPF", "Склон HPF", "LPF", "Частота LPF", "Тип LPF", "Склон LPF",
         ])
         table.verticalHeader().setVisible(False)
