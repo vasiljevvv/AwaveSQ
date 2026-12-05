@@ -55,3 +55,18 @@ def test_workspace_shell_qml_compiles() -> None:
     assert component.status() == QQmlComponent.Status.Ready, "\\n".join(
         error.toString() for error in component.errors()
     )
+
+
+def test_vehicle_scene_exposes_runtime_loader_status() -> None:
+    scene = (
+        Path(__file__).resolve().parents[1]
+        / "src"
+        / "awavesq"
+        / "ui"
+        / "qml"
+        / "VehicleScene.qml"
+    )
+    source = scene.read_text(encoding="utf-8")
+    assert 'property string vehicleLoadStatus: "empty"' in source
+    assert 'status === RuntimeLoader.Success ? "success"' in source
+    assert "vehicleLoadError" in source
