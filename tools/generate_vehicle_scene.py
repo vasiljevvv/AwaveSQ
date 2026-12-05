@@ -181,11 +181,27 @@ def lofted_body_shell():
 def build_body():
     # Tapered original mesh replaces the primitive rectangular body blocks.
     lofted_body_shell()
+    # Separate, softly crowned door skins make the side body read as manufactured
+    # panels instead of a single uninterrupted block. Their perimeter follows the sill.
+    for side in (-1, 1):
+        door_y = side * 0.916
+        front_door = [
+            (0.92, door_y, 1.035), (0.90, door_y, 0.70),
+            (0.78, door_y, 0.585), (0.02, door_y, 0.585),
+            (-0.035, door_y, 0.70), (-0.035, door_y, 1.035),
+        ]
+        rear_door = [
+            (-0.11, door_y, 1.035), (-0.12, door_y, 0.70),
+            (-0.22, door_y, 0.585), (-1.10, door_y, 0.585),
+            (-1.19, door_y, 0.70), (-0.91, door_y, 1.035),
+        ]
+        mesh_panel("Front door outer skin", front_door, [(0, 1, 2, 3, 4, 5)], PAINT, 0.012, 0.018)
+        mesh_panel("Rear door outer skin", rear_door, [(0, 1, 2, 3, 4, 5)], PAINT, 0.012, 0.018)
     # Curved hood and rear deck follow the shoulder line instead of floating as blocks.
     hood_rows = [
-        [(0.92, -0.78, 1.105), (0.92, -0.43, 1.145), (0.92, 0.0, 1.16), (0.92, 0.43, 1.145), (0.92, 0.78, 1.105)],
-        [(1.30, -0.82, 1.12), (1.30, -0.44, 1.16), (1.30, 0.0, 1.175), (1.30, 0.44, 1.16), (1.30, 0.82, 1.12)],
-        [(1.75, -0.78, 1.08), (1.75, -0.42, 1.12), (1.75, 0.0, 1.135), (1.75, 0.42, 1.12), (1.75, 0.78, 1.08)],
+        [(0.92, -0.78, 1.065), (0.92, -0.43, 1.105), (0.92, 0.0, 1.12), (0.92, 0.43, 1.105), (0.92, 0.78, 1.065)],
+        [(1.30, -0.82, 1.08), (1.30, -0.44, 1.12), (1.30, 0.0, 1.135), (1.30, 0.44, 1.12), (1.30, 0.82, 1.08)],
+        [(1.75, -0.78, 1.04), (1.75, -0.42, 1.08), (1.75, 0.0, 1.095), (1.75, 0.42, 1.08), (1.75, 0.78, 1.04)],
         [(2.05, -0.68, 0.99), (2.05, -0.38, 1.015), (2.05, 0.0, 1.025), (2.05, 0.38, 1.015), (2.05, 0.68, 0.99)],
     ]
     hood_vertices = [point for row in hood_rows for point in row]
