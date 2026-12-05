@@ -196,9 +196,9 @@ class CaptureAmbientNoise:
                 raise CancelledError("Ambient-noise capture cancelled.")
             try:
                 block = session.capture_stream.read_block(capture_timeout_seconds)
-            except TimeoutError as timeout_error:
+            except Exception as capture_error:
                 if cancel_event is not None and cancel_event.is_set():
-                    raise CancelledError("Ambient-noise capture cancelled.") from timeout_error
+                    raise CancelledError("Ambient-noise capture cancelled.") from capture_error
                 raise
             if cancel_event is not None and cancel_event.is_set():
                 raise CancelledError("Ambient-noise capture cancelled.")
