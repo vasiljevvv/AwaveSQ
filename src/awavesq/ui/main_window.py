@@ -317,6 +317,18 @@ class AwaveSQMainWindow(QMainWindow):
         self._audio_output_port = output_port
         self._refresh_audio_devices_async(on_finished=on_discovery_finished)
 
+    def set_audio_backend_error(self, message: str) -> None:
+        """Expose backend initialization failures instead of silently hiding their cause."""
+        self._usb_microphone_port = None
+        self._audio_output_port = None
+        self.usb_microphone_combo.clear()
+        self.audio_output_combo.clear()
+        detail = str(message).strip() or "Причина не указана."
+        self.audio_devices_detail_label.setText(
+            f"Не удалось инициализировать Windows audio backend: {detail}"
+        )
+        self.audio_status_label.setText("Audio I/O: ошибка backend")
+
     def closeEvent(self, event) -> None:
         """Do not destroy a live audio worker or its device streams."""
         if (
