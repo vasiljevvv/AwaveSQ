@@ -198,13 +198,10 @@ class ReferenceAlignmentWindow(QMainWindow):
         self,
         microphone_port,
         audio_output_port,
-        *,
-        calibration_store=None,
     ) -> None:
         super().__init__()
         self._microphone_port = microphone_port
         self._audio_output_port = audio_output_port
-        self._calibration_store = calibration_store
         self._microphones = ()
         self._outputs = ()
         self._speakers: list[AlignmentSpeaker] = []
