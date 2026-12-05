@@ -1092,6 +1092,57 @@ def test_output_enumeration_uses_mme_when_wasapi_probe_fails(
     playback.close()
 
 
+def test_playback_open_falls_back_when_wasapi_runtime_format_probe_fails(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(platform, "system", lambda: "Windows")
+    audio = FakeAudioApi()
+    audio.devices.append({
+        "name": "Laptop Speakers",
+        "max_input_channels": 0,
+        "max_output_channels": 2,
+        "default_samplerate": 48_000,
+        "hostapi": 1,
+    })
+    fail_wasapi_probe = False
+    checked_devices: list[int] = []
+    opened_devices: list[int] = []
+    original_check = audio.check_output_settings
+    original_open = audio.RawOutputStream
+
+    def check_output_settings(**kwargs: Any) -> None:
+        device = kwargs["device"]
+        checked_devices.append(device)
+        if fail_wasapi_probe and device == 3:
+            raise OSError("WASAPI endpoint lost access after discovery")
+        original_check(**kwargs)
+
+    def open_output(**kwargs: Any) -> FakeStream:
+        opened_devices.append(kwargs["device"])
+        return original_open(**kwargs)
+
+    audio.check_output_settings = check_output_settings  # type: ignore[method-assign]
+    audio.RawOutputStream = open_output  # type: ignore[method-assign]
+    backend = WindowsAudioBackend(audio_api=audio, pnp_enumerator=FakePnp())
+
+    outputs = backend.list_outputs()
+    assert len(outputs) == 1
+    assert outputs[0].host_api == "Windows WASAPI"
+    fail_wasapi_probe = True
+    checked_devices.clear()
+
+    playback = backend.open_playback(
+        outputs[0].device_id,
+        sample_rate_hz=48_000,
+        channels=2,
+        block_size_frames=256,
+    )
+
+    assert checked_devices == [3, 1]
+    assert opened_devices == [1]
+    playback.close()
+
+
 def test_playback_open_falls_back_to_mme_when_wasapi_stream_creation_fails(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
