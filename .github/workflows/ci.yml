@@ -114,6 +114,7 @@ jobs:
           $url = "https://github.com/KhronosGroup/KTX-Software/releases/download/v4.4.2/KTX-Software-4.4.2-Windows-x64.exe"
           curl.exe --fail --location $url --output $installer
           if ($LASTEXITCODE -ne 0) { throw "KTX tools download failed." }
+          # Verified against the SHA-256 digest published in the Khronos v4.4.2 release metadata.
           $expected = "1f323b0fec19794f5e6c0425a61d4b1da396872a10be862d105f4f4b2d2957fe"
           $actual = (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash.ToLowerInvariant()
           if ($actual -ne $expected) { throw "KTX installer SHA256 mismatch: $actual" }
