@@ -6,18 +6,19 @@ Keep PySide6 as the Windows desktop application shell, but move the vehicle visu
 
 The domain, measurement, analysis, AutoEQ, project storage, and audio-device layers remain independent of Qt and QML. QML is a presentation layer only; it must not calculate acoustic results or own DSP configuration invariants.
 
-## Asset policy
+## Zero-cost asset policy
 
-The scene accepts a local GLB/GLTF vehicle asset. The application must not substitute a generic car, a low-poly approximation, or a fabricated Changan body and present it as a UNI-S model.
+No paid models, libraries, services, contractors, or asset purchases are permitted. The vehicle visualization will be generated in-house with Blender's Python API and original parametric geometry. Public reference photographs and dimensions may guide proportions, but third-party meshes will not be purchased or silently incorporated.
 
-Before selecting an asset, verify:
-- exact or demonstrably equivalent Changan UNI-S / CS55 Plus body generation;
-- exterior and interior geometry appropriate for the speaker map;
-- usable scale, origin, orientation, and material assignments;
-- redistribution and commercial-use license;
-- source and license attribution retained in the repository.
+The initial generator creates an editable SUV cabin concept with exterior panels, glazing, wheels, dashboard, seats, door cards, speaker grilles, and named speaker-anchor empties. It exports GLB for Qt Quick 3D. This first generated asset is explicitly a **UNI-S-inspired concept**, not a factory-accurate Changan UNI-S reconstruction or OEM CAD model. Styling and dimensions must be refined against free reference material before calling it a faithful representation.
 
-Speaker anchor coordinates are asset-specific. They must be calibrated against the selected mesh rather than guessed from the old QPainter projection.
+Run from the repository root with Blender installed:
+
+```powershell
+blender --background --python tools/generate_vehicle_scene.py -- --output assets/vehicle/changan_uni_s_concept.glb
+```
+
+The generated binary is a build artifact and is not committed by default. This keeps the repository source-controlled and avoids adding an unreviewed large binary.
 
 ## Interaction contract
 
@@ -32,11 +33,11 @@ Speaker anchor coordinates are asset-specific. They must be calibrated against t
 
 1. Add Qt Quick 3D runtime dependencies and a standalone embeddable scene component.
 2. Verify QML loading and object picking on Windows 11 CI.
-3. Acquire and validate a suitable UNI-S GLB/GLTF asset and its license.
-4. Calibrate speaker anchors to the asset; capture real desktop screenshots.
+3. Generate the first free GLB asset with the Blender script; inspect it in Blender and Qt Quick 3D.
+4. Refine proportions, materials, interior geometry, and speaker anchor positions against freely available UNI-S references.
 5. Integrate the scene into the DSP configuration dialog and connect selection to the existing speaker editor.
 6. Retire the QPainter vehicle renderer only after functional parity and visual review.
 
 ## Current prototype boundary
 
-The prototype in this branch contains the QML scene contract and the Python widget adapter. It deliberately shows an explicit “model not assigned” state until a verified asset is supplied. It is not yet integrated into the production DSP dialog, and it does not claim that a Changan UNI-S model has been acquired or validated.
+The QML scene contract, Python widget adapter, Blender generator, and static generator-contract tests are present in this branch. The generated GLB has not yet been rendered or visually validated, and the scene is not yet integrated into the production DSP dialog. The model must not be presented as an exact OEM UNI-S reconstruction.
