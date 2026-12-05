@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from pathlib import Path
+from typing import Any
 
 from PySide6.QtCore import QUrl, Signal
 from PySide6.QtGui import QVector3D
@@ -73,7 +74,7 @@ class Vehicle3DView(QWidget):
         ]
         self._require_root_object().setProperty("speakerAnchors", self._speaker_anchor_values)
 
-    def set_rows(self, rows: Iterable[object]) -> None:
+    def set_rows(self, rows: Iterable[Any]) -> None:
         """Reflect enabled speaker slots in the 3D marker layer."""
         enabled_slots = {
             f"{row.position.value}_{row.side.value}": bool(row.enabled.isChecked())
