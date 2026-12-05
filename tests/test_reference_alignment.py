@@ -6,7 +6,7 @@ from awavesq.core.sweep import SweepAnalysis, TimingMarkers
 
 
 def _analysis(delay_ms: float, phase_deg: float = 0.0, *, session: str = "run-1") -> SweepAnalysis:
-    frequencies = np.linspace(100.0, 8_000.0, 4_000)
+    frequencies = np.linspace(20.0, 8_000.0, 4_000)
     phase = -2.0 * np.pi * frequencies * delay_ms / 1000.0 + np.deg2rad(phase_deg)
     return SweepAnalysis(
         frequencies_hz=frequencies,
@@ -35,6 +35,10 @@ def test_reference_alignment_returns_absolute_delays_and_quantized_phase() -> No
         alignment_bands_hz={
             "left_midbass": (300.0, 2_000.0),
             "left_sub": (30.0, 120.0),
+        },
+        phase_reference_by_speaker={
+            "left_midbass": "right_cdt",
+            "left_sub": "left_midbass",
         },
     )
     by_id = {item.speaker_id: item for item in result.recommendations}
