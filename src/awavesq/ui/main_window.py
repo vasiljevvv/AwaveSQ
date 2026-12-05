@@ -16,7 +16,7 @@ from uuid import uuid4
 
 import numpy as np
 
-from PySide6.QtCore import Qt, QRectF, QTimer
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -3144,8 +3144,10 @@ class VehicleLayout(QWidget):
         slot = next(item for item in self._SLOTS if item[0] is position and item[1] is side)
         return self._project((slot[2], slot[3], slot[4]))[:2]
 
-    def _draw_face(self, painter, vertices, color, outline=QColor("#7890a8")):
+    def _draw_face(self, painter, vertices, color, outline=None):
         from PySide6.QtGui import QPolygonF
+        if outline is None:
+            outline = QColor("#7890a8")
         from PySide6.QtCore import QPointF
         points = [self._project(vertex) for vertex in vertices]
         painter.setBrush(color)
@@ -3195,7 +3197,7 @@ class VehicleLayout(QWidget):
         del event
         import math
         from PySide6.QtCore import QPointF, QRectF
-        from PySide6.QtGui import QLinearGradient, QRadialGradient
+        from PySide6.QtGui import QRadialGradient
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         painter.setRenderHint(QPainter.RenderHint.TextAntialiasing)
@@ -3261,7 +3263,7 @@ class VehicleLayout(QWidget):
             painter.setPen(QPen(QColor(color), width, Qt.PenStyle.SolidLine,
                                 Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
             projected = [self._project(point) for point in points]
-            for first, second in zip(projected, projected[1:]):
+            for first, second in zip(projected, projected[1:], strict=False):
                 painter.drawLine(QPointF(first[0], first[1]), QPointF(second[0], second[1]))
 
         # Large geometric grille, central Changan badge and lower intake.
