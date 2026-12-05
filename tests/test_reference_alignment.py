@@ -106,7 +106,7 @@ def test_reference_alignment_rejects_insufficient_valid_phase_bins() -> None:
         timing_session_id=target.timing_session_id,
         phase_valid_mask=mask,
     )
-    with pytest.raises(ValueError, match="Insufficient contiguous valid phase data"):
+    with pytest.raises(ValueError, match="Insufficient contiguous valid phase overlap"):
         AnalyzeReferenceAlignment().execute(
             {"right_cdt": _analysis(0.0), "left_cdt": target},
             reference_speaker_id="right_cdt",
