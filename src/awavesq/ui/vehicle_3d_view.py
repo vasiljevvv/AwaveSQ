@@ -12,7 +12,7 @@ from PySide6.QtWidgets import QLabel, QVBoxLayout, QWidget
 
 
 class Vehicle3DView(QWidget):
-    """Embeddable Qt Quick 3D viewport loading a ready-made glTF vehicle asset.
+    """Embeddable viewport loading a ready-made glTF vehicle asset.
 
     RuntimeLoader consumes the original GLB/GLTF file directly. No Blender
     conversion, procedural body generation, or geometry rewriting is required.
@@ -76,13 +76,13 @@ class Vehicle3DView(QWidget):
     def _require_root_object(self):
         root = self._quick_view.rootObject()
         if root is None:
-            details = "\n".join(error.toString() for error in self._quick_view.errors())
+            details = "\\n".join(error.toString() for error in self._quick_view.errors())
             raise RuntimeError(f"Qt Quick 3D scene is not ready. {details}")
         return root
 
     def _handle_status(self, status: QQuickWidget.Status) -> None:
         if status == QQuickWidget.Status.Error:
-            details = "\n".join(error.toString() for error in self._quick_view.errors())
+            details = "\\n".join(error.toString() for error in self._quick_view.errors())
             self._error_label.setText(f"Не удалось загрузить 3D-сцену: {details}")
             self._error_label.show()
         elif status == QQuickWidget.Status.Ready:
