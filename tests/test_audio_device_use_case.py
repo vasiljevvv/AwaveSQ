@@ -134,3 +134,44 @@ def test_open_session_enforces_detected_em01_native_48khz_even_if_driver_lists_r
             output_id="out:dsp",
             sample_rate_hz=96_000,
         )
+
+
+def test_measurement_session_cleanup_preserves_primary_error_and_can_retry() -> None:
+    class CloseFailingOnceStream(FakeStream):
+        def __init__(self, failure_message: str) -> None:
+            super().__init__()
+            self.failure_message = failure_message
+            self.close_calls = 0
+
+        def close(self) -> None:
+            self.close_calls += 1
+            if self.close_calls == 1:
+                raise RuntimeError(self.failure_message)
+            self.closed = True
+
+    microphone = FakeMicrophonePort()
+    output = FakeOutputPort()
+    microphone.stream = CloseFailingOnceStream("capture close failure")
+    output.stream = CloseFailingOnceStream("playback close failure")
+    session = OpenMeasurementAudioSession(microphone, output).execute(
+        microphone_id="usb:mic",
+        output_id="out:dsp",
+        sample_rate_hz=48_000,
+    )
+
+    with pytest.raises(RuntimeError, match="playback close failure") as error:
+        session.close()
+
+    assert not output.stream.closed
+    assert not microphone.stream.closed
+    assert any(
+        "capture close failure" in note
+        for note in getattr(error.value, "__notes__", [])
+    )
+
+    session.close()
+    session.close()
+    assert output.stream.closed
+    assert microphone.stream.closed
+    assert output.stream.close_calls == 2
+    assert microphone.stream.close_calls == 2
