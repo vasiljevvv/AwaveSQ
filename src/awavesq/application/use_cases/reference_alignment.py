@@ -167,7 +167,7 @@ class AnalyzeReferenceAlignment:
         resolving: set[str] = set()
         relative_arrivals: dict[str, float] = {reference_speaker_id: 0.0}
         final_phases: dict[str, float] = {reference_speaker_id: current_phases[reference_speaker_id]}
-        fitted: dict[str, tuple[float, float, float, int]] = {}
+        fitted: dict[str, tuple[float, float, float, float, int]] = {}
         bands: list[tuple[str, float, float]] = []
 
         def resolve(speaker_id: str) -> None:
@@ -262,7 +262,6 @@ class AnalyzeReferenceAlignment:
             raise ValueError("Every speaker must be connected to the right-CDT reference.")
 
         common_arrival = max(relative_arrivals.values())
-        common_delay = common_arrival
         recommendations: list[SpeakerAlignmentRecommendation] = []
         for speaker_id in (reference_speaker_id, *sorted(target_ids)):
             final_delay = common_arrival - relative_arrivals[speaker_id]
