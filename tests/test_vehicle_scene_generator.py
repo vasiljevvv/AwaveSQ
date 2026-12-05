@@ -18,7 +18,7 @@ def test_vehicle_scene_generator_is_valid_python_without_blender_imports_at_modu
         for alias in node.names
     }
     assert "bpy" in imports
-    assert "mathutils" in imports
+    assert any(node.module == "mathutils" for node in ast.walk(tree) if isinstance(node, ast.ImportFrom))
     compile(tree, str(GENERATOR), "exec")
 
 
