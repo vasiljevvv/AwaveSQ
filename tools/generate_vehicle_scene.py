@@ -86,6 +86,27 @@ def uv_sphere(name, loc, scale, mat):
     return finish(obj, mat)
 
 
+def mesh_panel(name, vertices, faces, mat, thickness=0.018, bevel=0.012):
+    """Build a smooth, thin quad-based automotive panel from explicit control points."""
+    mesh = bpy.data.meshes.new(f"{name} mesh")
+    mesh.from_pydata(vertices, [], faces)
+    mesh.materials.append(mat)
+    mesh.update()
+    obj = bpy.data.objects.new(name, mesh)
+    bpy.context.collection.objects.link(obj)
+    for polygon in mesh.polygons:
+        polygon.use_smooth = True
+    if thickness:
+        solid = obj.modifiers.new("Panel return", "SOLIDIFY")
+        solid.thickness = thickness
+    if bevel:
+        edge = obj.modifiers.new("Panel edge radius", "BEVEL")
+        edge.width = bevel
+        edge.segments = 3
+    obj.modifiers.new("Panel weighted normals", "WEIGHTED_NORMAL")
+    return obj
+
+
 def beam(name, a, b, radius, mat):
     direction = Vector(b) - Vector(a)
     midpoint = (Vector(a) + Vector(b)) / 2
@@ -160,20 +181,89 @@ def lofted_body_shell():
 def build_body():
     # Tapered original mesh replaces the primitive rectangular body blocks.
     lofted_body_shell()
-    cube("Hood", (1.43, 0, 1.04), (1.18, 1.72, 0.17), PAINT, 0.11)
-    cube("Rear quarter deck", (-1.52, 0, 1.03), (0.92, 1.72, 0.18), PAINT, 0.10)
+    # Curved hood and rear deck follow the shoulder line instead of floating as blocks.
+    hood_rows = [
+        [(0.92, -0.78, 1.105), (0.92, -0.43, 1.145), (0.92, 0.0, 1.16), (0.92, 0.43, 1.145), (0.92, 0.78, 1.105)],
+        [(1.30, -0.82, 1.12), (1.30, -0.44, 1.16), (1.30, 0.0, 1.175), (1.30, 0.44, 1.16), (1.30, 0.82, 1.12)],
+        [(1.75, -0.78, 1.08), (1.75, -0.42, 1.12), (1.75, 0.0, 1.135), (1.75, 0.42, 1.12), (1.75, 0.78, 1.08)],
+        [(2.05, -0.68, 0.99), (2.05, -0.38, 1.015), (2.05, 0.0, 1.025), (2.05, 0.38, 1.015), (2.05, 0.68, 0.99)],
+    ]
+    hood_vertices = [point for row in hood_rows for point in row]
+    hood_faces = []
+    for row in range(len(hood_rows) - 1):
+        for col in range(4):
+            a = row * 5 + col
+            hood_faces.append((a, a + 1, a + 6, a + 5))
+    mesh_panel("Sculpted bonnet", hood_vertices, hood_faces, PAINT, 0.035, 0.025)
 
-    # Roof, pillars and dark glazing. Sloped beams provide a recognizable SUV profile.
-    cube("Roof panel", (-0.10, 0, HEIGHT - 0.065), (2.05, 1.48, 0.13), PAINT, 0.12)
+    deck_vertices = [
+        (-2.05, -0.66, 0.96), (-2.05, -0.33, 1.00), (-2.05, 0.0, 1.01), (-2.05, 0.33, 1.00), (-2.05, 0.66, 0.96),
+        (-1.72, -0.78, 1.105), (-1.72, -0.39, 1.13), (-1.72, 0.0, 1.14), (-1.72, 0.39, 1.13), (-1.72, 0.78, 1.105),
+        (-1.34, -0.78, 1.10), (-1.34, -0.39, 1.12), (-1.34, 0.0, 1.13), (-1.34, 0.39, 1.12), (-1.34, 0.78, 1.10),
+    ]
+    deck_faces = []
+    for row in range(2):
+        for col in range(4):
+            a = row * 5 + col
+            deck_faces.append((a, a + 1, a + 6, a + 5))
+    mesh_panel("Rear deck shoulders", deck_vertices, deck_faces, PAINT, 0.035, 0.02)
+
+    # Tapered roof crown; narrower at the rear with a shallow centre crown.
+    roof_rows = [
+        [(-0.96, -0.60, 1.54), (-0.96, -0.30, 1.565), (-0.96, 0.0, 1.575), (-0.96, 0.30, 1.565), (-0.96, 0.60, 1.54)],
+        [(-0.48, -0.72, 1.625), (-0.48, -0.36, 1.65), (-0.48, 0.0, 1.66), (-0.48, 0.36, 1.65), (-0.48, 0.72, 1.625)],
+        [(0.12, -0.72, 1.625), (0.12, -0.36, 1.65), (0.12, 0.0, 1.66), (0.12, 0.36, 1.65), (0.12, 0.72, 1.625)],
+        [(0.45, -0.58, 1.55), (0.45, -0.29, 1.575), (0.45, 0.0, 1.585), (0.45, 0.29, 1.575), (0.45, 0.58, 1.55)],
+    ]
+    roof_vertices = [point for row in roof_rows for point in row]
+    roof_faces = []
+    for row in range(3):
+        for col in range(4):
+            a = row * 5 + col
+            roof_faces.append((a, a + 1, a + 6, a + 5))
+    mesh_panel("Floating sculpted roof", roof_vertices, roof_faces, PAINT, 0.045, 0.035)
+
+    # Sloped beams and shaped side glazing define the cabin silhouette.
     for side in (-1, 1):
         y = side * 0.76
         beam("A pillar", (1.03, y, 1.05), (0.48, y * 0.91, 1.56), 0.055, PAINT)
         beam("B pillar", (-0.12, y, 1.02), (-0.12, y * 0.98, 1.56), 0.06, TRIM)
         beam("C pillar", (-1.18, y, 1.04), (-0.91, y * 0.91, 1.55), 0.075, PAINT)
-        cube("Side window glass", (-0.30, side * 0.745, 1.34), (1.48, 0.025, 0.39), GLASS, 0.07)
-        cube("Rear quarter glass", (-1.04, side * 0.72, 1.34), (0.42, 0.025, 0.34), GLASS, 0.055)
-    cube("Windshield", (0.74, 0, 1.34), (0.035, 1.43, 0.49), GLASS, 0.05, (0, -0.48, 0))
-    cube("Rear glass", (-1.20, 0, 1.34), (0.035, 1.38, 0.40), GLASS, 0.05, (0, 0.48, 0))
+        # Separate polygonal front/rear door glass with angled beltline and pillars.
+        side_glass_y = side * 0.735
+        mesh_panel("Front door glazing", [
+            (0.40, side_glass_y, 1.535), (0.31, side_glass_y, 1.16),
+            (-0.02, side_glass_y, 1.16), (-0.02, side_glass_y, 1.535),
+        ], [(0, 1, 2, 3)], GLASS, 0.012, 0.008)
+        mesh_panel("Rear door glazing", [
+            (-0.10, side_glass_y, 1.535), (-0.10, side_glass_y, 1.16),
+            (-0.88, side_glass_y, 1.16), (-0.88, side_glass_y, 1.535),
+        ], [(0, 1, 2, 3)], GLASS, 0.012, 0.008)
+        mesh_panel("Rear quarter glazing", [
+            (-0.96, side_glass_y, 1.535), (-0.96, side_glass_y, 1.16),
+            (-1.37, side * 0.70, 1.10), (-1.26, side * 0.70, 1.48),
+        ], [(0, 1, 2, 3)], GLASS, 0.012, 0.008)
+
+    # Broad swept windshield and rear hatch glass, each built as a true inclined plane.
+    mesh_panel("Panoramic windshield", [
+        (0.50, -0.66, 1.57), (0.50, 0.66, 1.57),
+        (1.03, 0.70, 1.075), (1.03, -0.70, 1.075),
+    ], [(0, 1, 2, 3)], GLASS, 0.018, 0.012)
+    mesh_panel("Rear hatch glass", [
+        (-1.30, -0.65, 1.49), (-1.30, 0.65, 1.49),
+        (-1.72, 0.68, 1.08), (-1.72, -0.68, 1.08),
+    ], [(0, 1, 2, 3)], GLASS, 0.018, 0.012)
+
+    # Black wheel-arch lips visually separate tyres from the body shell.
+    for x in (-WHEELBASE / 2, WHEELBASE / 2):
+        for side in (-1, 1):
+            bpy.ops.mesh.primitive_torus_add(
+                major_segments=64, minor_segments=12, location=(x, side * 0.895, 0.50),
+                major_radius=0.385, minor_radius=0.028, rotation=(math.pi / 2, 0, 0),
+            )
+            arch = bpy.context.object
+            arch.name = "Satin wheel arch surround"
+            finish(arch, TRIM)
 
     # Front/rear fascias, light signatures and grille.
     cube("Front grille", (2.205, 0, 0.78), (0.035, 1.08, 0.27), TRIM, 0.07)
