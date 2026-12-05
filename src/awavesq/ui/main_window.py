@@ -3501,6 +3501,190 @@ class SpeakerRow:
         )
 
 
+class SpeakerEditorDialog(QDialog):
+    """Focused editor opened directly from a speaker anchor on the vehicle."""
+
+    def __init__(self, row, channel_count, occupied_channels, parent=None):
+        super().__init__(parent)
+        apply_dark_theme(self)
+        self.setWindowTitle(f"Настройка динамика · {row.label}")
+        self.setMinimumWidth(470)
+        self._row = row
+        self._occupied = set(occupied_channels)
+        self._own_channels = {row.channel1.value()}
+        if row.channel2_enabled.isChecked():
+            self._own_channels.add(row.channel2.value())
+
+        root = QVBoxLayout(self)
+        root.setContentsMargins(22, 20, 22, 18)
+        root.setSpacing(13)
+
+        title = QLabel(row.label)
+        title.setObjectName("pageTitle")
+        subtitle = QLabel("Параметры выбранного излучателя и его маршрутизация в DSP")
+        subtitle.setObjectName("muted")
+        subtitle.setWordWrap(True)
+        root.addWidget(title)
+        root.addWidget(subtitle)
+
+        self.enabled = QCheckBox("Использовать этот динамик в конфигурации")
+        self.enabled.setChecked(row.enabled.isChecked())
+        root.addWidget(self.enabled)
+
+        basics = QFormLayout()
+        basics.setHorizontalSpacing(18)
+        basics.setVerticalSpacing(9)
+        self.speaker_type = QComboBox()
+        for item in row._types:
+            self.speaker_type.addItem({
+                SpeakerType.FULLRANGE: "Fullrange",
+                SpeakerType.TWEETER: "Tweeter",
+                SpeakerType.MIDBASS: "Midbass",
+                SpeakerType.COAXIAL: "Coaxial",
+                SpeakerType.SUBWOOFER: "Subwoofer",
+            }[item], item)
+        self.speaker_type.setCurrentIndex(self.speaker_type.findData(row.speaker_type.currentData()))
+        basics.addRow("Тип динамика", self.speaker_type)
+        root.addLayout(basics)
+
+        channel_title = QLabel("МАРШРУТИЗАЦИЯ DSP")
+        channel_title.setObjectName("sectionTitle")
+        root.addWidget(channel_title)
+        channel_form = QFormLayout()
+        channel_form.setHorizontalSpacing(18)
+        channel_form.setVerticalSpacing(9)
+        self.channel1 = self._channel_combo(channel_count, row.channel1.value())
+        channel_form.addRow("Основной выход", self.channel1)
+        self.channel2_enabled = QCheckBox("Назначить второй канал")
+        self.channel2_enabled.setChecked(row.channel2_enabled.isChecked())
+        self.channel2 = self._channel_combo(channel_count, row.channel2.value())
+        channel_form.addRow("", self.channel2_enabled)
+        channel_form.addRow("Второй выход", self.channel2)
+        root.addLayout(channel_form)
+
+        acoustic_title = QLabel("АКУСТИЧЕСКИЕ ГРАНИЦЫ")
+        acoustic_title.setObjectName("sectionTitle")
+        root.addWidget(acoustic_title)
+        self.hpf_enabled = QCheckBox("Включить акустический HPF")
+        self.hpf_enabled.setChecked(row.hpf_enabled.isChecked())
+        self.hpf = self._frequency_spin(row.hpf)
+        self.hpf_alignment = self._copy_combo(row.hpf_alignment)
+        self.hpf_slope = self._copy_combo(row.hpf_slope)
+        hpf_form = QFormLayout()
+        hpf_form.addRow("", self.hpf_enabled)
+        hpf_form.addRow("Частота HPF", self.hpf)
+        hpf_form.addRow("Тип характеристики", self.hpf_alignment)
+        hpf_form.addRow("Крутизна", self.hpf_slope)
+        root.addLayout(hpf_form)
+
+        self.lpf_enabled = QCheckBox("Включить акустический LPF")
+        self.lpf_enabled.setChecked(row.lpf_enabled.isChecked())
+        self.lpf = self._frequency_spin(row.lpf)
+        self.lpf_alignment = self._copy_combo(row.lpf_alignment)
+        self.lpf_slope = self._copy_combo(row.lpf_slope)
+        lpf_form = QFormLayout()
+        lpf_form.addRow("", self.lpf_enabled)
+        lpf_form.addRow("Частота LPF", self.lpf)
+        lpf_form.addRow("Тип характеристики", self.lpf_alignment)
+        lpf_form.addRow("Крутизна", self.lpf_slope)
+        root.addLayout(lpf_form)
+
+        note = QLabel("Здесь задаются акустические характеристики установленного динамика. "
+                      "Цифровые фильтры DSP настраиваются отдельно.")
+        note.setObjectName("muted")
+        note.setWordWrap(True)
+        root.addWidget(note)
+
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel |
+                                   QDialogButtonBox.StandardButton.Save)
+        buttons.accepted.connect(self._accept)
+        buttons.rejected.connect(self.reject)
+        root.addWidget(buttons)
+
+        self.enabled.toggled.connect(self._sync)
+        self.speaker_type.currentIndexChanged.connect(self._sync)
+        self.channel2_enabled.toggled.connect(self._sync)
+        self.hpf_enabled.toggled.connect(self._sync)
+        self.lpf_enabled.toggled.connect(self._sync)
+        self._sync()
+
+    def _channel_combo(self, maximum, selected):
+        combo = QComboBox()
+        for channel in range(1, maximum + 1):
+            occupied = channel in self._occupied and channel not in self._own_channels
+            combo.addItem(f"ch{channel}" + (" · занято" if occupied else ""), channel)
+            if occupied:
+                item = combo.model().item(combo.count() - 1)
+                if item is not None:
+                    item.setEnabled(False)
+        index = combo.findData(selected)
+        combo.setCurrentIndex(index if index >= 0 else 0)
+        return combo
+
+    @staticmethod
+    def _copy_combo(source):
+        combo = QComboBox()
+        for index in range(source.count()):
+            combo.addItem(source.itemText(index), source.itemData(index))
+        combo.setCurrentIndex(source.currentIndex())
+        return combo
+
+    @staticmethod
+    def _frequency_spin(source):
+        spin = QDoubleSpinBox()
+        spin.setRange(source.minimum(), source.maximum())
+        spin.setDecimals(source.decimals())
+        spin.setSingleStep(source.singleStep())
+        spin.setSuffix(source.suffix())
+        spin.setValue(source.value())
+        return spin
+
+    def _sync(self, *_args):
+        active = self.enabled.isChecked()
+        subwoofer = self.speaker_type.currentData() is SpeakerType.SUBWOOFER
+        self.speaker_type.setEnabled(active)
+        self.channel1.setEnabled(active)
+        self.channel2_enabled.setVisible(subwoofer)
+        self.channel2_enabled.setEnabled(active and subwoofer)
+        self.channel2.setVisible(subwoofer)
+        self.channel2.setEnabled(active and subwoofer and self.channel2_enabled.isChecked())
+        for enabled, controls in (
+            (self.hpf_enabled, (self.hpf, self.hpf_alignment, self.hpf_slope)),
+            (self.lpf_enabled, (self.lpf, self.lpf_alignment, self.lpf_slope)),
+        ):
+            enabled.setEnabled(active)
+            for control in controls:
+                control.setEnabled(active and enabled.isChecked())
+
+    def _accept(self):
+        channels = [self.channel1.currentData()]
+        if self.speaker_type.currentData() is SpeakerType.SUBWOOFER and self.channel2_enabled.isChecked():
+            channels.append(self.channel2.currentData())
+        if len(channels) != len(set(channels)):
+            QMessageBox.warning(self, "Назначение каналов", "Основной и второй выходы должны отличаться.")
+            return
+        self.accept()
+
+    def apply_to_row(self):
+        row = self._row
+        row.enabled.setChecked(self.enabled.isChecked())
+        row.speaker_type.setCurrentIndex(row.speaker_type.findData(self.speaker_type.currentData()))
+        row.channel1.setValue(int(self.channel1.currentData()))
+        row.channel2_enabled.setChecked(self.channel2_enabled.isChecked())
+        row.channel2.setValue(int(self.channel2.currentData()))
+        for source_enabled, source_spin, source_alignment, source_slope, target_enabled, target_spin, target_alignment, target_slope in (
+            (self.hpf_enabled, self.hpf, self.hpf_alignment, self.hpf_slope,
+             row.hpf_enabled, row.hpf, row.hpf_alignment, row.hpf_slope),
+            (self.lpf_enabled, self.lpf, self.lpf_alignment, self.lpf_slope,
+             row.lpf_enabled, row.lpf, row.lpf_alignment, row.lpf_slope),
+        ):
+            target_enabled.setChecked(source_enabled.isChecked())
+            target_spin.setValue(source_spin.value())
+            target_alignment.setCurrentIndex(target_alignment.findData(source_alignment.currentData()))
+            target_slope.setCurrentIndex(target_slope.findData(source_slope.currentData()))
+        row._sync()
+
+
 class SystemConfigurationDialog(QDialog):
     """Collect DSP channel count, speaker map, acoustic crossovers and target."""
 
@@ -3583,7 +3767,16 @@ class SystemConfigurationDialog(QDialog):
         self.vehicle.set_rows(self.rows)
         table.setMinimumHeight(300)
         table.resizeColumnsToContents()
-        root.addWidget(table, 1)
+        # The vehicle is the primary selector. Detailed values are edited in
+        # one focused menu opened by clicking the corresponding speaker.
+        table.hide()
+        self.speaker_selection_hint = QLabel(
+            "Нажмите на динамик в модели автомобиля, чтобы открыть его меню. "
+            "Назначение ch1, ch2 и акустические параметры находятся в одном окне."
+        )
+        self.speaker_selection_hint.setObjectName("muted")
+        self.speaker_selection_hint.setWordWrap(True)
+        root.addWidget(self.speaker_selection_hint)
         curve_form = QFormLayout()
         self.target_curve_path = QLineEdit()
         self.target_curve_path.setReadOnly(True)
@@ -3654,11 +3847,43 @@ class SystemConfigurationDialog(QDialog):
             row.channel2.setMaximum(maximum)
 
     def _select_position(self, position, side):
-        for index, row in enumerate(self.rows):
-            if row.position is position and row.side is side:
-                self._table.setCurrentCell(index, 0)
-                self._table.setFocus()
-                return
+        row = next(
+            (item for item in self.rows if item.position is position and item.side is side),
+            None,
+        )
+        if row is None:
+            return
+        occupied = {
+            channel
+            for other in self.rows
+            if other is not row and other.enabled.isChecked()
+            for channel in (
+                (other.channel1.value(), other.channel2.value())
+                if other.speaker_type.currentData() is SpeakerType.SUBWOOFER
+                   and other.channel2_enabled.isChecked()
+                else (other.channel1.value(),)
+            )
+        }
+        editor = SpeakerEditorDialog(
+            row, self.channel_count.value(), occupied, parent=self
+        )
+        if editor.exec() == QDialog.DialogCode.Accepted:
+            editor.apply_to_row()
+            self.vehicle.set_rows(self.rows)
+            self._update_speaker_selection_hint()
+
+    def _update_speaker_selection_hint(self):
+        active = [row for row in self.rows if row.enabled.isChecked()]
+        assigned = sum(
+            2 if row.speaker_type.currentData() is SpeakerType.SUBWOOFER
+               and row.channel2_enabled.isChecked() else 1
+            for row in active
+        )
+        self.speaker_selection_hint.setText(
+            f"Настроено динамиков: {len(active)} из {len(self.rows)} · "
+            f"Назначено выходов DSP: {assigned}. "
+            "Нажмите на другой динамик, чтобы открыть его параметры."
+        )
 
     def _browse_target_curve(self):
         filename, _ = QFileDialog.getOpenFileName(
@@ -3695,6 +3920,11 @@ class SystemConfigurationDialog(QDialog):
                 raise ValueError("Сначала загрузите готовую целевую кривую в формате TXT.")
             curve = self._loaded_target_curve
             speakers = tuple(item for row in self.rows if (item := row.build()) is not None)
+            channel_assignments = [
+                channel for speaker in speakers for channel in speaker.dsp_channel_ids
+            ]
+            if len(channel_assignments) != len(set(channel_assignments)):
+                raise ValueError("Один выход DSP нельзя назначить нескольким динамикам.")
             config = SystemConfiguration(
                 dsp_channel_count=self.channel_count.value(),
                 speakers=speakers,
