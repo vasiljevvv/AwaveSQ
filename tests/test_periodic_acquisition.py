@@ -231,3 +231,39 @@ def test_periodic_acquisition_rejects_clipped_preroll_before_playback():
             active_output_channel=0,
         )
     assert not playback.started
+
+
+def test_periodic_acquisition_rejects_capture_callback_loss_after_measurement():
+    capture = FakeCapture([make_block(0), make_block(1)])
+    capture.diagnostics.dropped_blocks = 1
+    capture.diagnostics.dropped_frames = 8
+    playback = FakePlayback()
+
+    with pytest.raises(RuntimeError, match="USB capture callback loss detected"):
+        RunPeriodicAcquisition().execute(
+            make_session(capture, playback),
+            np.ones(8, dtype=np.float32) * 0.1,
+            duration_seconds=8 / 48_000,
+            block_size_frames=8,
+            active_output_channel=0,
+            preload_blocks=1,
+        )
+    assert playback.started
+    assert playback.finished
+
+
+def test_periodic_acquisition_rejects_dac_underrun_diagnostic_after_measurement():
+    capture = FakeCapture([make_block(0), make_block(1)])
+    playback = FakePlayback()
+    playback.diagnostics.underrun_blocks = 1
+    playback.diagnostics.underrun_frames = 8
+
+    with pytest.raises(RuntimeError, match="DAC callback loss detected"):
+        RunPeriodicAcquisition().execute(
+            make_session(capture, playback),
+            np.ones(8, dtype=np.float32) * 0.1,
+            duration_seconds=8 / 48_000,
+            block_size_frames=8,
+            active_output_channel=0,
+            preload_blocks=1,
+        )
