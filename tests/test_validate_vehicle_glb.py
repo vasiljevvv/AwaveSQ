@@ -40,6 +40,8 @@ def minimal_document() -> dict:
             "max": [1.0, 1.0, 2.0],
         }],
         "meshes": [{"primitives": [{"attributes": {"POSITION": 0}}]}],
+        "nodes": [{"mesh": 0}],
+        "scenes": [{"nodes": [0]}],
     }
 
 
@@ -52,6 +54,29 @@ def test_validator_accepts_embedded_glb_with_mesh_geometry(tmp_path: Path) -> No
     assert report["mesh_count"] == 1
     assert report["primitive_count"] == 1
     assert report["bounds_extent"] == [2.0, 1.0, 4.0]
+
+
+
+def test_validator_applies_quantization_and_node_transform(tmp_path: Path) -> None:
+    document = minimal_document()
+    document["accessors"][0].update({
+        "componentType": 5122,
+        "normalized": True,
+        "min": [-32767, -32767, -32767],
+        "max": [32767, 32767, 32767],
+    })
+    document["nodes"][0].update({
+        "translation": [1.0, 2.0, 3.0],
+        "scale": [2.0, 3.0, 4.0],
+    })
+    path = tmp_path / "quantized.glb"
+    path.write_bytes(make_glb(document, b"\\x00" * 12))
+
+    report = inspect(path)
+
+    assert report["bounds_min"] == [-1.0, -1.0, -1.0]
+    assert report["bounds_max"] == [3.0, 5.0, 7.0]
+    assert report["bounds_extent"] == [4.0, 6.0, 8.0]
 
 
 @pytest.mark.parametrize(
