@@ -533,22 +533,27 @@ class ReferenceAlignmentWindow(QMainWindow):
             return
         self._set_busy(True)
         worker = _FunctionWorker(function)
-        worker.signals.status.connect(self.operation_label.setText)
-        worker.signals.finished.connect(lambda result: self._worker_finished(worker, result, on_success))
-        worker.signals.failed.connect(lambda message: self._worker_failed(worker, message))
-        self._pool.start(worker)
+        self._pending_success = on_success
         self._active_worker = worker
+        worker.signals.status.connect(self.operation_label.setText)
+        worker.signals.finished.connect(self._worker_finished)
+        worker.signals.failed.connect(self._worker_failed)
+        self._pool.start(worker)
 
-    def _worker_finished(self, worker, result, callback) -> None:
-        del worker
+    def _worker_finished(self, result) -> None:
         self._set_busy(False)
         self.progress.setValue(100)
-        callback(result)
+        callback = self._pending_success
+        self._pending_success = None
+        self._active_worker = None
+        if callback is not None:
+            callback(result)
 
-    def _worker_failed(self, worker, message: str) -> None:
-        del worker
+    def _worker_failed(self, message: str) -> None:
         self._set_busy(False)
         self.progress.setValue(0)
+        self._pending_success = None
+        self._active_worker = None
         self.operation_label.setText("Операция завершилась ошибкой.")
         self.status_label.setText(message)
         QMessageBox.critical(self, "Ошибка измерения", message)
