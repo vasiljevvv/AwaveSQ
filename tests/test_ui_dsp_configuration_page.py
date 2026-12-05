@@ -9,7 +9,7 @@ import pytest
 
 pytest.importorskip("PySide6")
 
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QLabel
 
 from awavesq.domain.project import Project, ProjectTargetCurve
 from awavesq.domain.system_configuration import (
@@ -88,9 +88,7 @@ def test_dsp_workspace_shows_project_speakers_and_channel_usage(application) -> 
     assert window.dsp_configuration_table.item(0, 3).text() == "3"
     assert window.dsp_configuration_rows[2].enabled.isChecked()
     assert window.dsp_configuration_rows[3].enabled.isChecked()
-    assert "Назначено: 2" in page.findChildren(type(window.status))[0].text() or "Назначено: 2" in str(
-        [label.text() for label in page.findChildren(__import__("PySide6").QtWidgets.QLabel)]
-    )
+    assert any("Назначено: 2" in label.text() for label in page.findChildren(QLabel))
     window.close()
 
 
