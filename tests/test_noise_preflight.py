@@ -255,6 +255,7 @@ def test_usb_ambient_noise_capture_rejects_clipping_and_frame_gaps():
 def test_ambient_noise_capture_honours_cooperative_cancellation():
     from concurrent.futures import CancelledError
     from threading import Event
+    from types import SimpleNamespace
 
     from awavesq.application.use_cases.noise_preflight import CaptureAmbientNoise
 
