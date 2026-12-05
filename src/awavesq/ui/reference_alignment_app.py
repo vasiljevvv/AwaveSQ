@@ -5,6 +5,7 @@ from concurrent.futures import CancelledError
 from dataclasses import dataclass
 import csv
 import json
+import math
 from pathlib import Path
 from uuid import uuid4
 
@@ -65,6 +66,23 @@ class AlignmentSpeaker:
     phase_reference_id: str
     current_delay_ms: float = 0.0
     current_phase_deg: float = 0.0
+
+    def __post_init__(self) -> None:
+        if not self.speaker_id.strip() or not self.name.strip() or not self.phase_reference_id.strip():
+            raise ValueError("Speaker identity and phase reference must not be empty.")
+        if not all(math.isfinite(value) for value in (
+            self.low_hz, self.high_hz, self.current_delay_ms, self.current_phase_deg
+        )):
+            raise ValueError("Speaker setup values must be finite.")
+        if not 0.0 < self.low_hz < self.high_hz <= 20_000.0:
+            raise ValueError("Speaker alignment band must be ordered within 0..20 kHz.")
+        if not 0.0 <= self.current_delay_ms <= 15.0:
+            raise ValueError("Current A10D delay must be in the range 0..15 ms.")
+        if (
+            not 0.0 <= self.current_phase_deg <= 360.0
+            or not math.isclose(self.current_phase_deg / 6.0, round(self.current_phase_deg / 6.0), abs_tol=1e-8)
+        ):
+            raise ValueError("Current A10D phase rotation must use 6-degree steps.")
 
 
 class _WorkerSignals(QObject):
