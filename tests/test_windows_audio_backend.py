@@ -1268,13 +1268,19 @@ def test_backend_playback_callback_counts_dropped_timing_blocks(
     playback.close()
 
 
-def test_playback_start_preserves_primary_error_when_cleanup_fails() -> None:
-    class CloseFailingStream(FakeStream):
-        def close(self) -> None:
-            self.closed = True
-            raise RuntimeError("secondary close failure")
+def test_playback_start_preserves_primary_error_and_retries_failed_cleanup() -> None:
+    class CloseFailingOnceStream(FakeStream):
+        def __init__(self) -> None:
+            super().__init__()
+            self.close_calls = 0
 
-    raw = CloseFailingStream()
+        def close(self) -> None:
+            self.close_calls += 1
+            if self.close_calls == 1:
+                raise RuntimeError("secondary close failure")
+            self.closed = True
+
+    raw = CloseFailingOnceStream()
     raw.start_error = OSError("primary DAC start failure")
     stream = _PlaybackStream(
         raw,
@@ -1294,5 +1300,86 @@ def test_playback_start_preserves_primary_error_when_cleanup_fails() -> None:
     with pytest.raises(OSError, match="primary DAC start failure") as error:
         stream.start()
 
-    assert raw.closed
+    assert not raw.closed
     assert any("secondary close failure" in note for note in getattr(error.value, "__notes__", []))
+    stream.close()
+    assert raw.closed
+    assert raw.close_calls == 2
+
+
+def test_capture_close_preserves_stop_error_and_retries_failed_close() -> None:
+    class StopAndCloseFailingOnceStream(FakeStream):
+        def __init__(self) -> None:
+            super().__init__()
+            self.stop_calls = 0
+            self.close_calls = 0
+
+        def stop(self) -> None:
+            self.stop_calls += 1
+            if self.stop_calls == 1:
+                raise OSError("primary ADC stop failure")
+
+        def close(self) -> None:
+            self.close_calls += 1
+            if self.close_calls == 1:
+                raise RuntimeError("secondary ADC close failure")
+            self.closed = True
+
+    raw = StopAndCloseFailingOnceStream()
+    stream = _CaptureStream(raw, channel_count=1, selected_channel=0)
+
+    with pytest.raises(OSError, match="primary ADC stop failure") as error:
+        stream.close()
+
+    assert not raw.closed
+    assert any("secondary ADC close failure" in note for note in getattr(error.value, "__notes__", []))
+    stream.close()
+    assert raw.closed
+    assert raw.stop_calls == 2
+    assert raw.close_calls == 2
+
+
+def test_playback_close_preserves_stop_error_and_retries_failed_close() -> None:
+    class StopAndCloseFailingOnceStream(FakeStream):
+        def __init__(self) -> None:
+            super().__init__()
+            self.stop_calls = 0
+            self.close_calls = 0
+
+        def stop(self) -> None:
+            self.stop_calls += 1
+            if self.stop_calls == 1:
+                raise OSError("primary DAC stop failure")
+
+        def close(self) -> None:
+            self.close_calls += 1
+            if self.close_calls == 1:
+                raise RuntimeError("secondary DAC close failure")
+            self.closed = True
+
+    raw = StopAndCloseFailingOnceStream()
+    stream = _PlaybackStream(
+        raw,
+        2,
+        queue.Queue(maxsize=128),
+        queue.Queue(maxsize=128),
+        {
+            "dropped_input_blocks": 0,
+            "dropped_input_frames": 0,
+            "underrun_blocks": 0,
+            "underrun_frames": 0,
+            "dropped_timing_blocks": 0,
+        },
+    )
+    assert stream.write(np.ones((2, 2), dtype=np.float32)) == 0
+    stream.start()
+
+    with pytest.raises(OSError, match="primary DAC stop failure") as error:
+        stream.close()
+
+    assert not raw.closed
+    assert any("secondary DAC close failure" in note for note in getattr(error.value, "__notes__", []))
+    stream.close()
+    assert raw.closed
+    assert raw.stop_calls == 2
+    assert raw.close_calls == 2
