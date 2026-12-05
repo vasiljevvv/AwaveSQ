@@ -13,6 +13,7 @@ Invoke-WebRequest -Uri "$fontBase/OFL.txt" -OutFile (Join-Path $fontDir "OFL.txt
 $fontFile = Get-Item -LiteralPath $fontPath
 if ($fontFile.Length -lt 100000) { throw "Downloaded Noto Sans font is unexpectedly small: $($fontFile.Length) bytes." }
 python -m PyInstaller --noconfirm --clean --windowed --name AwaveSQ --paths src --collect-all PySide6 --collect-all sounddevice --add-data "src/awavesq/assets/fonts;awavesq/assets/fonts" src/awavesq/ui/launch_app.py
+python -m PyInstaller --noconfirm --windowed --name AwaveAlign --paths src --collect-all PySide6 --collect-all sounddevice --add-data "src/awavesq/assets/fonts;awavesq/assets/fonts" src/awavesq/ui/launch_alignment.py
 $iscc = Get-Command "ISCC.exe" -ErrorAction SilentlyContinue
 if ($iscc) {
     $compiler = $iscc.Source
