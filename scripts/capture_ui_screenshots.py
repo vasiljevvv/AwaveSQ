@@ -45,6 +45,24 @@ def capture(window, destination: Path) -> None:
         raise RuntimeError(f"Screenshot unexpectedly small: {destination}")
 
 
+def assert_vehicle_view_is_rendered(view) -> None:
+    """Reject screenshots where the Quick 3D viewport is only a blank background."""
+    image = view.quick_view.grab().toImage()
+    if image.isNull() or image.width() < 32 or image.height() < 32:
+        raise RuntimeError("The Qt Quick 3D viewport could not be captured.")
+    colors = {
+        image.pixel(x, y)
+        for y in range(0, image.height(), max(1, image.height() // 32))
+        for x in range(0, image.width(), max(1, image.width() // 32))
+    }
+    if len(colors) < 16:
+        raise RuntimeError(
+            "The Qt Quick 3D viewport appears blank: "
+            f"only {len(colors)} sampled colors were rendered."
+        )
+    print(f"Qt Quick 3D viewport rendered ({len(colors)} sampled colors).")
+
+
 def capture_qml_workspace(destination: Path) -> None:
     """Capture the next-generation QML shell independently of the legacy app."""
     qml_path = (
@@ -188,6 +206,7 @@ def main() -> int:
                     f"{vehicle_dialog.vehicle.load_error}"
                 )
             print("Qt Quick 3D RuntimeLoader accepted the prepared SUV GLB.")
+        assert_vehicle_view_is_rendered(vehicle_dialog.vehicle)
         capture(vehicle_dialog, args.output_dir / "06-vehicle-speaker-map.png")
         vehicle_dialog.close()
 
