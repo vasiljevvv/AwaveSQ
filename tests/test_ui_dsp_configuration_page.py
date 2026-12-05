@@ -87,6 +87,8 @@ def test_dsp_workspace_shows_project_speakers_and_channel_usage(application) -> 
     assert window.dsp_configuration_table.item(0, 0).text() == "Front left midbass"
     assert window.dsp_configuration_table.item(0, 1).text() == "midbass"
     assert window.dsp_configuration_table.item(0, 3).text() == "ch3"
+    assert window.dsp_configuration_table.columnWidth(0) >= 200
+    assert window.dsp_configuration_table.columnWidth(2) >= 150
     assert window.dsp_configuration_rows[2].enabled.isChecked()
     assert window.dsp_configuration_rows[3].enabled.isChecked()
     assert any("Назначено: 2" in label.text() for label in page.findChildren(QLabel))
