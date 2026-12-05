@@ -9,10 +9,14 @@ Item {
     property string selectedSpeakerId: ""
     signal speakerActivated(string speakerId)
 
+    DesignTokens {
+        id: theme
+    }
+
     Rectangle {
         anchors.fill: parent
-        color: "#111820"
-        radius: 12
+        color: theme.canvas
+        radius: theme.radiusLarge
     }
 
     View3D {
@@ -22,7 +26,7 @@ Item {
         camera: camera
         environment: SceneEnvironment {
             backgroundMode: SceneEnvironment.Color
-            clearColor: "#111820"
+            clearColor: theme.canvas
         }
 
         PerspectiveCamera {
@@ -60,15 +64,13 @@ Item {
                 scale: Qt.vector3d(0.0009, 0.0009, 0.0009)
                 materials: PrincipledMaterial {
                     baseColor: root.selectedSpeakerId === modelData.id
-                               ? "#65d9ff" : "#f2a94b"
+                               ? theme.speakerSelected : theme.speakerIdle
                     emissiveFactor: root.selectedSpeakerId === modelData.id
-                                    ? Qt.vector3d(0.12, 0.42, 0.58)
-                                    : Qt.vector3d(0.16, 0.07, 0.01)
+                                    ? theme.speakerSelectedGlow : theme.speakerIdleGlow
                     roughness: 0.28
                 }
             }
         }
-
     }
 
     MouseArea {
@@ -87,24 +89,24 @@ Item {
         anchors.centerIn: parent
         width: Math.min(parent.width - 48, 420)
         height: 82
-        radius: 10
-        color: "#e61a2530"
-        border.color: "#526273"
+        radius: theme.radiusMedium
+        color: theme.surfaceOverlay
+        border.color: theme.borderStrong
         visible: root.vehicleModelUrl.toString().length === 0
         Column {
             anchors.centerIn: parent
-            spacing: 6
+            spacing: theme.space2
             Text {
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: "3D-модель автомобиля не назначена"
-                color: "#e7edf4"
+                color: theme.textPrimary
                 font.pixelSize: 15
                 font.weight: Font.DemiBold
             }
             Text {
                 anchors.horizontalCenter: parent.horizontalCenter
-                text: "Загрузите проверенную модель UNI-S в формате GLB / GLTF"
-                color: "#9eacba"
+                text: "Ожидается проверенная модель UNI-S в формате GLB / GLTF"
+                color: theme.textMuted
                 font.pixelSize: 11
             }
         }
