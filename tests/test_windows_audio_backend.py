@@ -947,3 +947,71 @@ def test_backend_matches_numbered_windows_microphone_endpoint_name(
 
     assert len(microphones) == 1
     assert microphones[0].product == "EM-01"
+
+
+
+def test_output_enumeration_prefers_wasapi_for_duplicate_endpoint_names(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(platform, "system", lambda: "Windows")
+    audio = FakeAudioApi()
+    audio.devices.append({
+        "name": "Laptop Speakers",
+        "max_input_channels": 0,
+        "max_output_channels": 2,
+        "default_samplerate": 48_000,
+        "hostapi": 1,
+    })
+    backend = WindowsAudioBackend(audio_api=audio, pnp_enumerator=FakePnp())
+
+    outputs = backend.list_outputs()
+
+    assert len(outputs) == 1
+    assert outputs[0].name == "Laptop Speakers"
+    assert outputs[0].host_api == "Windows WASAPI"
+    assert outputs[0].device_id == "portaudio:1"
+
+
+def test_output_enumeration_uses_mme_when_wasapi_probe_fails(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(platform, "system", lambda: "Windows")
+    audio = FakeAudioApi()
+    audio.devices.append({
+        "name": "Laptop Speakers",
+        "max_input_channels": 0,
+        "max_output_channels": 2,
+        "default_samplerate": 48_000,
+        "hostapi": 1,
+    })
+    original_check = audio.check_output_settings
+
+    def check_output_settings(**kwargs: Any) -> None:
+        if kwargs["device"] == 1:
+            raise ValueError("WASAPI endpoint unavailable")
+        original_check(**kwargs)
+
+    audio.check_output_settings = check_output_settings  # type: ignore[method-assign]
+    opened_devices: list[int] = []
+    original_open = audio.RawOutputStream
+
+    def record_output_device(**kwargs: Any) -> FakeStream:
+        opened_devices.append(kwargs["device"])
+        return original_open(**kwargs)
+
+    audio.RawOutputStream = record_output_device  # type: ignore[method-assign]
+    backend = WindowsAudioBackend(audio_api=audio, pnp_enumerator=FakePnp())
+
+    outputs = backend.list_outputs()
+
+    assert len(outputs) == 1
+    assert outputs[0].host_api == "MME"
+    assert outputs[0].device_id == "portaudio:3"
+    playback = backend.open_playback(
+        outputs[0].device_id,
+        sample_rate_hz=48_000,
+        channels=2,
+        block_size_frames=256,
+    )
+    assert opened_devices == [3]
+    playback.close()
