@@ -2,7 +2,7 @@
 
 **Status:** implementation baseline  
 **Primary language:** Russian  
-**Desktop target:** Windows 10/11, keyboard and mouse  
+**Desktop target:** Windows 11 only, keyboard and mouse  
 **UI framework:** PySide6 (replaceable presentation adapter)  
 **Visual direction:** restrained dark technical workspace; high information density without decorative clutter.
 
