@@ -227,6 +227,7 @@ class ReferenceAlignmentWindow(QMainWindow):
         self.output_combo.currentIndexChanged.connect(self._save_profile)
         self.reference_delay_spin.valueChanged.connect(self._save_profile)
         self.reference_phase_spin.valueChanged.connect(self._save_profile)
+        self.sweep_level_spin.valueChanged.connect(self._save_profile)
         self._refresh_devices()
 
     def closeEvent(self, event) -> None:
@@ -247,6 +248,9 @@ class ReferenceAlignmentWindow(QMainWindow):
         )
         self.reference_phase_spin.setValue(
             int(float(self._settings.value("reference_phase_deg", 0)))
+        )
+        self.sweep_level_spin.setValue(
+            float(self._settings.value("sweep_level_dbfs", -18.0))
         )
         try:
             records = json.loads(str(self._settings.value("speakers_json", "[]")))
@@ -289,6 +293,7 @@ class ReferenceAlignmentWindow(QMainWindow):
         self._settings.setValue("speakers_json", json.dumps(records, ensure_ascii=False))
         self._settings.setValue("reference_delay_ms", self.reference_delay_spin.value())
         self._settings.setValue("reference_phase_deg", self.reference_phase_spin.value())
+        self._settings.setValue("sweep_level_dbfs", self.sweep_level_spin.value())
         microphone_id = self.microphone_combo.currentData()
         output_id = self.output_combo.currentData()
         if microphone_id is not None:
@@ -345,11 +350,18 @@ class ReferenceAlignmentWindow(QMainWindow):
         self.microphone_combo.setMinimumWidth(280)
         self.output_combo = QComboBox()
         self.output_combo.setMinimumWidth(280)
+        self.sweep_level_spin = QDoubleSpinBox()
+        self.sweep_level_spin.setRange(-40.0, -1.0)
+        self.sweep_level_spin.setDecimals(1)
+        self.sweep_level_spin.setSingleStep(1.0)
+        self.sweep_level_spin.setSuffix(" dBFS")
+        self.sweep_level_spin.setValue(-18.0)
         self.refresh_button = QPushButton("Обновить устройства")
         self.refresh_button.clicked.connect(self._refresh_devices)
         self.sample_rate_label = QLabel("48 000 Гц · стереовыход")
         equipment_layout.addRow("USB-микрофон", self.microphone_combo)
         equipment_layout.addRow("Выход AUX", self.output_combo)
+        equipment_layout.addRow("Уровень Sweep", self.sweep_level_spin)
         equipment_layout.addRow("Формат", self.sample_rate_label)
         equipment_layout.addRow(self.refresh_button)
         left_layout.addWidget(equipment)
@@ -550,8 +562,8 @@ class ReferenceAlignmentWindow(QMainWindow):
             self.refresh_button, self.new_session_button, self.add_speaker_button,
             self.edit_speaker_button, self.remove_speaker_button,
             self.measure_reference_button, self.measure_speaker_button,
-            self.calculate_button, self.microphone_combo, self.output_combo, self.speaker_table,
-            self.load_preset_button,
+            self.calculate_button, self.microphone_combo, self.output_combo, self.sweep_level_spin,
+            self.speaker_table, self.load_preset_button,
         ):
             widget.setEnabled(not busy)
         reference_settings_enabled = not busy and _TIMING_REFERENCE_ID not in self._analyses
@@ -842,7 +854,7 @@ class ReferenceAlignmentWindow(QMainWindow):
         microphone_id = str(self.microphone_combo.currentData())
         output_id = str(self.output_combo.currentData())
         session_id = self._session_id
-        level_dbfs = -18.0
+        level_dbfs = self.sweep_level_spin.value()
 
         def capture(status):
             status(f"Открытие аудиопотоков · {speaker_name}")
