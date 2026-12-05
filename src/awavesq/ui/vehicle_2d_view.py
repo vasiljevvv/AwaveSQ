@@ -140,188 +140,243 @@ class Vehicle2DView(QWidget):
         painter.end()
 
     def _draw_vehicle(self, painter: QPainter) -> None:
+        """Draw a recognisable compact SUV plan view, not a generic oval shell."""
         painter.save()
         painter.setPen(Qt.PenStyle.NoPen)
 
+        # Ground shadow and four tyres. Tyres sit partly under the fenders.
         shadow = QPainterPath()
-        shadow.addRoundedRect(QRectF(132, 50, 350, 735), 116, 116)
-        painter.setBrush(QColor(0, 0, 0, 125))
-        painter.drawPath(shadow.translated(9, 15))
+        shadow.addRoundedRect(QRectF(127, 48, 346, 742), 74, 74)
+        painter.setBrush(QColor(0, 0, 0, 135))
+        painter.drawPath(shadow.translated(9, 13))
 
+        for x in (132, 468):
+            for y in (232, 610):
+                tyre = QRectF(x - 25, y - 61, 50, 122)
+                painter.setBrush(QColor("#080c11"))
+                painter.setPen(QPen(QColor("#687786"), 2.5))
+                painter.drawRoundedRect(tyre, 16, 16)
+                rim = QRectF(x - 16, y - 47, 32, 94)
+                painter.setBrush(QColor("#344553"))
+                painter.setPen(QPen(QColor("#9aabb8"), 2))
+                painter.drawRoundedRect(rim, 11, 11)
+                painter.setPen(QPen(QColor("#718493"), 1.5))
+                for dy in (-25, 0, 25):
+                    painter.drawLine(QPointF(x - 9, y + dy), QPointF(x + 9, y + dy))
+
+        # Squarer shoulder line, short overhangs and pronounced SUV wheel arches.
         body = QPainterPath()
-        body.moveTo(300, 35)
-        body.cubicTo(385, 35, 430, 67, 450, 139)
-        body.cubicTo(474, 220, 486, 300, 486, 411)
-        body.cubicTo(486, 536, 473, 633, 448, 704)
-        body.cubicTo(427, 765, 385, 789, 300, 789)
-        body.cubicTo(215, 789, 173, 765, 152, 704)
-        body.cubicTo(127, 633, 114, 536, 114, 411)
-        body.cubicTo(114, 300, 126, 220, 150, 139)
-        body.cubicTo(170, 67, 215, 35, 300, 35)
+        body.moveTo(300, 34)
+        body.cubicTo(367, 34, 414, 48, 435, 91)
+        body.cubicTo(450, 122, 458, 169, 464, 215)
+        body.cubicTo(471, 274, 475, 330, 475, 411)
+        body.cubicTo(475, 493, 471, 566, 464, 628)
+        body.cubicTo(458, 681, 448, 729, 429, 758)
+        body.cubicTo(408, 788, 365, 798, 300, 798)
+        body.cubicTo(235, 798, 192, 788, 171, 758)
+        body.cubicTo(152, 729, 142, 681, 136, 628)
+        body.cubicTo(129, 566, 125, 493, 125, 411)
+        body.cubicTo(125, 330, 129, 274, 136, 215)
+        body.cubicTo(142, 169, 150, 122, 165, 91)
+        body.cubicTo(186, 48, 233, 34, 300, 34)
         body.closeSubpath()
 
-        body_gradient = QLinearGradient(105, 90, 500, 720)
-        body_gradient.setColorAt(0.0, QColor("#647b91"))
-        body_gradient.setColorAt(0.20, QColor("#34495e"))
-        body_gradient.setColorAt(0.48, QColor("#263747"))
-        body_gradient.setColorAt(0.76, QColor("#40566a"))
-        body_gradient.setColorAt(1.0, QColor("#1c2a37"))
+        body_gradient = QLinearGradient(115, 70, 485, 760)
+        body_gradient.setColorAt(0.0, QColor("#71879a"))
+        body_gradient.setColorAt(0.18, QColor("#42596d"))
+        body_gradient.setColorAt(0.48, QColor("#263a4b"))
+        body_gradient.setColorAt(0.78, QColor("#40576b"))
+        body_gradient.setColorAt(1.0, QColor("#1c2b39"))
         painter.setBrush(QBrush(body_gradient))
-        painter.setPen(QPen(QColor("#9aafc1"), 3))
+        painter.setPen(QPen(QColor("#a8bac8"), 3))
         painter.drawPath(body)
 
+        # Inner stamped body contour, leaving visible shoulders and side sills.
         inner = QPainterPath()
-        inner.moveTo(300, 55)
-        inner.cubicTo(376, 55, 415, 83, 432, 151)
-        inner.cubicTo(452, 231, 465, 309, 465, 411)
-        inner.cubicTo(465, 526, 452, 626, 429, 692)
-        inner.cubicTo(411, 744, 373, 765, 300, 765)
-        inner.cubicTo(227, 765, 189, 744, 171, 692)
-        inner.cubicTo(148, 626, 135, 526, 135, 411)
-        inner.cubicTo(135, 309, 148, 231, 168, 151)
-        inner.cubicTo(185, 83, 224, 55, 300, 55)
+        inner.moveTo(300, 53)
+        inner.cubicTo(361, 53, 405, 66, 421, 105)
+        inner.cubicTo(439, 150, 448, 222, 451, 292)
+        inner.lineTo(451, 536)
+        inner.cubicTo(448, 640, 438, 710, 415, 752)
+        inner.cubicTo(390, 775, 355, 781, 300, 781)
+        inner.cubicTo(245, 781, 210, 775, 185, 752)
+        inner.cubicTo(162, 710, 152, 640, 149, 536)
+        inner.lineTo(149, 292)
+        inner.cubicTo(152, 222, 161, 150, 179, 105)
+        inner.cubicTo(195, 66, 239, 53, 300, 53)
         inner.closeSubpath()
-        inner_gradient = QLinearGradient(130, 120, 470, 710)
-        inner_gradient.setColorAt(0.0, QColor("#536a7e"))
-        inner_gradient.setColorAt(0.5, QColor("#2c4052"))
-        inner_gradient.setColorAt(1.0, QColor("#263746"))
+        inner_gradient = QLinearGradient(140, 80, 460, 750)
+        inner_gradient.setColorAt(0, QColor("#5a7185"))
+        inner_gradient.setColorAt(0.52, QColor("#31485b"))
+        inner_gradient.setColorAt(1, QColor("#263847"))
         painter.setBrush(QBrush(inner_gradient))
-        painter.setPen(QPen(QColor("#172431"), 2))
+        painter.setPen(QPen(QColor("#1a2936"), 2))
         painter.drawPath(inner)
 
-        # Wheel arches, tyres and machined rims.
-        for x in (93, 507):
-            for y in (222, 590):
-                tyre = QRectF(x - 23, y - 69, 46, 138)
-                painter.setBrush(QColor("#090d12"))
-                painter.setPen(QPen(QColor("#66717c"), 3))
-                painter.drawRoundedRect(tyre, 18, 18)
-                rim = QRectF(x - 13, y - 49, 26, 98)
-                painter.setBrush(QColor("#34424e"))
-                painter.setPen(QPen(QColor("#a4b3bf"), 2))
-                painter.drawRoundedRect(rim, 11, 11)
-                painter.setPen(QPen(QColor("#91a1ae"), 2))
-                for spoke_y in (-28, 0, 28):
-                    painter.drawLine(QPointF(x - 7, y + spoke_y), QPointF(x + 7, y + spoke_y))
+        # Front bumper, grille and headlamp assemblies.
+        bumper = self._path(((205, 62), (395, 62), (411, 86), (189, 86)))
+        painter.setBrush(QColor("#263746"))
+        painter.setPen(QPen(QColor("#91a4b3"), 1.5))
+        painter.drawPath(bumper)
+        grille = QRectF(248, 68, 104, 8)
+        painter.setBrush(QColor("#101a23"))
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.drawRoundedRect(grille, 4, 4)
+        for x in (177, 423):
+            lamp = QPainterPath()
+            lamp.moveTo(x - 15, 103)
+            lamp.lineTo(x + 15, 103)
+            lamp.lineTo(x + 21, 139)
+            lamp.quadTo(x, 148, x - 21, 139)
+            lamp.closeSubpath()
+            painter.setBrush(QColor("#dceaf2"))
+            painter.setPen(QPen(QColor("#f5fbff"), 1))
+            painter.drawPath(lamp)
+            painter.setPen(QPen(QColor("#8da4b5"), 2))
+            painter.drawLine(QPointF(x - 11, 127), QPointF(x + 11, 127))
 
-        # Hood and front fascia.
+        # Hood: broad, slightly chamfered and separated from the windscreen.
         hood = self._path((
-            (202, 86), (398, 86), (424, 174), (411, 225),
-            (189, 225), (176, 174),
+            (184, 100), (416, 100), (433, 211), (411, 246),
+            (189, 246), (167, 211),
         ))
-        hood_gradient = QLinearGradient(180, 90, 420, 220)
-        hood_gradient.setColorAt(0, QColor("#8297a9"))
-        hood_gradient.setColorAt(0.5, QColor("#50677b"))
+        hood_gradient = QLinearGradient(170, 100, 430, 245)
+        hood_gradient.setColorAt(0, QColor("#8499aa"))
+        hood_gradient.setColorAt(0.48, QColor("#526a7e"))
         hood_gradient.setColorAt(1, QColor("#344b5f"))
         painter.setBrush(QBrush(hood_gradient))
-        painter.setPen(QPen(QColor("#a3b5c3"), 1.8))
+        painter.setPen(QPen(QColor("#a8bac8"), 2))
         painter.drawPath(hood)
-        painter.setPen(QPen(QColor("#9aafc0"), 2))
-        painter.drawLine(QPointF(300, 105), QPointF(300, 208))
-        painter.setPen(QPen(QColor("#172431"), 4))
-        painter.drawLine(QPointF(245, 70), QPointF(355, 70))
+        painter.setPen(QPen(QColor(205, 220, 231, 95), 2))
+        painter.drawLine(QPointF(190, 118), QPointF(410, 118))
+        painter.drawLine(QPointF(205, 225), QPointF(395, 225))
+        painter.setPen(QPen(QColor("#263c4f"), 2))
+        painter.drawLine(QPointF(300, 116), QPointF(300, 225))
 
-        # Windshield.
-        windshield = self._path((
-            (190, 238), (410, 238), (389, 323), (211, 323),
-        ))
-        glass = QLinearGradient(190, 238, 410, 323)
-        glass.setColorAt(0, QColor("#182b3b"))
-        glass.setColorAt(0.45, QColor("#34536a"))
-        glass.setColorAt(1, QColor("#101d2a"))
+        # Windscreen and A-pillars: clear transition from hood to passenger cabin.
+        windscreen = self._path(((181, 259), (419, 259), (397, 337), (203, 337)))
+        glass = QLinearGradient(180, 255, 420, 340)
+        glass.setColorAt(0, QColor("#142635"))
+        glass.setColorAt(0.5, QColor("#3b5a70"))
+        glass.setColorAt(1, QColor("#142432"))
         painter.setBrush(QBrush(glass))
-        painter.setPen(QPen(QColor("#a7bac8"), 3))
-        painter.drawPath(windshield)
-        painter.setPen(QPen(QColor(202, 220, 233, 85), 5))
-        painter.drawLine(QPointF(218, 250), QPointF(382, 250))
+        painter.setPen(QPen(QColor("#b0c1cc"), 3))
+        painter.drawPath(windscreen)
+        painter.setPen(QPen(QColor(211, 226, 237, 110), 4))
+        painter.drawLine(QPointF(205, 270), QPointF(395, 270))
+        painter.setPen(QPen(QColor("#1b2c3a"), 4))
+        painter.drawLine(QPointF(190, 257), QPointF(210, 337))
+        painter.drawLine(QPointF(410, 257), QPointF(390, 337))
 
-        # Roof glass and cabin.
-        roof = QPainterPath()
-        roof.moveTo(202, 337)
-        roof.cubicTo(218, 327, 382, 327, 398, 337)
-        roof.lineTo(410, 548)
-        roof.cubicTo(397, 566, 203, 566, 190, 548)
-        roof.closeSubpath()
-        roof_gradient = QLinearGradient(190, 330, 410, 560)
-        roof_gradient.setColorAt(0, QColor("#243c50"))
-        roof_gradient.setColorAt(0.45, QColor("#162b3c"))
-        roof_gradient.setColorAt(1, QColor("#314c61"))
-        painter.setBrush(QBrush(roof_gradient))
-        painter.setPen(QPen(QColor("#9aafbf"), 3))
-        painter.drawPath(roof)
+        # Passenger cell with visible side glazing and roof panel.
+        cabin = QPainterPath()
+        cabin.moveTo(203, 345)
+        cabin.cubicTo(226, 333, 374, 333, 397, 345)
+        cabin.lineTo(407, 548)
+        cabin.cubicTo(393, 567, 207, 567, 193, 548)
+        cabin.closeSubpath()
+        cabin_gradient = QLinearGradient(190, 340, 410, 560)
+        cabin_gradient.setColorAt(0, QColor("#1b3042"))
+        cabin_gradient.setColorAt(0.5, QColor("#132839"))
+        cabin_gradient.setColorAt(1, QColor("#2c465a"))
+        painter.setBrush(QBrush(cabin_gradient))
+        painter.setPen(QPen(QColor("#a0b3c1"), 3))
+        painter.drawPath(cabin)
 
-        # Subtle panoramic roof panel.
-        panel = QPainterPath()
-        panel.moveTo(224, 350)
-        panel.cubicTo(245, 340, 355, 340, 376, 350)
-        panel.lineTo(382, 535)
-        panel.cubicTo(360, 545, 240, 545, 218, 535)
-        panel.closeSubpath()
-        panel_gradient = QLinearGradient(220, 350, 380, 540)
-        panel_gradient.setColorAt(0, QColor("#34536a"))
-        panel_gradient.setColorAt(0.5, QColor("#20384d"))
-        panel_gradient.setColorAt(1, QColor("#142638"))
-        painter.setBrush(QBrush(panel_gradient))
-        painter.setPen(QPen(QColor("#7890a3"), 1.5))
-        painter.drawPath(panel)
-
-        # Seat silhouettes, kept deliberately restrained.
-        seat_brush = QColor("#263b4d")
-        painter.setBrush(seat_brush)
-        painter.setPen(QPen(QColor("#71889a"), 1.5))
-        for x in (242, 358):
-            painter.drawRoundedRect(QRectF(x - 27, 372, 54, 75), 16, 16)
-            painter.drawRoundedRect(QRectF(x - 28, 451, 56, 76), 15, 15)
-        painter.setPen(QPen(QColor("#8297a8"), 1.5))
-        painter.drawLine(QPointF(300, 344), QPointF(300, 555))
-
-        # Rear window and tailgate.
-        rear_glass = self._path((
-            (211, 580), (389, 580), (408, 665), (192, 665),
-        ))
-        rear_gradient = QLinearGradient(200, 580, 400, 665)
-        rear_gradient.setColorAt(0, QColor("#152838"))
-        rear_gradient.setColorAt(0.55, QColor("#304b60"))
-        rear_gradient.setColorAt(1, QColor("#101d2a"))
-        painter.setBrush(QBrush(rear_gradient))
-        painter.setPen(QPen(QColor("#9aafbf"), 3))
-        painter.drawPath(rear_glass)
-        painter.setPen(QPen(QColor("#c0ccd5"), 2))
-        painter.drawLine(QPointF(300, 590), QPointF(300, 653))
-
-        tailgate = self._path((
-            (183, 682), (417, 682), (400, 737), (200, 737),
-        ))
-        painter.setBrush(QColor("#34495b"))
-        painter.setPen(QPen(QColor("#8196a7"), 2))
-        painter.drawPath(tailgate)
-        painter.setPen(QPen(QColor("#d3e0e9"), 3))
-        painter.drawLine(QPointF(264, 713), QPointF(336, 713))
-
-        # Side mirrors, door seams and light clusters.
+        # Side windows make the cabin read as a vehicle rather than a solid oval.
         for side in (-1, 1):
+            side_window = self._path((
+                (300 + side * 105, 359),
+                (300 + side * 88, 371),
+                (300 + side * 88, 522),
+                (300 + side * 105, 540),
+            ))
+            painter.setBrush(QColor("#365268"))
+            painter.setPen(QPen(QColor("#7f98aa"), 1.5))
+            painter.drawPath(side_window)
+
+        roof = QPainterPath()
+        roof.moveTo(224, 357)
+        roof.cubicTo(245, 346, 355, 346, 376, 357)
+        roof.lineTo(382, 532)
+        roof.cubicTo(360, 545, 240, 545, 218, 532)
+        roof.closeSubpath()
+        roof_gradient = QLinearGradient(220, 350, 380, 540)
+        roof_gradient.setColorAt(0, QColor("#34536a"))
+        roof_gradient.setColorAt(0.5, QColor("#20384d"))
+        roof_gradient.setColorAt(1, QColor("#142638"))
+        painter.setBrush(QBrush(roof_gradient))
+        painter.setPen(QPen(QColor("#8299aa"), 1.8))
+        painter.drawPath(roof)
+        painter.setPen(QPen(QColor("#8fa5b5"), 1.5))
+        painter.drawLine(QPointF(300, 352), QPointF(300, 550))
+
+        # Two rows of seats, aligned within the passenger cell.
+        painter.setBrush(QColor("#293f51"))
+        painter.setPen(QPen(QColor("#71899b"), 1.5))
+        for x in (252, 348):
+            painter.drawRoundedRect(QRectF(x - 25, 382, 50, 66), 13, 13)
+            painter.drawRoundedRect(QRectF(x - 26, 455, 52, 72), 13, 13)
+        painter.setPen(QPen(QColor("#8ca1b1"), 1.2))
+        painter.drawLine(QPointF(212, 448), QPointF(388, 448))
+
+        # Rear quarter glass, hatch and rear bumper.
+        rear_glass = self._path(((203, 579), (397, 579), (420, 680), (180, 680)))
+        rear_gradient = QLinearGradient(180, 580, 420, 680)
+        rear_gradient.setColorAt(0, QColor("#142635"))
+        rear_gradient.setColorAt(0.55, QColor("#35536a"))
+        rear_gradient.setColorAt(1, QColor("#142432"))
+        painter.setBrush(QBrush(rear_gradient))
+        painter.setPen(QPen(QColor("#a0b3c1"), 3))
+        painter.drawPath(rear_glass)
+        painter.setPen(QPen(QColor(210, 226, 238, 105), 3))
+        painter.drawLine(QPointF(215, 592), QPointF(385, 592))
+        painter.setPen(QPen(QColor("#7890a2"), 1.5))
+        painter.drawLine(QPointF(300, 590), QPointF(300, 666))
+
+        hatch = self._path(((171, 694), (429, 694), (411, 752), (189, 752)))
+        painter.setBrush(QColor("#354b5d"))
+        painter.setPen(QPen(QColor("#8197a8"), 2))
+        painter.drawPath(hatch)
+        painter.setPen(QPen(QColor("#c4d2dc"), 3))
+        painter.drawLine(QPointF(266, 721), QPointF(334, 721))
+        bumper_rear = QRectF(208, 763, 184, 10)
+        painter.setBrush(QColor("#17232e"))
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.drawRoundedRect(bumper_rear, 4, 4)
+        for x in (184, 416):
+            painter.setBrush(QColor("#b4474d"))
+            painter.drawRoundedRect(QRectF(x - 17, 754, 34, 12), 5, 5)
+
+        # Door seams, handles, side sills and mirrors.
+        for side in (-1, 1):
+            sx = 1 if side > 0 else -1
+            painter.setPen(QPen(QColor("#91a5b4"), 1.6))
+            painter.drawLine(QPointF(300 + sx * 150, 376), QPointF(300 + sx * 150, 548))
+            painter.drawLine(QPointF(300 + sx * 145, 570), QPointF(300 + sx * 145, 690))
+            painter.setPen(QPen(QColor("#b6c5cf"), 2))
+            painter.drawLine(QPointF(300 + sx * 151, 430), QPointF(300 + sx * 166, 430))
+            painter.drawLine(QPointF(300 + sx * 151, 624), QPointF(300 + sx * 166, 624))
+            painter.setPen(QPen(QColor("#8298a9"), 2))
+            painter.drawLine(QPointF(300 + sx * 166, 290), QPointF(300 + sx * 180, 320))
+
             mirror = QPainterPath()
-            mirror.moveTo(300 + side * 190, 240)
-            mirror.cubicTo(300 + side * 235, 220, 300 + side * 252, 240, 300 + side * 245, 270)
-            mirror.lineTo(300 + side * 205, 286)
+            mirror.moveTo(300 + sx * 177, 270)
+            mirror.cubicTo(300 + sx * 222, 246, 300 + sx * 246, 263, 300 + sx * 239, 292)
+            mirror.lineTo(300 + sx * 207, 315)
+            mirror.cubicTo(300 + sx * 191, 310, 300 + sx * 181, 294, 300 + sx * 177, 270)
             mirror.closeSubpath()
             painter.setBrush(QColor("#263b4c"))
-            painter.setPen(QPen(QColor("#91a6b7"), 2))
+            painter.setPen(QPen(QColor("#9aafbd"), 2))
             painter.drawPath(mirror)
 
-            painter.setPen(QPen(QColor("#a4b6c4"), 1.5))
-            painter.drawLine(QPointF(151 if side < 0 else 449, 365),
-                             QPointF(170 if side < 0 else 430, 365))
-            painter.drawLine(QPointF(150 if side < 0 else 450, 558),
-                             QPointF(170 if side < 0 else 430, 558))
-
-        for x in (195, 405):
-            painter.setBrush(QColor("#d5e7f2"))
-            painter.setPen(QPen(QColor("#f4f8fb"), 1))
-            painter.drawRoundedRect(QRectF(x - 18, 103, 36, 12), 6, 6)
-            painter.setBrush(QColor("#a83e45"))
-            painter.setPen(Qt.PenStyle.NoPen)
-            painter.drawRoundedRect(QRectF(x - 19, 735, 38, 13), 6, 6)
+        # Wheel-arch lips visually connect the tyres to the body sides.
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.setPen(QPen(QColor("#9aafbd"), 3))
+        for x in (132, 468):
+            for y in (232, 610):
+                painter.drawArc(QRectF(x - 31, y - 67, 62, 134),
+                                70 * 16 if x < 300 else 110 * 16, 200 * 16)
 
         painter.restore()
 
