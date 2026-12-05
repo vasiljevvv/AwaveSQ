@@ -27,9 +27,9 @@ Item {
 
         PerspectiveCamera {
             id: camera
-            position: Qt.vector3d(0, 260, 720)
-            eulerRotation: Qt.vector3d(-17, 0, 0)
-            clipFar: 12000
+            position: Qt.vector3d(5.8, -6.5, 4.2)
+            lookAtNode: cameraTarget
+            clipFar: 1000
         }
 
         DirectionalLight {
@@ -57,7 +57,7 @@ Item {
                 objectName: modelData.id
                 source: "#Sphere"
                 position: modelData.position
-                scale: Qt.vector3d(18, 18, 18)
+                scale: Qt.vector3d(0.0009, 0.0009, 0.0009)
                 materials: PrincipledMaterial {
                     baseColor: root.selectedSpeakerId === modelData.id
                                ? "#65d9ff" : "#f2a94b"
@@ -69,15 +69,21 @@ Item {
             }
         }
 
-        MouseArea {
-            anchors.fill: parent
-            acceptedButtons: Qt.LeftButton
-            onClicked: function(mouse) {
-                const hit = view.pick(mouse.x, mouse.y)
-                if (hit.objectHit && hit.objectHit.objectName.length > 0
-                        && hit.objectHit.objectName !== "vehicleModel") {
-                    root.speakerActivated(hit.objectHit.objectName)
-                }
+    }
+
+    Node {
+        id: cameraTarget
+        position: Qt.vector3d(0, 0, 0.9)
+    }
+
+    MouseArea {
+        anchors.fill: view
+        acceptedButtons: Qt.LeftButton
+        onClicked: function(mouse) {
+            const hit = view.pick(mouse.x, mouse.y)
+            if (hit.objectHit && hit.objectHit.objectName.length > 0
+                    && hit.objectHit.objectName !== "vehicleModel") {
+                root.speakerActivated(hit.objectHit.objectName)
             }
         }
     }
