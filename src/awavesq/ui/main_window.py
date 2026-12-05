@@ -1503,7 +1503,7 @@ class AwaveSQMainWindow(QMainWindow):
                 speaker_side,
             ) = speaker_selection
         else:
-            speaker_id, speaker_class, speaker_name = None, "wideband", "Широкополосный"
+            speaker_id, speaker_class, speaker_name = None, "wideband", "fullrange"
             speaker_hpf_hz, speaker_lpf_hz, speaker_side = None, None, None
         active_output_channel = 1 if speaker_side == "right" else 0
         reference_speaker_id: str | None = None
@@ -1703,7 +1703,7 @@ class AwaveSQMainWindow(QMainWindow):
         if mode == "mmm":
             speaker_id = result.get("speaker_id")
             speaker_class = result.get("speaker_class", "wideband")
-            speaker_name = result.get("speaker_name", "Широкополосный")
+            speaker_name = result.get("speaker_name", "fullrange")
             analysis = result.get("analysis")
             noise_preflight_result = result.get("noise_preflight_result")
             source_id = self._register_acquired_measurement(
@@ -2317,7 +2317,7 @@ class AwaveSQMainWindow(QMainWindow):
              (SpeakerType.MIDBASS, SpeakerType.COAXIAL), SpeakerType.MIDBASS, 5),
             (SpeakerPosition.REAR_DOOR, SpeakerSide.RIGHT, "Дверь задняя правая",
              (SpeakerType.MIDBASS, SpeakerType.COAXIAL), SpeakerType.MIDBASS, 6),
-            (SpeakerPosition.TRUNK, SpeakerSide.CENTER, "Сабвуфер",
+            (SpeakerPosition.TRUNK, SpeakerSide.CENTER, "subwoofer",
              (SpeakerType.SUBWOOFER,), SpeakerType.SUBWOOFER, 7),
         ]
         rows = [SpeakerRow(*item) for item in definitions]
@@ -2362,9 +2362,9 @@ class AwaveSQMainWindow(QMainWindow):
         table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         table.horizontalHeader().setStretchLastSection(True)
         labels = {
-            SpeakerType.FULLRANGE: "Широкополосный", SpeakerType.TWEETER: "Твитер",
-            SpeakerType.MIDBASS: "Мидбас", SpeakerType.COAXIAL: "Коаксиал",
-            SpeakerType.SUBWOOFER: "Сабвуфер",
+            SpeakerType.FULLRANGE: "fullrange", SpeakerType.TWEETER: "tweeter",
+            SpeakerType.MIDBASS: "midbass", SpeakerType.COAXIAL: "coaxial",
+            SpeakerType.SUBWOOFER: "subwoofer",
         }
         for speaker in configuration.speakers:
             if not speaker.enabled:
@@ -2825,11 +2825,11 @@ class AwaveSQMainWindow(QMainWindow):
                 combo.addItem(label, key)
         else:
             for label, speaker_class in (
-                ("Широкополосный", "wideband"),
-                ("Твитер", "tweeter"),
-                ("Мидбас", "midbass"),
-                ("Коаксиал", "coaxial"),
-                ("Сабвуфер", "subwoofer"),
+                ("fullrange", "wideband"),
+                ("tweeter", "tweeter"),
+                ("midbass", "midbass"),
+                ("coaxial", "coaxial"),
+                ("subwoofer", "subwoofer"),
             ):
                 key = f"class:{speaker_class}"
                 self._measurement_speaker_options[key] = (
@@ -3298,11 +3298,11 @@ class SpeakerRow:
         self._types = tuple(allowed_types)
         for item in self._types:
             self.speaker_type.addItem({
-                SpeakerType.FULLRANGE: "Широкополосный",
-                SpeakerType.TWEETER: "Твитер",
-                SpeakerType.MIDBASS: "Мидбас",
-                SpeakerType.COAXIAL: "Коаксиал",
-                SpeakerType.SUBWOOFER: "Сабвуфер",
+                SpeakerType.FULLRANGE: "fullrange",
+                SpeakerType.TWEETER: "tweeter",
+                SpeakerType.MIDBASS: "midbass",
+                SpeakerType.COAXIAL: "coaxial",
+                SpeakerType.SUBWOOFER: "subwoofer",
             }[item], item)
         self.speaker_type.setCurrentIndex(self._types.index(default_type))
         self.channel1 = QSpinBox()
@@ -3486,7 +3486,7 @@ class SystemConfigurationDialog(QDialog):
              (SpeakerType.MIDBASS, SpeakerType.COAXIAL), SpeakerType.MIDBASS, 5),
             (SpeakerPosition.REAR_DOOR, SpeakerSide.RIGHT, "Дверь задняя правая",
              (SpeakerType.MIDBASS, SpeakerType.COAXIAL), SpeakerType.MIDBASS, 6),
-            (SpeakerPosition.TRUNK, SpeakerSide.CENTER, "Сабвуфер",
+            (SpeakerPosition.TRUNK, SpeakerSide.CENTER, "subwoofer",
              (SpeakerType.SUBWOOFER,), SpeakerType.SUBWOOFER, 7),
         ]
         for definition in definitions:
