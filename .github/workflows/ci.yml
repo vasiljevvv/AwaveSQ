@@ -114,7 +114,7 @@ jobs:
           $url = "https://github.com/KhronosGroup/KTX-Software/releases/download/v4.4.2/KTX-Software-4.4.2-Windows-x64.exe"
           curl.exe --fail --location $url --output $installer
           if ($LASTEXITCODE -ne 0) { throw "KTX tools download failed." }
-          $expected = "9a7f2e4b7f6d5f7c4f8d7f0e2e8f4d0b4d7f3b2e8d4e4c6a9d7f2a4b8c6e1d3f"
+          $expected = "1f323b0fec19794f5e6c0425a61d4b1da396872a10be862d105f4f4b2d2957fe"
           $actual = (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash.ToLowerInvariant()
           if ($actual -ne $expected) { throw "KTX installer SHA256 mismatch: $actual" }
           $sevenZip = (Get-Command 7z.exe -ErrorAction SilentlyContinue).Source
@@ -132,6 +132,7 @@ jobs:
           & $ktx.FullName --version
           if ($LASTEXITCODE -ne 0) { throw "Extracted ktx.exe failed its version check." }
           "KTX_EXE=$($ktx.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append
+          $ktx.DirectoryName | Out-File -FilePath $env:GITHUB_PATH -Append
       - name: Download pinned CC0 SUV donor
         shell: pwsh
         run: |
