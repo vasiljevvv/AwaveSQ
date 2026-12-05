@@ -9,6 +9,7 @@ Item {
     property var speakerAnchors: []
     property string selectedSpeakerId: ""
     property string vehicleLoadError: ""
+    property string vehicleLoadStatus: "empty"
     property real cameraYaw: 42
     property real cameraPitch: 23
     property real zoomFactor: 1.0
@@ -69,6 +70,8 @@ Item {
             source: root.vehicleModelUrl
             visible: status === RuntimeLoader.Success
             onStatusChanged: {
+                root.vehicleLoadStatus = status === RuntimeLoader.Success ? "success"
+                        : status === RuntimeLoader.Error ? "error" : "loading"
                 root.vehicleLoadError = status === RuntimeLoader.Error
                         ? errorString : ""
             }
