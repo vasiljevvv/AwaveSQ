@@ -272,3 +272,49 @@ def test_sweep_acquisition_rejects_clipped_preroll_before_playback():
             post_roll_seconds=0.1,
         )
     assert not playback.started
+
+
+def test_sweep_acquisition_rejects_capture_callback_loss_after_recording():
+    stimulus = make_stimulus()
+    block_size = 256
+    post_roll_frames = 800
+    capture_target = stimulus.audio.shape[0] + post_roll_frames
+    capture_blocks = int(np.ceil(capture_target / block_size))
+    capture = FakeCapture([make_block(i, block_size) for i in range(capture_blocks + 1)])
+    capture.diagnostics.dropped_blocks = 1
+    capture.diagnostics.dropped_frames = block_size
+    playback = FakePlayback()
+
+    with pytest.raises(RuntimeError, match="USB capture callback loss detected during Sweep"):
+        RunSweepAcquisition().execute(
+            make_session(capture, playback),
+            stimulus,
+            block_size_frames=block_size,
+            post_roll_seconds=0.1,
+            preload_blocks=3,
+        )
+    assert playback.started
+    assert playback.finished
+
+
+def test_sweep_acquisition_rejects_dac_underrun_diagnostic_after_recording():
+    stimulus = make_stimulus()
+    block_size = 256
+    post_roll_frames = 800
+    capture_target = stimulus.audio.shape[0] + post_roll_frames
+    capture_blocks = int(np.ceil(capture_target / block_size))
+    capture = FakeCapture([make_block(i, block_size) for i in range(capture_blocks + 1)])
+    playback = FakePlayback()
+    playback.diagnostics.underrun_blocks = 1
+    playback.diagnostics.underrun_frames = block_size
+
+    with pytest.raises(RuntimeError, match="DAC callback loss detected during Sweep"):
+        RunSweepAcquisition().execute(
+            make_session(capture, playback),
+            stimulus,
+            block_size_frames=block_size,
+            post_roll_seconds=0.1,
+            preload_blocks=3,
+        )
+    assert playback.started
+    assert playback.finished
