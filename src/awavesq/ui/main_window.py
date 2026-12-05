@@ -17,7 +17,6 @@ from uuid import uuid4
 import numpy as np
 
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QCheckBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout, QLineEdit, QSpinBox,
@@ -74,6 +73,7 @@ from awavesq.ui.measurement_task import MeasurementTask
 from awavesq.ui.components.frequency_response_plot import FrequencyResponsePlot, FrequencyTrace
 from awavesq.ui.components.xy_plot import XYPlot, XYTrace
 from awavesq.ui.theme import apply_dark_theme
+from awavesq.ui.vehicle_3d_view import Vehicle3DView
 
 
 def _phase_plot_valid_mask(phase_degrees: np.ndarray, valid_mask: np.ndarray) -> np.ndarray:
@@ -3064,306 +3064,6 @@ class AwaveSQMainWindow(QMainWindow):
         self._provider_window.show()
 
 
-class VehicleLayout(QWidget):
-    """Procedural 3D vehicle scene with perspective projection and selectable speaker anchors.
-
-    Geometry is represented in world coordinates (X=width, Y=length, Z=height).
-    The renderer projects shaded mesh faces through a rotatable perspective camera;
-    speaker hit targets use the exact same projection as their visible markers.
-    """
-
-    _SLOTS = (
-        (SpeakerPosition.FRONT_PILLAR, SpeakerSide.LEFT, -0.78, -1.35, 0.88, "A-PILLAR L"),
-        (SpeakerPosition.FRONT_PILLAR, SpeakerSide.RIGHT, 0.78, -1.35, 0.88, "A-PILLAR R"),
-        (SpeakerPosition.FRONT_DOOR, SpeakerSide.LEFT, -1.02, -0.48, 0.48, "FRONT L"),
-        (SpeakerPosition.FRONT_DOOR, SpeakerSide.RIGHT, 1.02, -0.48, 0.48, "FRONT R"),
-        (SpeakerPosition.REAR_DOOR, SpeakerSide.LEFT, -1.02, 0.66, 0.48, "REAR L"),
-        (SpeakerPosition.REAR_DOOR, SpeakerSide.RIGHT, 1.02, 0.66, 0.48, "REAR R"),
-        (SpeakerPosition.TRUNK, SpeakerSide.CENTER, 0.0, 1.55, 0.42, "SUBWOOFER"),
-    )
-
-    def __init__(self, selected_callback, parent=None):
-        super().__init__(parent)
-        self._selected_callback = selected_callback
-        self._rows = ()
-        self._selected_slot = None
-        self._yaw = -48.0
-        self._pitch = 14.0
-        self._zoom = 1.0
-        self._drag_origin = None
-        self.setMinimumHeight(470)
-        self.setMinimumWidth(420)
-        self.setMouseTracking(True)
-        self.setToolTip(
-            "Перетаскивайте модель для вращения камеры. Колесо мыши — масштаб. "
-            "Нажмите на маркер динамика для настройки."
-        )
-
-    def set_rows(self, rows):
-        self._rows = tuple(rows)
-        self.update()
-
-    def zoom_by(self, factor):
-        if factor <= 0:
-            raise ValueError("Zoom factor must be positive.")
-        self._zoom = max(0.68, min(1.65, self._zoom * factor))
-        self.update()
-
-    def reset_view(self):
-        self._yaw, self._pitch, self._zoom = -48.0, 14.0, 1.0
-        self.update()
-
-    def _row_for(self, position, side):
-        return next((row for row in self._rows if row.position is position and row.side is side), None)
-
-    def _project(self, point):
-        import math
-        x, y, z = point
-        # Normalize the procedural shell to UNI-S proportions (about
-        # 4539 x 1865 x 1680 mm) while retaining the cabin anchor coordinates.
-        x *= 0.82
-        y *= 1.11
-        z *= 1.25
-        yaw = math.radians(self._yaw)
-        pitch = math.radians(self._pitch)
-        # Camera orbit: yaw around vertical axis, then pitch around camera X.
-        rx = x * math.cos(yaw) - y * math.sin(yaw)
-        ry = x * math.sin(yaw) + y * math.cos(yaw)
-        rz = z
-        py = ry * math.cos(pitch) - rz * math.sin(pitch)
-        depth = 8.8 + ry * math.sin(pitch) + rz * math.cos(pitch)
-        focal = min(self.width(), self.height()) * 2.55 * self._zoom
-        perspective = focal / max(3.2, depth)
-        return (
-            self.width() * 0.5 + rx * perspective,
-            self.height() * 0.49 + py * perspective,
-            depth,
-        )
-
-    def _slot_point(self, position, side):
-        slot = next(item for item in self._SLOTS if item[0] is position and item[1] is side)
-        return self._project((slot[2], slot[3], slot[4]))[:2]
-
-    def _draw_face(self, painter, vertices, color, outline=None):
-        from PySide6.QtGui import QPolygonF
-        if outline is None:
-            outline = QColor("#7890a8")
-        from PySide6.QtCore import QPointF
-        points = [self._project(vertex) for vertex in vertices]
-        painter.setBrush(color)
-        painter.setPen(QPen(outline, 1.15))
-        painter.drawPolygon(QPolygonF([QPointF(x, y) for x, y, _depth in points]))
-        return sum(depth for _x, _y, depth in points) / len(points)
-
-    def mousePressEvent(self, event):
-        if event.button() == Qt.MouseButton.LeftButton:
-            for position, side, *_ in self._SLOTS:
-                x, y = self._slot_point(position, side)
-                if (event.position().x() - x) ** 2 + (event.position().y() - y) ** 2 < 23 ** 2:
-                    self._selected_slot = (position, side)
-                    self._selected_callback(position, side)
-                    self.update()
-                    return
-            self._drag_origin = event.position()
-            self.setCursor(Qt.CursorShape.ClosedHandCursor)
-        super().mousePressEvent(event)
-
-    def mouseMoveEvent(self, event):
-        if self._drag_origin is not None and event.buttons() & Qt.MouseButton.LeftButton:
-            delta = event.position() - self._drag_origin
-            self._yaw = max(-180.0, min(180.0, self._yaw + delta.x() * 0.55))
-            self._pitch = max(7.0, min(58.0, self._pitch - delta.y() * 0.35))
-            self._drag_origin = event.position()
-            self.update()
-        else:
-            hovered = any(
-                (event.position().x() - self._slot_point(p, s)[0]) ** 2
-                + (event.position().y() - self._slot_point(p, s)[1]) ** 2 < 23 ** 2
-                for p, s, *_ in self._SLOTS
-            )
-            self.setCursor(Qt.CursorShape.PointingHandCursor if hovered else Qt.CursorShape.OpenHandCursor)
-        super().mouseMoveEvent(event)
-
-    def mouseReleaseEvent(self, event):
-        self._drag_origin = None
-        self.setCursor(Qt.CursorShape.OpenHandCursor)
-        super().mouseReleaseEvent(event)
-
-    def wheelEvent(self, event):
-        self.zoom_by(1.10 if event.angleDelta().y() > 0 else 1.0 / 1.10)
-        event.accept()
-
-    def paintEvent(self, event):
-        del event
-        import math
-        from PySide6.QtCore import QPointF, QRectF
-        from PySide6.QtGui import QRadialGradient
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        painter.setRenderHint(QPainter.RenderHint.TextAntialiasing)
-
-        # Studio floor and soft contact shadow.
-        shadow = QRadialGradient(self.width() * .5, self.height() * .52, self.width() * .43)
-        shadow.setColorAt(0, QColor(4, 9, 17, 125))
-        shadow.setColorAt(1, QColor(4, 9, 17, 0))
-        painter.fillRect(self.rect(), shadow)
-
-        # Body is a low-poly closed shell: lower sill, shoulder and roof rings.
-        rings = [
-            [(-.72,-2.05,.34),(.72,-2.05,.34),(.98,-1.62,.34),(1.04,1.55,.34),(.78,2.02,.34),(-.78,2.02,.34),(-1.04,1.55,.34),(-1.04,-1.62,.34)],
-            [(-.92,-1.78,.78),(.92,-1.78,.78),(1.02,-1.35,.86),(1.02,1.32,.82),(.82,1.82,.70),(-.82,1.82,.70),(-1.02,1.32,.82),(-1.02,-1.35,.86)],
-        ]
-        faces = []
-        lower, upper = rings
-        for index in range(8):
-            nxt = (index + 1) % 8
-            faces.append(([lower[index], lower[nxt], upper[nxt], upper[index]], index))
-        faces.sort(key=lambda item: sum(self._project(v)[2] for v in item[0]) / 4, reverse=True)
-        for vertices, index in faces:
-            shade = ("#263b53", "#344d68", "#405c78", "#314b65")[index % 4]
-            self._draw_face(painter, vertices, QColor(shade), QColor("#8299b0"))
-
-        # Cabin glazing and roof form separate elevated surfaces.
-        cabin = [
-            ((-.76,-1.30,.88),(.76,-1.30,.88),(.56,-.68,1.43),(-.56,-.68,1.43),"#21435b"),
-            ((-.56,-.68,1.43),(.56,-.68,1.43),(.58,.78,1.40),(-.58,.78,1.40),"#17364c"),
-            ((-.58,.78,1.40),(.58,.78,1.40),(.78,1.48,.78),(-.78,1.48,.78),"#25465d"),
-            ((-.76,-1.30,.88),(-.56,-.68,1.43),(-.58,.78,1.40),(-.82,1.48,.78),"#31566e"),
-            ((.76,-1.30,.88),(.82,1.48,.78),(.58,.78,1.40),(.56,-.68,1.43),"#294b64"),
-        ]
-        for vertices in cabin:
-            self._draw_face(painter, vertices[:4], QColor(vertices[4]), QColor("#9bb3c8"))
-        roof = [(-.56,-.68,1.44),(.56,-.68,1.44),(.58,.78,1.41),(-.58,.78,1.41)]
-        self._draw_face(painter, roof, QColor("#526c83"), QColor("#b1c2d1"))
-
-        # Wheel cylinders are drawn as perspective ellipses at all four corners.
-        for x in (-1.02, 1.02):
-            for y in (-1.28, 1.38):
-                center = self._project((x, y, .30))
-                edge_x = self._project((x + .22, y, .30))
-                edge_y = self._project((x, y + .36, .30))
-                rx = max(5.0, abs(edge_x[0] - center[0]))
-                ry = max(7.0, abs(edge_y[1] - center[1]))
-                painter.setPen(QPen(QColor("#8193a6"), 1.5))
-                painter.setBrush(QColor("#080e17"))
-                painter.drawEllipse(QRectF(center[0]-rx, center[1]-ry, 2*rx, 2*ry))
-                painter.setBrush(QColor("#34475c"))
-                painter.drawEllipse(QRectF(center[0]-rx*.52, center[1]-ry*.52, rx*1.04, ry*1.04))
-
-        # UNI-S / CS55 Plus signature body details. The front is at negative Y.
-        # Hood crown and sharply sloped front edge.
-        self._draw_face(painter,
-            [(-.82,-1.92,.79),(.82,-1.92,.79),(.72,-1.28,.88),(-.72,-1.28,.88)],
-            QColor("#536b83"), QColor("#a6b8c9"))
-        self._draw_face(painter,
-            [(-.72,-1.92,.79),(.72,-1.92,.79),(.63,-1.78,.84),(-.63,-1.78,.84)],
-            QColor("#647b91"), QColor("#aebdca"))
-
-        def trim_line(points, color, width=2.0):
-            painter.setPen(QPen(QColor(color), width, Qt.PenStyle.SolidLine,
-                                Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
-            projected = [self._project(point) for point in points]
-            for first, second in zip(projected, projected[1:], strict=False):
-                painter.drawLine(QPointF(first[0], first[1]), QPointF(second[0], second[1]))
-
-        # Large geometric grille, central Changan badge and lower intake.
-        self._draw_face(painter,
-            [(-.70,-2.075,.72),(.70,-2.075,.72),(.60,-2.085,.43),(-.60,-2.085,.43)],
-            QColor("#101a25"), QColor("#8295a8"))
-        for z in (.47, .53, .59, .65, .70):
-            trim_line([(-.64,-2.09,z),(.64,-2.09,z)], "#536779", 1.15)
-        for x in (-.52,-.39,-.26,-.13,0,.13,.26,.39,.52):
-            trim_line([(x,-2.092,.45),(x*.88,-2.092,.69)], "#344b60", .9)
-        badge = self._project((0,-2.105,.64))
-        painter.setPen(QPen(QColor("#dce6ef"), 2.2))
-        painter.setBrush(QColor("#263b50"))
-        painter.drawEllipse(QPointF(badge[0], badge[1]), 8, 8)
-        painter.setPen(QPen(QColor("#dce6ef"), 1.4))
-        painter.drawLine(QPointF(badge[0]-4,badge[1]), QPointF(badge[0]+4,badge[1]))
-        self._draw_face(painter,
-            [(-.57,-2.09,.38),(.57,-2.09,.38),(.48,-2.04,.29),(-.48,-2.04,.29)],
-            QColor("#0a111a"), QColor("#63788c"))
-
-        # Narrow swept LED headlamps and the characteristic vertical red bumper accents.
-        for sign in (-1, 1):
-            self._draw_face(painter,
-                [(sign*.70,-2.08,.76),(sign*.94,-1.91,.73),
-                 (sign*.91,-1.83,.66),(sign*.65,-2.02,.68)],
-                QColor("#b8d5e8"), QColor("#e0edf5"))
-            trim_line([(sign*.70,-2.09,.72),(sign*.91,-1.93,.70)], "#f0f7ff", 2.1)
-            trim_line([(sign*.88,-1.91,.62),(sign*.91,-1.87,.40),
-                       (sign*.88,-1.80,.34)], "#d84b4e", 3.2)
-            trim_line([(sign*.96,-1.62,.82),(sign*1.04,-1.45,.78)], "#b9c9d8", 2.0)
-
-        # UNI-S side surfacing: rising shoulder crease, lower red accent and door breaks.
-        for sign in (-1, 1):
-            trim_line([(sign*1.015,-1.30,.78),(sign*1.045,-.55,.79),
-                       (sign*1.035,.35,.77),(sign*.98,1.30,.72)], "#91a6b9", 1.8)
-            trim_line([(sign*1.025,-1.30,.39),(sign*1.04,-.45,.36),
-                       (sign*1.02,.55,.36),(sign*.94,1.50,.38)], "#b94c50", 2.5)
-            trim_line([(sign*1.035,-.05,.72),(sign*1.04,-.05,.48)], "#192b3d", 1.0)
-            trim_line([(sign*1.035,1.02,.70),(sign*1.02,1.02,.47)], "#192b3d", 1.0)
-            # Flush door handles and black mirror housings.
-            trim_line([(sign*1.045,-.30,.70),(sign*1.045,-.12,.70)], "#d2dce5", 2.0)
-            trim_line([(sign*1.045,.76,.68),(sign*1.045,.94,.68)], "#d2dce5", 2.0)
-            self._draw_face(painter,
-                [(sign*.98,-1.36,.91),(sign*1.23,-1.40,.91),
-                 (sign*1.28,-1.18,.88),(sign*1.00,-1.14,.88)],
-                QColor("#172535"), QColor("#8298ad"))
-            trim_line([(sign*1.08,-1.37,.91),(sign*1.20,-1.36,.91)], "#b8c9d8", 1.2)
-
-            # Sculpted wheel-arch lips following the wheel circumference.
-            for wheel_y in (-1.28, 1.38):
-                arch = []
-                for step in range(13):
-                    angle = math.radians(200 + step * (140 / 12))
-                    arch.append((sign*1.055, wheel_y + .48*math.cos(angle),
-                                 .31 + .48*math.sin(angle)))
-                trim_line(arch, "#111c29", 4.0)
-                trim_line([(x*1.001,y,z+.035) for x,y,z in arch], "#62788d", 1.0)
-
-        # Rear roof spoiler and full-width red LED tail signature.
-        self._draw_face(painter,
-            [(-.82,1.78,.91),(.82,1.78,.91),(.88,1.98,.83),(-.88,1.98,.83)],
-            QColor("#111c29"), QColor("#72869a"))
-        trim_line([(-.86,2.025,.82),(.86,2.025,.82)], "#df5157", 3.4)
-        trim_line([(-.78,2.03,.82),(-.91,1.94,.72)], "#ef6265", 2.1)
-        trim_line([(.78,2.03,.82),(.91,1.94,.72)], "#ef6265", 2.1)
-        self._draw_face(painter,
-            [(-.48,2.035,.48),(.48,2.035,.48),(.42,2.04,.37),(-.42,2.04,.37)],
-            QColor("#111b27"), QColor("#536b80"))
-        for sign in (-1, 1):
-            trim_line([(sign*.73,2.04,.38),(sign*.91,1.96,.34)], "#aebdca", 2.0)
-
-        # Markers are anchored to 3D speaker coordinates and share projection with hit-testing.
-        for position, side, _x, _y, _z, label in self._SLOTS:
-            x, y = self._slot_point(position, side)
-            row = self._row_for(position, side)
-            active = bool(row and row.enabled.isChecked())
-            selected = self._selected_slot == (position, side)
-            channel = ""
-            if active and row is not None:
-                channels = [str(row.channel1.value())]
-                if row.speaker_type.currentData() == SpeakerType.SUBWOOFER and row.channel2_enabled.isChecked():
-                    channels.append(str(row.channel2.value()))
-                channel = " / ".join(f"ch{item}" for item in channels)
-            radius = 13 if selected else 10
-            painter.setPen(QPen(QColor("#eaf5ff") if active else QColor("#60758b"), 2))
-            painter.setBrush(QColor("#19b6a4") if selected else (QColor("#2588c7") if active else QColor("#26384b")))
-            painter.drawEllipse(QPointF(x, y), radius, radius)
-            painter.setBrush(Qt.BrushStyle.NoBrush)
-            painter.drawEllipse(QPointF(x, y), radius + 4, radius + 4)
-            painter.setPen(QColor("#d8e6f3") if active else QColor("#8294a8"))
-            painter.drawText(QRectF(x-49, y+14, 98, 15), Qt.AlignmentFlag.AlignHCenter, label)
-            if channel:
-                painter.setPen(QColor("#6ed9ce"))
-                painter.drawText(QRectF(x-44, y+28, 88, 13), Qt.AlignmentFlag.AlignHCenter, channel)
-
-        painter.setPen(QColor("#8fa5bb"))
-        painter.drawText(QRectF(10, self.height()-23, self.width()-20, 17),
-                         Qt.AlignmentFlag.AlignHCenter,
-                         "3D: ВРАЩЕНИЕ МЫШЬЮ  ·  КОЛЕСО: МАСШТАБ  ·  ВЫБЕРИТЕ МАРКЕР ДИНАМИКА")
-
 class SpeakerRow:
     def __init__(self, position, side, label, allowed_types, default_type, channel):
         self.speaker_id = str(uuid4())
@@ -3707,10 +3407,26 @@ class SystemConfigurationDialog(QDialog):
         top.addWidget(self.channel_count)
         top.addStretch(1)
         root.addLayout(top)
-        self.vehicle = VehicleLayout(self._select_position)
+        self.vehicle = Vehicle3DView(self)
+        self.vehicle.speaker_selected.connect(self._select_vehicle_slot)
+        self.vehicle.set_speaker_anchors((
+            ("front_pillar_left", (-0.78, 0.88, -1.35)),
+            ("front_pillar_right", (0.78, 0.88, -1.35)),
+            ("front_door_left", (-1.02, 0.48, -0.48)),
+            ("front_door_right", (1.02, 0.48, -0.48)),
+            ("rear_door_left", (-1.02, 0.48, 0.66)),
+            ("rear_door_right", (1.02, 0.48, 0.66)),
+            ("trunk_subwoofer", (0.0, 0.42, 1.55)),
+        ))
         vehicle_header = QHBoxLayout()
-        vehicle_header.addWidget(QLabel("ИНТЕРАКТИВНАЯ МОДЕЛЬ"))
+        vehicle_header.addWidget(QLabel("ГОТОВАЯ 3D-МОДЕЛЬ SUV"))
         vehicle_header.addStretch(1)
+        self.vehicle_model_status = QLabel("Модель не загружена")
+        self.vehicle_model_status.setObjectName("muted")
+        vehicle_header.addWidget(self.vehicle_model_status)
+        load_model = QPushButton("Загрузить GLB…")
+        load_model.clicked.connect(self._browse_vehicle_model)
+        vehicle_header.addWidget(load_model)
         zoom_out = QPushButton("−")
         zoom_out.setToolTip("Уменьшить масштаб")
         zoom_out.clicked.connect(lambda: self.vehicle.zoom_by(1.0 / 1.15))
@@ -3723,7 +3439,13 @@ class SystemConfigurationDialog(QDialog):
         vehicle_header.addWidget(zoom_in)
         vehicle_header.addWidget(reset_view)
         root.addLayout(vehicle_header)
-        root.addWidget(self.vehicle)
+        root.addWidget(self.vehicle, 1)
+        default_model = (
+            Path(__file__).resolve().parents[1] / "assets" / "vehicle" / "awavesq_suv.glb"
+        )
+        if default_model.is_file():
+            self.vehicle.set_vehicle_model(default_model)
+            self.vehicle_model_status.setText(f"Модель: {default_model.name}")
         root.addWidget(QLabel(
             "Отметьте используемые динамики, назначьте выходы DSP. "
             "HPF и LPF ниже описывают акустические границы, а не цифровые фильтры."
@@ -3846,6 +3568,47 @@ class SystemConfigurationDialog(QDialog):
             row.channel1.setMaximum(maximum)
             row.channel2.setMaximum(maximum)
 
+    @staticmethod
+    def _vehicle_slot_id(position, side):
+        return {
+            (SpeakerPosition.FRONT_PILLAR, SpeakerSide.LEFT): "front_pillar_left",
+            (SpeakerPosition.FRONT_PILLAR, SpeakerSide.RIGHT): "front_pillar_right",
+            (SpeakerPosition.FRONT_DOOR, SpeakerSide.LEFT): "front_door_left",
+            (SpeakerPosition.FRONT_DOOR, SpeakerSide.RIGHT): "front_door_right",
+            (SpeakerPosition.REAR_DOOR, SpeakerSide.LEFT): "rear_door_left",
+            (SpeakerPosition.REAR_DOOR, SpeakerSide.RIGHT): "rear_door_right",
+            (SpeakerPosition.TRUNK, SpeakerSide.CENTER): "trunk_subwoofer",
+        }.get((position, side), "")
+
+    def _select_vehicle_slot(self, speaker_id):
+        slots = {
+            "front_pillar_left": (SpeakerPosition.FRONT_PILLAR, SpeakerSide.LEFT),
+            "front_pillar_right": (SpeakerPosition.FRONT_PILLAR, SpeakerSide.RIGHT),
+            "front_door_left": (SpeakerPosition.FRONT_DOOR, SpeakerSide.LEFT),
+            "front_door_right": (SpeakerPosition.FRONT_DOOR, SpeakerSide.RIGHT),
+            "rear_door_left": (SpeakerPosition.REAR_DOOR, SpeakerSide.LEFT),
+            "rear_door_right": (SpeakerPosition.REAR_DOOR, SpeakerSide.RIGHT),
+            "trunk_subwoofer": (SpeakerPosition.TRUNK, SpeakerSide.CENTER),
+        }
+        slot = slots.get(speaker_id)
+        if slot is not None:
+            self._select_position(*slot)
+
+    def _browse_vehicle_model(self):
+        filename, _ = QFileDialog.getOpenFileName(
+            self, "Загрузить готовую модель автомобиля", "",
+            "3D-модели glTF (*.glb *.gltf)",
+        )
+        if not filename:
+            return
+        try:
+            self.vehicle.set_vehicle_model(filename)
+        except (OSError, ValueError, RuntimeError) as error:
+            QMessageBox.warning(self, "Не удалось загрузить модель", str(error))
+            self.vehicle_model_status.setText("Ошибка загрузки модели")
+            return
+        self.vehicle_model_status.setText(f"Модель: {Path(filename).name}")
+
     def _select_position(self, position, side):
         row = next(
             (item for item in self.rows if item.position is position and item.side is side),
@@ -3853,9 +3616,8 @@ class SystemConfigurationDialog(QDialog):
         )
         if row is None:
             return
-        # Keep the hidden configuration table's selection synchronized with
-        # the 3D vehicle hit target; this is also the stable speaker-row identity.
         self._table.setCurrentCell(self.rows.index(row), 0)
+        self.vehicle.set_selected_speaker(self._vehicle_slot_id(position, side))
         occupied = {
             channel
             for other in self.rows
