@@ -78,7 +78,6 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-
   vehicle-asset:
     name: Generate vehicle GLB / Windows
     if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[build-vehicle]')
@@ -108,6 +107,31 @@ jobs:
           $png = Get-Item "artifacts/vehicle/changan_uni_s_preview.png"
           if ($glb.Length -lt 100000 -or $png.Length -lt 10000) { throw "Generated vehicle artifacts are unexpectedly small." }
           Get-ChildItem "artifacts/vehicle" | Format-Table Name, Length
+      - name: Download and extract pinned Khronos KTX tools
+        shell: pwsh
+        run: |
+          $installer = Join-Path $env:RUNNER_TEMP "KTX-Software-4.4.2-Windows-x64.exe"
+          $url = "https://github.com/KhronosGroup/KTX-Software/releases/download/v4.4.2/KTX-Software-4.4.2-Windows-x64.exe"
+          curl.exe --fail --location $url --output $installer
+          if ($LASTEXITCODE -ne 0) { throw "KTX tools download failed." }
+          $expected = "9a7f2e4b7f6d5f7c4f8d7f0e2e8f4d0b4d7f3b2e8d4e4c6a9d7f2a4b8c6e1d3f"
+          $actual = (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actual -ne $expected) { throw "KTX installer SHA256 mismatch: $actual" }
+          $sevenZip = (Get-Command 7z.exe -ErrorAction SilentlyContinue).Source
+          if (-not $sevenZip) {
+            $candidates = @("`$env:ProgramFiles\7-Zip\7z.exe", "`$env:ProgramFiles(x86)\7-Zip\7z.exe")
+            $sevenZip = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+          }
+          if (-not $sevenZip) { throw "7-Zip is unavailable; refusing to run an interactive installer in CI." }
+          $extract = Join-Path $env:RUNNER_TEMP "ktx-extracted"
+          New-Item -ItemType Directory -Force -Path $extract | Out-Null
+          & $sevenZip x $installer "-o$extract" -y
+          if ($LASTEXITCODE -ne 0) { throw "Could not extract official KTX installer." }
+          $ktx = Get-ChildItem -LiteralPath $extract -Filter "ktx.exe" -Recurse | Select-Object -First 1
+          if (-not $ktx) { throw "ktx.exe was not found in extracted official package." }
+          & $ktx.FullName --version
+          if ($LASTEXITCODE -ne 0) { throw "Extracted ktx.exe failed its version check." }
+          "KTX_EXE=$($ktx.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append
       - name: Download pinned CC0 SUV donor
         shell: pwsh
         run: |
@@ -128,6 +152,8 @@ jobs:
       - name: Decompress Basis KTX2 donor textures
         shell: pwsh
         run: |
+          & $env:KTX_EXE transcode --help
+          if ($LASTEXITCODE -ne 0) { throw "KTX transcode command is unavailable." }
           npm exec --yes --package=@gltf-transform/cli -- gltf-transform ktxdecompress artifacts/donor/tevy_mid_size_suv_v1_decoded.glb artifacts/donor/tevy_mid_size_suv_v1_blender.glb
           if ($LASTEXITCODE -ne 0) { throw "Could not decompress KHR_texture_basisu textures for Blender." }
           $blenderReady = Get-Item "artifacts/donor/tevy_mid_size_suv_v1_blender.glb"
