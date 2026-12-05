@@ -90,7 +90,7 @@ def _node_matrix(node: dict[str, Any]) -> list[list[float]]:
     ]
 
 
-def _world_bounds(document: dict[str, Any], mesh_accessors: dict[int, list[dict[str, Any]]]) -> tuple[list[float], list[float]]:
+def _world_bounds(document: dict[str, Any], mesh_accessors: dict[int, list[tuple[list[float], list[float]]]]) -> tuple[list[float], list[float]]:
     nodes = document.get("nodes", [])
     parents = {child for node in nodes for child in node.get("children", [])}
     scenes = document.get("scenes", [])
