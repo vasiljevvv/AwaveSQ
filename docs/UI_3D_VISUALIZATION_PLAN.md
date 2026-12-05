@@ -1,48 +1,33 @@
-# Qt Quick 3D vehicle visualization plan
+# Ready-made vehicle model integration
 
 ## Decision
 
-Keep PySide6 as the Windows desktop application shell, but move the vehicle visualization and the future DSP configuration surface to Qt Quick / QML. Use Qt Quick 3D for the vehicle scene. Do not extend the existing procedural QPainter vehicle renderer.
+Use the pinned, free CC0 Mid-Size SUV GLB from tevy as the first production visualization asset. Its published nominal dimensions are 4.65 m long, 1.88 m wide, and 1.70 m high, close to the Changan UNI-S envelope. It is an unbranded generic crossover, not an exact UNI-S replica or OEM CAD model.
 
-The domain, measurement, analysis, AutoEQ, project storage, and audio-device layers remain independent of Qt and QML. QML is a presentation layer only; it must not calculate acoustic results or own DSP configuration invariants.
+Source: https://tevy.dev/models/suv
+Pinned asset: https://tevy.dev/models/suv/v1/lod0.glb
+License: CC0 1.0.
 
-## Zero-cost asset policy
+## Runtime integration
 
-No paid models, libraries, services, contractors, or asset purchases are permitted. The vehicle visualization will be generated in-house with Blender's Python API and original parametric geometry. Public reference photographs and dimensions may guide proportions, but third-party meshes will not be purchased or silently incorporated.
+- Keep PySide6 as the Windows desktop shell and QML/Qt Quick 3D as the presentation layer.
+- Load the original GLB with Qt Quick 3D AssetUtils RuntimeLoader.
+- Do not use Blender to import, re-export, regenerate, or cosmetically remodel the donor.
+- Do not generate a procedural replacement body.
+- Only adjust scene framing, uniform scale if required, and speaker marker positions.
+- Keep measurement, DSP, AutoEQ, project storage, and audio-device logic independent of QML.
 
-The initial generator creates an editable SUV cabin concept with exterior panels, glazing, wheels, dashboard, seats, door cards, speaker grilles, and named speaker-anchor empties. It exports GLB for Qt Quick 3D. This first generated asset is explicitly a **UNI-S-inspired concept**, not a factory-accurate Changan UNI-S reconstruction or OEM CAD model. Styling and dimensions must be refined against free reference material before calling it a faithful representation.
+RuntimeLoader supports glTF 2.0 in both GLB and GLTF forms from Qt 6.2 onward. The initial runtime path intentionally avoids a Blender/Balsam conversion pipeline.
 
-Run from the repository root with Blender installed:
+## Asset preparation
 
-```powershell
-blender --background --python tools/generate_vehicle_scene.py -- --output assets/vehicle/changan_uni_s_concept.glb
-```
+The Windows CI asset job downloads the pinned GLB, decodes Meshopt and Basis KTX2 extensions with glTF Transform and Khronos KTX tools, validates the resulting GLB structure, and uploads the original ready-made vehicle asset as a build artifact. It does not import the vehicle into Blender.
 
-The generated binary is a build artifact and is not committed by default. This keeps the repository source-controlled and avoids adding an unreviewed large binary.
+## Acceptance checks
 
-## Interaction contract
-
-- A speaker is a selectable 3D object/anchor with a stable domain speaker ID.
-- Selecting an anchor emits an ID to the Python presentation adapter.
-- Python opens the existing single-speaker editor and remains responsible for validation and persistence.
-- Selected and occupied channel states are reflected back into the scene.
-- The subwoofer may reserve two DSP channels; all channel collision checks remain in the domain/application layer.
-- No separate channel-assignment table is introduced.
-
-## Incremental migration
-
-1. Add Qt Quick 3D runtime dependencies and a standalone embeddable scene component.
-2. Verify QML loading and object picking on Windows 11 CI.
-3. Generate the first free GLB asset with the Blender script; inspect it in Blender and Qt Quick 3D.
-4. Refine proportions, materials, interior geometry, and speaker anchor positions against freely available UNI-S references.
-5. Integrate the scene into the DSP configuration dialog and connect selection to the existing speaker editor.
-6. Retire the QPainter vehicle renderer only after functional parity and visual review.
-
-## Current prototype boundary
-
-The QML scene contract, Python widget adapter, Blender generator, and static generator-contract tests are present in this branch. The first generated GLB has now been rendered and visually inspected. It is a recognizable but still primitive, blocky concept model; it does not yet meet the intended visual quality for the production interface. The scene is not yet integrated into the production DSP dialog. The model must not be presented as an exact OEM UNI-S reconstruction.
-
-
-### Headless Windows asset validation
-
-The Windows asset job runs only for commits marked `[build-vehicle]` (or manual workflow dispatch). It exports the GLB and renders the PNG preview with Blender Cycles on CPU so hosted Windows runners do not require a WGL/OpenGL display context. The generated GLB is exported before the optional preview render.
+1. GLB header, JSON chunk, meshes, positions, materials, and embedded resources validate.
+2. Meshopt and Basis KTX2 compression extensions are absent after preparation.
+3. Qt Quick 3D RuntimeLoader reports Success on Windows 11.
+4. The vehicle renders with visible body, glazing, wheels, and trim.
+5. Speaker markers remain independently selectable.
+6. No claim is made that the generic donor is a factory-accurate Changan UNI-S model.
