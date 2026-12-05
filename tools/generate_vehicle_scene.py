@@ -152,47 +152,32 @@ def lofted_body_shell():
     ]
 
     # Positive-Y side, from the underfloor centre to the roof centre.
-    # Fractions are intentionally independent of vertical position.
-    profile = (
-        (0.00, 0.00),   # underfloor centre
-        (0.78, 0.025),  # lower sill
-        (0.98, 0.20),   # lower body shoulder
-        (1.00, 0.76),   # outer shoulder
-        (0.985, 1.00),  # beltline
-        (1.00, 1.00),   # glass upper edge, cabin side
-        (0.88, 1.00),   # roof shoulder
-        (0.00, 1.00),   # roof crown
-    )
-    # Avoid duplicated centreline vertices while closing the perimeter.
+    # Each landmark has its own vertical anchor; the window band is therefore
+    # a real sloped surface rather than a zero-height strip.
+    profile = (0, 1, 2, 3, 4, 5, 6, 7)
     ring = [(1, p) for p in profile] + [(-1, p) for p in reversed(profile[1:-1])]
     ring_size = len(ring)
     vertices = []
 
     for x, body_width, bottom, shoulder, belt, cabin_width, roof in stations:
-        for side, (width_fraction, height_fraction) in ring:
-            if height_fraction == 0.0:
-                y = side * width_fraction * body_width
-                z = bottom + 0.015
-            elif width_fraction == 0.0:
-                y = 0.0
-                z = roof
-            elif width_fraction <= 0.78:
-                y = side * width_fraction * body_width
-                z = bottom + height_fraction * (shoulder - bottom)
+        for side, landmark in ring:
+            if landmark == 0:
+                y, z = 0.0, bottom
+            elif landmark == 1:
+                y, z = 0.78 * body_width, bottom + 0.025
+            elif landmark == 2:
+                y, z = 0.98 * body_width, bottom + 0.20
+            elif landmark == 3:
+                y, z = body_width, shoulder
+            elif landmark == 4:
+                y, z = 0.985 * body_width, belt
+            elif landmark == 5:
+                y, z = cabin_width, roof - 0.12
+            elif landmark == 6:
+                y, z = 0.88 * cabin_width, roof - 0.02
             else:
-                # The side transitions continuously from the broad body to
-                # the narrower greenhouse, with a slight shoulder roll.
-                t = (width_fraction - 0.78) / 0.22
-                body_y = width_fraction * body_width
-                cabin_y = width_fraction * cabin_width
-                y = side * (body_y * (1.0 - t) + cabin_y * t)
-                z = bottom + height_fraction * (belt - bottom)
-                if width_fraction >= 0.985:
-                    z = belt
-                if width_fraction == 1.0:
-                    z = belt - 0.015
-            vertices.append((x, y, z))
-
+                y, z = 0.0, roof
+            vertices.append((x, side * y, z))
     faces = []
     for station_index in range(len(stations) - 1):
         for point_index in range(ring_size):
@@ -212,7 +197,7 @@ def lofted_body_shell():
     mesh.update()
 
     # Glass band: beltline-to-window-top quad strip on both sides.
-    glass_segments = {4, 9}
+    glass_segments = {4, 10}
     for polygon in mesh.polygons:
         if polygon.index < (len(stations) - 1) * ring_size:
             if polygon.index % ring_size in glass_segments:
