@@ -44,7 +44,6 @@ def main() -> None:
         raise RuntimeError("Imported GLB contains no mesh objects.")
 
     corners = [obj.matrix_world @ Vector(corner) for obj in meshes for corner in obj.bound_box]
-    minimum = Vector(v[i] for i in range(3))
     minimum = Vector(min(v[i] for v in corners) for i in range(3))
     maximum = Vector(max(v[i] for v in corners) for i in range(3))
     dimensions = maximum - minimum
