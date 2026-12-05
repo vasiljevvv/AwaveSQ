@@ -107,7 +107,10 @@ def test_audio_device_discovery_runs_without_blocking_gui(application) -> None:
         audio_output_port=FakeAudioOutputPort(),
     )
 
-    window._refresh_audio_devices_async()
+    discovery_finished: list[bool] = []
+    window._refresh_audio_devices_async(
+        on_finished=lambda: discovery_finished.append(True)
+    )
     assert window.audio_status_label.text() == "Audio I/O: поиск устройств…"
     assert window.usb_microphone_combo.count() == 0
     assert not window.refresh_audio_devices_button.isEnabled()
@@ -127,6 +130,7 @@ def test_audio_device_discovery_runs_without_blocking_gui(application) -> None:
     assert window.audio_output_combo.count() == 1
     assert window.audio_status_label.text().startswith("USB mic: 1")
     assert window.refresh_audio_devices_button.isEnabled()
+    assert discovery_finished == [True]
     window.close()
 
 
