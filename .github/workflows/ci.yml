@@ -36,6 +36,8 @@ jobs:
 
   desktop-ui:
     name: PySide6 UI smoke / windows-latest
+    needs: [vehicle-asset]
+    if: always()
     runs-on: windows-latest
     timeout-minutes: 20
     env:
@@ -51,6 +53,12 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install -e ".[dev,desktop]"
+      - name: Download prepared SUV model for the real UI screenshot
+        if: needs.vehicle-asset.result == 'success'
+        uses: actions/download-artifact@v4
+        with:
+          name: AwaveSQ-Ready-SUV-GLB
+          path: src/awavesq/assets/vehicle
       - name: Install bundled Noto Sans font
         shell: pwsh
         run: |
@@ -80,7 +88,6 @@ jobs:
 
   vehicle-asset:
     name: Prepare ready-made SUV GLB / Windows
-    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[build-vehicle]')
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
