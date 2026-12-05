@@ -318,7 +318,7 @@ class ReferenceAlignmentWindow(QMainWindow):
         self.speaker_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.speaker_table.setAlternatingRowColors(True)
         self.speaker_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        for column, width in ((1, 100), (2, 130), (3, 100), (4, 90), (5, 75), (6, 75)):
+        for column, width in ((1, 90), (2, 110), (3, 80), (4, 80), (5, 65), (6, 70)):
             self.speaker_table.setColumnWidth(column, width)
         self.speaker_table.itemSelectionChanged.connect(self._update_phase_plot)
         speaker_layout.addWidget(self.speaker_table, 1)
