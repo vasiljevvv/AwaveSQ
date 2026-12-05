@@ -41,3 +41,8 @@ The generated binary is a build artifact and is not committed by default. This k
 ## Current prototype boundary
 
 The QML scene contract, Python widget adapter, Blender generator, and static generator-contract tests are present in this branch. The generated GLB has not yet been rendered or visually validated, and the scene is not yet integrated into the production DSP dialog. The model must not be presented as an exact OEM UNI-S reconstruction.
+
+
+### Headless Windows asset validation
+
+The Windows asset job runs only for commits marked `[build-vehicle]` (or manual workflow dispatch). It exports the GLB and renders the PNG preview with Blender Cycles on CPU so hosted Windows runners do not require a WGL/OpenGL display context. The generated GLB is exported before the optional preview render.
