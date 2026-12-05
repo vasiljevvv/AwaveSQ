@@ -1,0 +1,239 @@
+"""Generate a free, parametric Changan UNI-S-inspired cabin scene in Blender.
+
+Run with:
+    blender --background --python tools/generate_vehicle_scene.py -- --output assets/vehicle/changan_uni_s_concept.glb
+
+This is an original visualization asset, not an OEM CAD reconstruction. Dimensions
+and styling are editable parameters; speaker anchors are exported as named empties.
+"""
+from __future__ import annotations
+
+import argparse
+import math
+import sys
+from pathlib import Path
+
+import bpy
+from mathutils import Vector
+
+
+# Approximate proportions for a compact SUV. Coordinates: X=longitudinal,
+# Y=width (driver is -Y), Z=height. All dimensions are metres.
+LENGTH = 4.52
+WIDTH = 1.86
+HEIGHT = 1.68
+WHEELBASE = 2.66
+
+
+def material(name: str, color: tuple[float, float, float, float], metallic=0.0, roughness=0.4):
+    mat = bpy.data.materials.new(name)
+    mat.diffuse_color = color
+    mat.use_nodes = True
+    bsdf = mat.node_tree.nodes.get("Principled BSDF")
+    bsdf.inputs["Base Color"].default_value = color
+    bsdf.inputs["Metallic"].default_value = metallic
+    bsdf.inputs["Roughness"].default_value = roughness
+    return mat
+
+
+PAINT = material("Deep graphite metallic paint", (0.035, 0.055, 0.075, 1), 0.78, 0.24)
+GLASS = material("Smoked automotive glass", (0.018, 0.035, 0.05, 1), 0.35, 0.12)
+TRIM = material("Satin black trim", (0.012, 0.016, 0.021, 1), 0.18, 0.32)
+RUBBER = material("Tyre rubber", (0.012, 0.013, 0.014, 1), 0, 0.82)
+ALLOY = material("Brushed alloy", (0.38, 0.42, 0.46, 1), 0.82, 0.22)
+LEATHER = material("Cabin leather", (0.055, 0.043, 0.036, 1), 0.05, 0.48)
+DASH = material("Dashboard soft touch", (0.025, 0.03, 0.035, 1), 0.08, 0.42)
+ACCENT = material("Interior metal accents", (0.22, 0.25, 0.28, 1), 0.75, 0.26)
+SPEAKER = material("Speaker grille", (0.10, 0.12, 0.14, 1), 0.55, 0.38)
+
+
+def finish(obj, mat, bevel=0.0):
+    obj.data.materials.append(mat)
+    if bevel:
+        mod = obj.modifiers.new("Soft manufactured edges", "BEVEL")
+        mod.width = bevel
+        mod.segments = 3
+        obj.modifiers.new("Weighted corner normals", "WEIGHTED_NORMAL")
+    return obj
+
+
+def cube(name, loc, scale, mat, bevel=0.03, rotation=None):
+    bpy.ops.mesh.primitive_cube_add(size=1, location=loc)
+    obj = bpy.context.object
+    obj.name = name
+    obj.dimensions = scale
+    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+    if rotation:
+        obj.rotation_euler = rotation
+    return finish(obj, mat, bevel)
+
+
+def cylinder(name, loc, radius, depth, mat, rotation=None, vertices=48):
+    bpy.ops.mesh.primitive_cylinder_add(vertices=vertices, radius=radius, depth=depth, location=loc)
+    obj = bpy.context.object
+    obj.name = name
+    if rotation:
+        obj.rotation_euler = rotation
+    return finish(obj, mat, 0.012)
+
+
+def uv_sphere(name, loc, scale, mat):
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=32, ring_count=16, location=loc)
+    obj = bpy.context.object
+    obj.name = name
+    obj.scale = scale
+    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+    return finish(obj, mat)
+
+
+def beam(name, a, b, radius, mat):
+    direction = Vector(b) - Vector(a)
+    midpoint = (Vector(a) + Vector(b)) / 2
+    obj = cylinder(name, midpoint, radius, direction.length, mat, vertices=24)
+    obj.rotation_mode = "QUATERNION"
+    obj.rotation_quaternion = direction.to_track_quat("Z", "Y")
+    return obj
+
+
+def speaker_anchor(name, loc, label):
+    empty = bpy.data.objects.new(name, None)
+    bpy.context.collection.objects.link(empty)
+    empty.location = loc
+    empty.empty_display_type = "SPHERE"
+    empty.empty_display_size = 0.045
+    empty["speaker_id"] = name
+    empty["label"] = label
+    return empty
+
+
+def build_body():
+    # Lower body and sculpted shoulder volumes.
+    cube("Body lower shell", (0, 0, 0.62), (4.38, 1.78, 0.56), PAINT, 0.19)
+    cube("Upper shoulder shell", (-0.02, 0, 0.91), (3.92, 1.76, 0.34), PAINT, 0.17)
+    cube("Hood", (1.43, 0, 1.04), (1.18, 1.72, 0.17), PAINT, 0.11)
+    cube("Rear quarter deck", (-1.52, 0, 1.03), (0.92, 1.72, 0.18), PAINT, 0.10)
+
+    # Roof, pillars and dark glazing. Sloped beams provide a recognizable SUV profile.
+    cube("Roof panel", (-0.10, 0, 1.58), (2.05, 1.48, 0.13), PAINT, 0.12)
+    for side in (-1, 1):
+        y = side * 0.76
+        beam("A pillar", (1.03, y, 1.05), (0.48, y * 0.91, 1.56), 0.055, PAINT)
+        beam("B pillar", (-0.12, y, 1.02), (-0.12, y * 0.98, 1.56), 0.06, TRIM)
+        beam("C pillar", (-1.18, y, 1.04), (-0.91, y * 0.91, 1.55), 0.075, PAINT)
+        cube("Side window glass", (-0.30, side * 0.745, 1.34), (1.48, 0.025, 0.39), GLASS, 0.07)
+        cube("Rear quarter glass", (-1.04, side * 0.72, 1.34), (0.42, 0.025, 0.34), GLASS, 0.055)
+    cube("Windshield", (0.74, 0, 1.34), (0.035, 1.43, 0.49), GLASS, 0.05, (0, -0.48, 0))
+    cube("Rear glass", (-1.20, 0, 1.34), (0.035, 1.38, 0.40), GLASS, 0.05, (0, 0.48, 0))
+
+    # Front/rear fascias, light signatures and grille.
+    cube("Front grille", (2.205, 0, 0.78), (0.035, 1.08, 0.27), TRIM, 0.07)
+    cube("Front lower intake", (2.22, 0, 0.55), (0.04, 1.25, 0.12), TRIM, 0.04)
+    for side in (-1, 1):
+        cube("LED headlamp", (2.19, side * 0.64, 0.94), (0.045, 0.40, 0.10), ACCENT, 0.035)
+        cube("Rear lamp", (-2.19, side * 0.66, 0.91), (0.04, 0.40, 0.13), ACCENT, 0.035)
+        cube("Mirror housing", (0.82, side * 0.96, 1.18), (0.22, 0.18, 0.13), PAINT, 0.06)
+
+
+def build_wheels():
+    for x in (-WHEELBASE / 2, WHEELBASE / 2):
+        for side in (-1, 1):
+            y = side * 0.91
+            cylinder("Tyre", (x, y, 0.49), 0.36, 0.20, RUBBER, (math.pi / 2, 0, 0))
+            cylinder("Alloy rim", (x, y + side * 0.105, 0.49), 0.235, 0.018, ALLOY, (math.pi / 2, 0, 0))
+            cylinder("Wheel hub", (x, y + side * 0.119, 0.49), 0.065, 0.025, TRIM, (math.pi / 2, 0, 0))
+            for spoke in range(5):
+                angle = spoke * math.tau / 5
+                beam("Alloy spoke",
+                     (x, y + side * 0.125, 0.49),
+                     (x + math.sin(angle) * 0.20, y + side * 0.125, 0.49 + math.cos(angle) * 0.20),
+                     0.018, ALLOY)
+
+
+def build_cabin():
+    # Floor and central tunnel.
+    cube("Cabin floor", (-0.05, 0, 0.69), (3.30, 1.42, 0.10), TRIM, 0.04)
+    cube("Centre tunnel", (0.05, 0, 0.80), (1.12, 0.24, 0.20), LEATHER, 0.07)
+    cube("Dashboard", (0.83, 0, 1.00), (0.27, 1.48, 0.32), DASH, 0.10)
+    cube("Instrument display", (0.67, -0.38, 1.18), (0.035, 0.52, 0.20), GLASS, 0.025)
+    cube("Infotainment display", (0.67, 0.28, 1.18), (0.035, 0.48, 0.22), GLASS, 0.025)
+    cube("Centre console", (0.08, 0, 0.94), (0.70, 0.32, 0.13), LEATHER, 0.05)
+    cube("Armrest", (-0.35, 0, 0.91), (0.42, 0.32, 0.13), LEATHER, 0.06)
+
+    # Front seats: cushions, backs, headrests, bolsters.
+    for side in (-1, 1):
+        y = side * 0.39
+        cube("Front seat cushion", (0.02, y, 0.91), (0.72, 0.62, 0.18), LEATHER, 0.10)
+        cube("Front seat back", (-0.31, y, 1.20), (0.20, 0.62, 0.62), LEATHER, 0.09, (0, -0.10, 0))
+        cube("Front headrest", (-0.36, y, 1.56), (0.20, 0.32, 0.22), LEATHER, 0.08)
+        cube("Rear seat cushion", (-1.18, side * 0.36, 0.91), (0.62, 0.61, 0.16), LEATHER, 0.08)
+        cube("Rear seat back", (-1.48, side * 0.36, 1.17), (0.18, 0.61, 0.48), LEATHER, 0.07)
+
+    # Steering wheel and gear selector.
+    cylinder("Steering wheel rim", (0.48, -0.40, 1.16), 0.19, 0.035, TRIM, (math.pi / 2, 0, 0))
+    cylinder("Steering hub", (0.48, -0.42, 1.16), 0.055, 0.05, ACCENT, (math.pi / 2, 0, 0))
+    beam("Steering spoke", (0.48, -0.44, 1.16), (0.48, -0.44, 1.32), 0.018, ACCENT)
+    cube("Gear selector", (0.12, 0.02, 1.08), (0.12, 0.10, 0.19), ACCENT, 0.035)
+
+    # Door cards and visible speaker grilles.
+    for side in (-1, 1):
+        for x in (0.35, -0.93):
+            cube("Door inner card", (x, side * 0.70, 0.91), (0.92, 0.055, 0.34), LEATHER, 0.07)
+            cube("Door trim insert", (x, side * 0.735, 1.00), (0.52, 0.018, 0.055), ACCENT, 0.02)
+        for x, z, radius in ((0.50, 0.78, 0.095), (-0.82, 0.78, 0.085)):
+            cylinder("Door speaker grille", (x, side * 0.745, z), radius, 0.018, SPEAKER, (math.pi / 2, 0, 0))
+        # Dashboard corner tweeter positions.
+        cylinder("A-pillar tweeter grille", (0.84, side * 0.62, 1.25), 0.048, 0.015, SPEAKER)
+
+
+def add_speaker_anchors():
+    # Coordinates are deliberately explicit and named for application mapping.
+    anchors = [
+        ("front_left_tweeter", (0.78, -0.61, 1.27), "Front left tweeter / pillar"),
+        ("front_right_tweeter", (0.78, 0.61, 1.27), "Front right tweeter / pillar"),
+        ("front_left_midbass", (0.50, -0.78, 0.78), "Front left door midbass"),
+        ("front_right_midbass", (0.50, 0.78, 0.78), "Front right door midbass"),
+        ("rear_left", (-0.82, -0.78, 0.78), "Rear left door"),
+        ("rear_right", (-0.82, 0.78, 0.78), "Rear right door"),
+        ("subwoofer", (-1.78, 0.0, 0.78), "Trunk subwoofer"),
+    ]
+    for name, position, label in anchors:
+        speaker_anchor(name, position, label)
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--output", default="assets/vehicle/changan_uni_s_concept.glb")
+    args, _ = parser.parse_known_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
+    bpy.ops.object.select_all(action="SELECT")
+    bpy.ops.object.delete(use_global=False)
+    build_body()
+    build_wheels()
+    build_cabin()
+    add_speaker_anchors()
+    # Ground plane and studio lighting make the asset usable in a preview renderer.
+    cube("Display plinth", (0, 0, 0.07), (5.2, 2.5, 0.10), TRIM, 0.04)
+    bpy.ops.object.light_add(type="AREA", location=(3.5, -4.0, 5.0))
+    bpy.context.object.data.energy = 1200
+    bpy.context.object.data.shape = "DISK"
+    bpy.context.object.data.size = 5
+    bpy.ops.object.camera_add(location=(5.8, -6.5, 4.2))
+    camera = bpy.context.object
+    camera.rotation_euler = (Vector((0, 0, 0.9)) - camera.location).to_track_quat("-Z", "Y").to_euler()
+    camera.data.lens = 48
+    bpy.context.scene.camera = camera
+
+    output = Path(args.output).resolve()
+    output.parent.mkdir(parents=True, exist_ok=True)
+    bpy.ops.export_scene.gltf(
+        filepath=str(output),
+        export_format="GLB",
+        export_apply=True,
+        export_animations=False,
+        export_cameras=True,
+        export_lights=True,
+    )
+    print(f"Exported original parametric cabin visualization: {output}")
+
+
+if __name__ == "__main__":
+    main()
