@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
+from concurrent.futures import CancelledError
 from threading import Event
 import hashlib
 import math
@@ -573,7 +574,6 @@ class RunMmmMeasurement:
             reference_band_high_hz=reference_high_hz,
         )
         if cancel_event is not None and cancel_event.is_set():
-            from concurrent.futures import CancelledError
             raise CancelledError("MMM measurement cancelled.")
         stimulus = CreateMmmStimulus().execute(settings, speaker_class=speaker_class)
         background = CaptureAmbientNoise().execute(
@@ -596,6 +596,8 @@ class RunMmmMeasurement:
             orientation_degrees=orientation_degrees,
             cancel_event=cancel_event,
         )
+        if cancel_event is not None and cancel_event.is_set():
+            raise CancelledError("MMM measurement cancelled.")
         try:
             analyzed = AnalyzeAcquiredMmm().execute(
                 acquisition,
