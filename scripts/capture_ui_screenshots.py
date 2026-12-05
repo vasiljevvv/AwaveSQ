@@ -28,7 +28,7 @@ from awavesq.domain.system_configuration import (  # noqa: E402
     VehicleSpeaker,
 )
 from awavesq.infrastructure.project_storage import ProjectArchiveStorage  # noqa: E402
-from awavesq.ui.main_window import AwaveSQMainWindow  # noqa: E402
+from awavesq.ui.main_window import AwaveSQMainWindow, SystemConfigurationDialog  # noqa: E402
 
 
 def capture(window: AwaveSQMainWindow, destination: Path) -> None:
@@ -140,11 +140,18 @@ def main() -> int:
         window.navigation.setCurrentRow(5)
         QApplication.processEvents()
         capture(window, args.output_dir / "05-dsp-configuration.png")
+
+        vehicle_dialog = SystemConfigurationDialog()
+        vehicle_dialog.resize(1500, 960)
+        vehicle_dialog.show()
+        QApplication.processEvents()
+        capture(vehicle_dialog, args.output_dir / "06-vehicle-speaker-map.png")
+        vehicle_dialog.close()
     finally:
         window.close()
         QApplication.processEvents()
 
-    expected = 5
+    expected = 6
     produced = sorted(args.output_dir.glob("*.png"))
     if len(produced) != expected:
         raise RuntimeError(f"Expected {expected} screenshots, found {len(produced)}.")
