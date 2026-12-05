@@ -655,8 +655,14 @@ class WindowsAudioBackend:
                     # MME/DirectSound have no WASAPI-exclusive mode. Keep this
                     # compatibility path explicitly marked as non-exclusive.
                     exclusive_supported = False
+                if is_wasapi and exclusive_supported is not True:
+                    # Do not advertise a known native-rate profile as a
+                    # measurement-ready microphone when its required WASAPI
+                    # exclusive path cannot be opened. It remains visible in
+                    # list_input_candidates() for diagnosis and device choice.
+                    continue
                 shared_rates = self._supports_input(index, selected_channels)
-                validated_rates = exclusive_rates if exclusive_supported else shared_rates
+                validated_rates = exclusive_rates if is_wasapi else shared_rates
                 rates = (
                     (profile.native_sample_rate_hz,)
                     if profile.native_sample_rate_hz in validated_rates
