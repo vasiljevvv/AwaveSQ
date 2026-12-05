@@ -41,6 +41,8 @@ class FakeStream:
         self.callback_outputs: list[bytes] = []
 
     def start(self) -> None:
+        if getattr(self, "start_error", None) is not None:
+            raise self.start_error
         self.started = True
         if self.callback is not None:
             frames = len(self.raw) // (4 * self.channels)
@@ -105,6 +107,8 @@ class FakeAudioApi:
         self.reject_rates: set[int] = set()
         self.reject_exclusive = False
         self.reject_shared = False
+        self.input_stream_error: Exception | None = None
+        self.input_start_error: Exception | None = None
         self.callback_repeats = 1
         self.output_callback_repeats = 2
 
@@ -130,12 +134,15 @@ class FakeAudioApi:
             raise ValueError("unsupported rate")
 
     def RawInputStream(self, **kwargs: Any) -> FakeStream:
+        if self.input_stream_error is not None:
+            raise self.input_stream_error
         stream = FakeStream(
             raw=np.array([[0.1, 0.2], [0.3, 0.4]], dtype=np.float32).tobytes(),
             overflow=True,
             callback=kwargs.get("callback"),
             channels=kwargs.get("channels", 1),
         )
+        stream.start_error = self.input_start_error
         stream.callback_repeats = self.callback_repeats
         self.streams.append(stream)
         return stream
@@ -820,6 +827,72 @@ def test_em01_requires_exclusive_wasapi_mode_for_native_capture(monkeypatch: pyt
     assert backend.list_microphones() == ()
     candidates = backend.list_input_candidates()
     assert any(candidate.name == "Eversolo EM-01" for candidate in candidates)
+
+
+def test_capture_format_probe_failure_has_endpoint_and_mode_context(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(platform, "system", lambda: "Windows")
+    audio = FakeAudioApi()
+    backend = WindowsAudioBackend(audio_api=audio, pnp_enumerator=FakePnp())
+    microphone = backend.list_microphones()
+    audio.reject_rates.add(48_000)
+
+    with pytest.raises(
+        AudioBackendError,
+        match=r"Cannot validate shared capture for USB Measurement Mic at 48000 Hz: ValueError: unsupported rate",
+    ):
+        backend.open_capture(
+            microphone[0].device_id,
+            sample_rate_hz=48_000,
+            channel=0,
+            block_size_frames=256,
+        )
+
+
+def test_capture_stream_creation_failure_has_endpoint_and_mode_context(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(platform, "system", lambda: "Windows")
+    audio = FakeAudioApi()
+    backend = WindowsAudioBackend(audio_api=audio, pnp_enumerator=FakePnp())
+    microphone = backend.list_microphones()[0]
+    audio.input_stream_error = OSError("device is busy")
+
+    with pytest.raises(
+        AudioBackendError,
+        match=r"Cannot create shared capture stream for USB Measurement Mic at 48000 Hz: OSError: device is busy",
+    ):
+        backend.open_capture(
+            microphone.device_id,
+            sample_rate_hz=48_000,
+            channel=0,
+            block_size_frames=256,
+        )
+
+
+def test_capture_start_failure_closes_stream_and_preserves_original_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(platform, "system", lambda: "Windows")
+    audio = FakeAudioApi()
+    backend = WindowsAudioBackend(audio_api=audio, pnp_enumerator=FakePnp())
+    microphone = backend.list_microphones()[0]
+    audio.input_start_error = OSError("endpoint disappeared")
+
+    with pytest.raises(
+        AudioBackendError,
+        match=r"Cannot start shared capture stream for USB Measurement Mic at 48000 Hz: OSError: endpoint disappeared",
+    ) as error:
+        backend.open_capture(
+            microphone.device_id,
+            sample_rate_hz=48_000,
+            channel=0,
+            block_size_frames=256,
+        )
+
+    assert isinstance(error.value.__cause__, OSError)
+    assert audio.streams[-1].closed
 
 
 def test_backend_capture_callback_preserves_adc_timestamps_and_frame_index(monkeypatch: pytest.MonkeyPatch) -> None:
