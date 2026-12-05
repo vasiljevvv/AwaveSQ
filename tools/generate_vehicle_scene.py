@@ -265,8 +265,10 @@ def build_side_glazing():
     """
     # Each pane is ordered: front-upper, rear-upper, rear-lower, front-lower.
     windows = [
-        ((1.10, 1.555), (.16, 1.565), (.10, 1.125), (1.00, 1.12)),
-        ((.10, 1.565), (-.82, 1.455), (-.76, 1.085), (.035, 1.125)),
+        # Front door glazing: A-pillar slopes rearward toward the cowl.
+        ((1.10, 1.555), (.16, 1.565), (.035, 1.125), (1.88, 1.105)),
+        # Rear door glazing and fixed rear quarter light.
+        ((.16, 1.565), (-.82, 1.455), (-.84, 1.085), (.035, 1.125)),
         ((-.82, 1.455), (-1.405, 1.295), (-1.465, 1.045), (-.84, 1.085)),
     ]
     for side in (-1, 1):
@@ -305,11 +307,11 @@ def build_body():
     build_side_glazing()
     # Front and rear glass are shaped surfaces that meet the canopy.
     mesh_panel("Swept panoramic windshield", [
-        (1.90, -0.68, 1.385), (1.90, 0.68, 1.385),
-        (2.245, 0.59, 1.005), (2.245, -0.59, 1.005),
+        (1.10, -0.56, 1.555), (1.10, 0.56, 1.555),
+        (1.88, 0.76, 1.105), (1.88, -0.76, 1.105),
     ], [(0, 1, 2, 3)], GLASS, 0.012, 0.012)
     mesh_panel("Sloping rear hatch glass", [
-        (-1.62, -0.65, 1.225), (-1.62, 0.65, 1.225),
+        (-1.38, -0.55, 1.305), (-1.38, 0.55, 1.305),
         (-2.20, 0.59, 0.985), (-2.20, -0.59, 0.985),
     ], [(0, 1, 2, 3)], GLASS, 0.012, 0.012)
 
@@ -360,6 +362,18 @@ def audit_generated_scene():
     ]
     if len(side_windows) != 6:
         raise RuntimeError(f"Expected six independent side-window panes, found {len(side_windows)}")
+
+    # The windshield and rear hatch glass must meet the roof canopy's end stations.
+    windshield = bpy.data.objects.get("Swept panoramic windshield")
+    rear_glass = bpy.data.objects.get("Sloping rear hatch glass")
+    if windshield is None or rear_glass is None:
+        raise RuntimeError("Front/rear glazing geometry is incomplete")
+    windshield_top = [vertex.co for vertex in windshield.data.vertices if vertex.co.z > 1.50]
+    if len(windshield_top) < 2 or any(abs(vertex.x - 1.10) > 0.02 for vertex in windshield_top):
+        raise RuntimeError("Windshield upper edge is detached from the roof front edge")
+    rear_top = [vertex.co for vertex in rear_glass.data.vertices if vertex.co.z > 1.25]
+    if len(rear_top) < 2 or any(abs(vertex.x + 1.38) > 0.02 for vertex in rear_top):
+        raise RuntimeError("Rear glass upper edge is detached from the roof rear edge")
 
     # Catch floating panes: every vertex must lie on the interpolated side surface
     # between the lower beltline and the roof rail, not at a fixed arbitrary Y.
