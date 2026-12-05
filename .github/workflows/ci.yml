@@ -65,7 +65,7 @@ jobs:
           $font = Get-Item -LiteralPath $fontPath
           if ($font.Length -lt 100000) { throw "Downloaded Noto Sans font is unexpectedly small: $($font.Length) bytes." }
       - name: Lint desktop UI
-        run: ruff check src/awavesq/ui tests/test_ui_provider_settings.py tests/test_ui_main_window.py tests/test_ui_assistant_conversation.py tests/test_ui_agent_status.py tests/test_ui_frequency_response_plot.py tests/test_ui_measurement_task.py tests/test_ui_measurement_preparation_panel.py
+        run: ruff check src/awavesq/ui tests/test_ui_provider_settings.py tests/test_ui_main_window.py tests/test_ui_assistant_conversation.py tests/test_ui_agent_status.py tests/test_ui_frequency_response_plot.py tests/test_ui_measurement_task.py tests/test_ui_measurement_preparation_panel.py tests/test_ui_reference_alignment.py
       - name: Run Qt smoke tests
         run: pytest -vv --durations=20 -o faulthandler_timeout=60 tests/test_ui_provider_settings.py tests/test_ui_main_window.py tests/test_ui_assistant_conversation.py tests/test_ui_agent_status.py tests/test_ui_frequency_response_plot.py tests/test_ui_measurement_task.py tests/test_ui_measurement_preparation_panel.py
       - name: Capture real desktop UI screenshots
