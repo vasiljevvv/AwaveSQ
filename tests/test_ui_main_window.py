@@ -376,8 +376,8 @@ def test_main_window_starts_without_fabricated_project(application) -> None:
     assert window.calibration_status_label.text() == "Калибровка: не выбрана"
     assert window.dsp_status_label.text() == "DSP: не подключён"
     assert window.measurements_table.rowCount() == 0
-    assert window.profiles_table.rowCount() == 0
-    assert window.targets_table.rowCount() == 0
+    assert window.profiles_table is None
+    assert window.targets_table is None
 
     window.close()
 
