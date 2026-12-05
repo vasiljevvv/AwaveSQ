@@ -136,8 +136,15 @@ class OpenMeasurementAudioSession:
                 channels=output_channels,
                 block_size_frames=block_size_frames,
             )
-        except Exception:
-            capture.close()
+        except Exception as exc:
+            try:
+                capture.close()
+            except Exception as cleanup_error:
+                if hasattr(exc, "add_note"):
+                    exc.add_note(
+                        f"USB microphone cleanup after playback-open failure also failed: "
+                        f"{type(cleanup_error).__name__}: {cleanup_error}"
+                    )
             raise
 
         return MeasurementAudioSession(
