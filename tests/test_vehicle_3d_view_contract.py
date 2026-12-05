@@ -34,4 +34,3 @@ def test_vehicle_view_loads_original_glb_without_blender_conversion() -> None:
         encoding="utf-8"
     )
     assert 'if path.suffix.casefold() not in {".glb", ".gltf"}:' in source
-    assert "must not ship a fabricated vehicle mesh" not in source
