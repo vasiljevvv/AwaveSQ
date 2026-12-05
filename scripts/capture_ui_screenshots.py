@@ -45,53 +45,60 @@ def capture(window, destination: Path) -> None:
         raise RuntimeError(f"Screenshot unexpectedly small: {destination}")
 
 
-def wait_for_quick_frames(view, *, minimum_frames: int = 3, timeout: float = 8.0) -> int:
-    """Wait for actual Qt Quick window frame swaps before reading its FBO."""
-    quick_view = view.quick_view
-    quick_window = quick_view.quickWindow()
-    if quick_window is None:
-        raise RuntimeError("The vehicle QQuickWidget has no QQuickWindow.")
-    frame_count = 0
-
-    def on_frame_swapped() -> None:
-        nonlocal frame_count
-        frame_count += 1
-
-    quick_window.frameSwapped.connect(on_frame_swapped)
-    deadline = time.monotonic() + timeout
-    while frame_count < minimum_frames and time.monotonic() < deadline:
-        quick_view.update()
-        quick_window.update()
-        QApplication.processEvents()
-        time.sleep(0.025)
-    quick_window.frameSwapped.disconnect(on_frame_swapped)
-    print(
-        "Qt Quick frame diagnostics: "
-        f"frames={frame_count}, visible={quick_view.isVisible()}, "
-        f"size={quick_view.width()}x{quick_view.height()}, "
-        f"window_exposed={quick_window.isExposed()}"
-    )
-    return frame_count
-
-def assert_vehicle_view_is_rendered(view) -> None:
-    """Reject screenshots where the Quick 3D viewport is only a blank background."""
-    frames = wait_for_quick_frames(view)
-    image = view.quick_view.grabFramebuffer()
+def _sampled_color_count(image) -> int:
     if image.isNull() or image.width() < 32 or image.height() < 32:
-        raise RuntimeError("The Qt Quick 3D viewport could not be captured.")
-    colors = {
+        return 0
+    return len({
         image.pixel(x, y)
         for y in range(0, image.height(), max(1, image.height() // 32))
         for x in range(0, image.width(), max(1, image.width() // 32))
-    }
-    if len(colors) < 16:
-        raise RuntimeError(
-            "The Qt Quick 3D viewport appears blank: "
-            f"{frames} frames swapped, only {len(colors)} sampled colors, "
-            f"framebuffer={image.width()}x{image.height()}."
-        )
-    print(f"Qt Quick 3D viewport rendered ({len(colors)} sampled colors).")
+    })
 
+
+def wait_for_quick_render(view, *, minimum_colors: int = 16, timeout: float = 8.0):
+    """Trigger QQuickWidget's documented offscreen render and wait for visible content."""
+    quick_view = view.quick_view
+    quick_window = quick_view.quickWindow()
+    if quick_window is None:
+        raise RuntimeError("The vehicle QQuickWidget has no offscreen QQuickWindow.")
+    deadline = time.monotonic() + timeout
+    image = None
+    colors = 0
+    attempts = 0
+    while time.monotonic() < deadline:
+        quick_view.update()
+        QApplication.processEvents()
+        # QQuickWidget owns an offscreen QQuickWindow. Its documented capture API
+        # renders a frame synchronously; frameSwapped/isExposed are not valid
+        # readiness gates for this offscreen window.
+        image = quick_view.grabFramebuffer()
+        attempts += 1
+        colors = _sampled_color_count(image)
+        if colors >= minimum_colors:
+            break
+        time.sleep(0.05)
+    print(
+        "Qt Quick offscreen-render diagnostics: "
+        f"attempts={attempts}, colors={colors}, "
+        f"widget_valid={quick_view.isValid()}, "
+        f"visible={quick_view.isVisible()}, "
+        f"size={quick_view.width()}x{quick_view.height()}, "
+        f"offscreen_window_exposed={quick_window.isExposed()}"
+    )
+    return image, colors
+
+
+def assert_vehicle_view_is_rendered(view) -> None:
+    """Reject screenshots where the Quick 3D viewport is only a blank background."""
+    image, colors = wait_for_quick_render(view)
+    if image is None or image.isNull() or image.width() < 32 or image.height() < 32:
+        raise RuntimeError("The Qt Quick 3D viewport could not be captured.")
+    if colors < 16:
+        raise RuntimeError(
+            "The Qt Quick 3D viewport appears blank after explicit offscreen renders: "
+            f"only {colors} sampled colors, framebuffer={image.width()}x{image.height()}."
+        )
+    print(f"Qt Quick 3D viewport rendered ({colors} sampled colors).")
 
 def capture_vehicle_dialog(window, destination: Path) -> None:
     """Capture the dialog and composite the explicit Qt Quick framebuffer."""
