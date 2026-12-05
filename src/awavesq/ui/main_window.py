@@ -3243,6 +3243,91 @@ class VehicleLayout(QWidget):
                 painter.setBrush(QColor("#34475c"))
                 painter.drawEllipse(QRectF(center[0]-rx*.52, center[1]-ry*.52, rx*1.04, ry*1.04))
 
+        # UNI-S / CS55 Plus signature body details. The front is at negative Y.
+        # Hood crown and sharply sloped front edge.
+        self._draw_face(painter,
+            [(-.82,-1.92,.79),(.82,-1.92,.79),(.72,-1.28,.88),(-.72,-1.28,.88)],
+            QColor("#536b83"), QColor("#a6b8c9"))
+        self._draw_face(painter,
+            [(-.72,-1.92,.79),(.72,-1.92,.79),(.63,-1.78,.84),(-.63,-1.78,.84)],
+            QColor("#647b91"), QColor("#aebdca"))
+
+        def trim_line(points, color, width=2.0):
+            painter.setPen(QPen(QColor(color), width, Qt.PenStyle.SolidLine,
+                                Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+            projected = [self._project(point) for point in points]
+            for first, second in zip(projected, projected[1:]):
+                painter.drawLine(QPointF(first[0], first[1]), QPointF(second[0], second[1]))
+
+        # Large geometric grille, central Changan badge and lower intake.
+        self._draw_face(painter,
+            [(-.70,-2.075,.72),(.70,-2.075,.72),(.60,-2.085,.43),(-.60,-2.085,.43)],
+            QColor("#101a25"), QColor("#8295a8"))
+        for z in (.47, .53, .59, .65, .70):
+            trim_line([(-.64,-2.09,z),(.64,-2.09,z)], "#536779", 1.15)
+        for x in (-.52,-.39,-.26,-.13,0,.13,.26,.39,.52):
+            trim_line([(x,-2.092,.45),(x*.88,-2.092,.69)], "#344b60", .9)
+        badge = self._project((0,-2.105,.64))
+        painter.setPen(QPen(QColor("#dce6ef"), 2.2))
+        painter.setBrush(QColor("#263b50"))
+        painter.drawEllipse(QPointF(badge[0], badge[1]), 8, 8)
+        painter.setPen(QPen(QColor("#dce6ef"), 1.4))
+        painter.drawLine(QPointF(badge[0]-4,badge[1]), QPointF(badge[0]+4,badge[1]))
+        self._draw_face(painter,
+            [(-.57,-2.09,.38),(.57,-2.09,.38),(.48,-2.04,.29),(-.48,-2.04,.29)],
+            QColor("#0a111a"), QColor("#63788c"))
+
+        # Narrow swept LED headlamps and the characteristic vertical red bumper accents.
+        for sign in (-1, 1):
+            self._draw_face(painter,
+                [(sign*.70,-2.08,.76),(sign*.94,-1.91,.73),
+                 (sign*.91,-1.83,.66),(sign*.65,-2.02,.68)],
+                QColor("#b8d5e8"), QColor("#e0edf5"))
+            trim_line([(sign*.70,-2.09,.72),(sign*.91,-1.93,.70)], "#f0f7ff", 2.1)
+            trim_line([(sign*.88,-1.91,.62),(sign*.91,-1.87,.40),
+                       (sign*.88,-1.80,.34)], "#d84b4e", 3.2)
+            trim_line([(sign*.96,-1.62,.82),(sign*1.04,-1.45,.78)], "#b9c9d8", 2.0)
+
+        # UNI-S side surfacing: rising shoulder crease, lower red accent and door breaks.
+        for sign in (-1, 1):
+            trim_line([(sign*1.015,-1.30,.78),(sign*1.045,-.55,.79),
+                       (sign*1.035,.35,.77),(sign*.98,1.30,.72)], "#91a6b9", 1.8)
+            trim_line([(sign*1.025,-1.30,.39),(sign*1.04,-.45,.36),
+                       (sign*1.02,.55,.36),(sign*.94,1.50,.38)], "#b94c50", 2.5)
+            trim_line([(sign*1.035,-.05,.72),(sign*1.04,-.05,.48)], "#192b3d", 1.0)
+            trim_line([(sign*1.035,1.02,.70),(sign*1.02,1.02,.47)], "#192b3d", 1.0)
+            # Flush door handles and black mirror housings.
+            trim_line([(sign*1.045,-.30,.70),(sign*1.045,-.12,.70)], "#d2dce5", 2.0)
+            trim_line([(sign*1.045,.76,.68),(sign*1.045,.94,.68)], "#d2dce5", 2.0)
+            self._draw_face(painter,
+                [(sign*.98,-1.36,.91),(sign*1.23,-1.40,.91),
+                 (sign*1.28,-1.18,.88),(sign*1.00,-1.14,.88)],
+                QColor("#172535"), QColor("#8298ad"))
+            trim_line([(sign*1.08,-1.37,.91),(sign*1.20,-1.36,.91)], "#b8c9d8", 1.2)
+
+            # Sculpted wheel-arch lips following the wheel circumference.
+            for wheel_y in (-1.28, 1.38):
+                arch = []
+                for step in range(13):
+                    angle = math.radians(200 + step * (140 / 12))
+                    arch.append((sign*1.055, wheel_y + .48*math.cos(angle),
+                                 .31 + .48*math.sin(angle)))
+                trim_line(arch, "#111c29", 4.0)
+                trim_line([(x*1.001,y,z+.035) for x,y,z in arch], "#62788d", 1.0)
+
+        # Rear roof spoiler and full-width red LED tail signature.
+        self._draw_face(painter,
+            [(-.82,1.78,.91),(.82,1.78,.91),(.88,1.98,.83),(-.88,1.98,.83)],
+            QColor("#111c29"), QColor("#72869a"))
+        trim_line([(-.86,2.025,.82),(.86,2.025,.82)], "#df5157", 3.4)
+        trim_line([(-.78,2.03,.82),(-.91,1.94,.72)], "#ef6265", 2.1)
+        trim_line([(.78,2.03,.82),(.91,1.94,.72)], "#ef6265", 2.1)
+        self._draw_face(painter,
+            [(-.48,2.035,.48),(.48,2.035,.48),(.42,2.04,.37),(-.42,2.04,.37)],
+            QColor("#111b27"), QColor("#536b80"))
+        for sign in (-1, 1):
+            trim_line([(sign*.73,2.04,.38),(sign*.91,1.96,.34)], "#aebdca", 2.0)
+
         # Markers are anchored to 3D speaker coordinates and share projection with hit-testing.
         for position, side, _x, _y, label in self._SLOTS:
             x, y = self._slot_point(position, side)
