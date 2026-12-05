@@ -1,0 +1,1 @@
+Temporary validation mirror for the latest Awave Align UI-thread completion fix. Product work remains in PR #2.
