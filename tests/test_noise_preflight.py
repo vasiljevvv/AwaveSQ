@@ -250,3 +250,38 @@ def test_usb_ambient_noise_capture_rejects_clipping_and_frame_gaps():
         CaptureAmbientNoise().execute(
             session(clipped_blocks), duration_seconds=1.0, block_size_frames=256
         )
+
+
+def test_ambient_noise_capture_honours_cooperative_cancellation():
+    from concurrent.futures import CancelledError
+    from threading import Event
+    from types import SimpleNamespace
+
+    from awavesq.application.use_cases.noise_preflight import CaptureAmbientNoise
+
+    cancel = Event()
+
+    class Capture:
+        def read_block(self, timeout_seconds):
+            cancel.set()
+            return SimpleNamespace(
+                samples=np.zeros(4, dtype=np.float32),
+                overflowed=False,
+                first_frame_index=0,
+                adc_time_ns=1,
+            )
+
+    session = SimpleNamespace(
+        microphone=SimpleNamespace(device_id="usb-em01"),
+        microphone_channel=0,
+        sample_rate_hz=8_000,
+        capture_stream=Capture(),
+    )
+
+    with pytest.raises(CancelledError, match="Ambient-noise capture cancelled"):
+        CaptureAmbientNoise().execute(
+            session,
+            duration_seconds=1.0,
+            block_size_frames=4,
+            cancel_event=cancel,
+        )
