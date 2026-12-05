@@ -1,8 +1,8 @@
-"""Capture deterministic screenshots of the real AwaveSQ PySide6 desktop UI.
+"""Capture deterministic screenshots of the real AwaveSQ desktop UI.
 
-This script runs on the Windows CI runner with the offscreen Qt platform. It
-instantiates the production main window and captures the actual widgets; it
-does not draw mockups or replace application screens with hand-built images.
+The Windows CI runner uses Qt's offscreen platform. Both the production PySide6
+workspace and the separate QML visual prototype are captured from their actual
+Qt widgets; screenshots are not hand-drawn mockups.
 """
 from __future__ import annotations
 
@@ -13,7 +13,9 @@ from uuid import uuid4
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
+from PySide6.QtCore import QUrl  # noqa: E402
 from PySide6.QtGui import QFont  # noqa: E402
+from PySide6.QtQuickWidgets import QQuickWidget  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from awavesq.domain.project import Project, ProjectTargetCurve  # noqa: E402
@@ -31,14 +33,38 @@ from awavesq.infrastructure.project_storage import ProjectArchiveStorage  # noqa
 from awavesq.ui.main_window import AwaveSQMainWindow, SystemConfigurationDialog  # noqa: E402
 
 
-def capture(window: AwaveSQMainWindow, destination: Path) -> None:
-    """Render the currently selected production page and save the full window."""
+def capture(window, destination: Path) -> None:
+    """Render a real Qt widget and save it as a PNG."""
     QApplication.processEvents()
     pixmap = window.grab()
     if pixmap.isNull() or not pixmap.save(str(destination), "PNG"):
         raise RuntimeError(f"Could not capture UI screenshot: {destination}")
     if destination.stat().st_size < 10_000:
         raise RuntimeError(f"Screenshot unexpectedly small: {destination}")
+
+
+def capture_qml_workspace(destination: Path) -> None:
+    """Capture the next-generation QML shell independently of the legacy app."""
+    qml_path = (
+        Path(__file__).resolve().parents[1]
+        / "src"
+        / "awavesq"
+        / "ui"
+        / "qml"
+        / "WorkspaceShell.qml"
+    )
+    view = QQuickWidget()
+    view.setObjectName("qmlWorkspaceScreenshot")
+    view.setResizeMode(QQuickWidget.ResizeMode.SizeRootObjectToView)
+    view.resize(1600, 1000)
+    view.setSource(QUrl.fromLocalFile(str(qml_path)))
+    if view.status() == QQuickWidget.Status.Error:
+        details = "\\n".join(error.toString() for error in view.errors())
+        raise RuntimeError(f"Could not load QML workspace shell: {details}")
+    view.show()
+    QApplication.processEvents()
+    capture(view, destination)
+    view.close()
 
 
 def configured_demo_project() -> Project:
@@ -147,11 +173,13 @@ def main() -> int:
         QApplication.processEvents()
         capture(vehicle_dialog, args.output_dir / "06-vehicle-speaker-map.png")
         vehicle_dialog.close()
+
+        capture_qml_workspace(args.output_dir / "07-qml-workspace-prototype.png")
     finally:
         window.close()
         QApplication.processEvents()
 
-    expected = 6
+    expected = 7
     produced = sorted(args.output_dir.glob("*.png"))
     if len(produced) != expected:
         raise RuntimeError(f"Expected {expected} screenshots, found {len(produced)}.")
