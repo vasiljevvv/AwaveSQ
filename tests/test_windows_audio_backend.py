@@ -817,16 +817,12 @@ def test_em01_requires_exclusive_wasapi_mode_for_native_capture(monkeypatch: pyt
         },
     )()
     backend = WindowsAudioBackend(audio_api=audio, pnp_enumerator=pnp)
-    microphone = backend.list_microphones()[0]
-    assert microphone.sample_rates_hz == (48_000,)
-    assert microphone.exclusive_mode_supported is False
-    with pytest.raises(AudioBackendError, match="WASAPI exclusive mode"):
-        backend.open_capture(
-            microphone.device_id,
-            sample_rate_hz=48_000,
-            channel=0,
-            block_size_frames=512,
-        )
+    # A WASAPI EM-01 without exclusive support must not be presented as a
+    # measurement-ready microphone; the raw endpoint remains diagnosable.
+    assert backend.list_microphones() == ()
+    candidates = backend.list_input_candidates()
+    assert len(candidates) == 1
+    assert candidates[0].name == "Eversolo EM-01"
 
 
 def test_backend_capture_callback_preserves_adc_timestamps_and_frame_index(monkeypatch: pytest.MonkeyPatch) -> None:
