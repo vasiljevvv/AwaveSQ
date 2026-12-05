@@ -249,8 +249,8 @@ def test_measurement_workspace_is_compact_and_has_no_page_scroll_area(applicatio
     assert page.findChildren(QScrollArea) == []
     assert window.measurement_preparation_panel.readiness.maximumHeight() <= 36
     assert window.measurement_speaker_combo.count() == 5
-    assert window.measurement_speaker_combo.currentData() == "class:wideband"
-    assert window._measurement_speaker_options["class:wideband"][1] == "wideband"
+    assert window.measurement_speaker_combo.currentData() == "class:fullrange"
+    assert window._measurement_speaker_options["class:fullrange"][1] == "fullrange"
     assert "DSP-выходы программа пока не переключает" in window.measurement_speaker_hint.text()
     assert window.sweep_reference_speaker_combo.count() == 2
     assert window.sweep_reference_speaker_combo.currentData() == "channel:right"
@@ -297,8 +297,8 @@ def test_mmm_speaker_selector_uses_project_system_configuration(application) -> 
 
     combo = window.measurement_speaker_combo
     assert combo.count() == 3
-    assert "DSP 1" in combo.itemText(0)
-    assert "DSP 3/4" in combo.itemText(2)
+    assert "DSP ch1" in combo.itemText(0)
+    assert "DSP ch3 / ch4" in combo.itemText(2)
     reference_combo = window.sweep_reference_speaker_combo
     assert reference_combo.count() == 2
     reference_key = f"reference:{speakers[0].speaker_id}"
