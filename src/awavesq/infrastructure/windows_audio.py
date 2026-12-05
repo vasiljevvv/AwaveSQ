@@ -398,9 +398,16 @@ class _PlaybackStream:
             )
         try:
             self._stream.start()
-        except Exception:
+        except Exception as exc:
             self._closed = True
-            self._stream.close()
+            try:
+                self._stream.close()
+            except Exception as cleanup_error:
+                if hasattr(exc, "add_note"):
+                    exc.add_note(
+                        f"Playback stream cleanup also failed: "
+                        f"{type(cleanup_error).__name__}: {cleanup_error}"
+                    )
             raise
         self._started = True
 
