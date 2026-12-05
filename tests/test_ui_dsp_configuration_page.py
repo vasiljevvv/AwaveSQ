@@ -113,3 +113,26 @@ def test_configuration_editor_restores_existing_routing_and_target(application) 
     assert left.speaker_id == configuration.speakers[0].speaker_id
     assert dialog._loaded_target_curve is target
     dialog.close()
+
+
+
+def test_speaker_selectors_use_english_types_and_ch_channel_names(application) -> None:
+    window = AwaveSQMainWindow(storage=ProjectArchiveStorage())
+    window._set_project(configured_project(), {}, None)
+
+    window._refresh_measurement_speaker_options()
+    window._refresh_sweep_reference_speaker_options()
+
+    measurement_labels = [
+        window.measurement_speaker_combo.itemText(index)
+        for index in range(window.measurement_speaker_combo.count())
+    ]
+    reference_labels = [
+        window.sweep_reference_speaker_combo.itemText(index)
+        for index in range(window.sweep_reference_speaker_combo.count())
+    ]
+
+    assert any("midbass" in label and "DSP ch3" in label for label in measurement_labels)
+    assert any("midbass" in label and "DSP ch3" in label for label in reference_labels)
+    assert all("широкополосный" not in label for label in measurement_labels)
+    window.close()
