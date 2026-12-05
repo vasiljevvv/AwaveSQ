@@ -37,17 +37,17 @@ Item {
             brightness: 1.35
         }
 
+        Node {
+            id: cameraTarget
+            position: Qt.vector3d(0, 0, 0.9)
+        }
+
         Model {
             id: vehicle
             objectName: "vehicleModel"
             source: root.vehicleModelUrl
             visible: root.vehicleModelUrl.toString().length > 0
             scale: Qt.vector3d(1, 1, 1)
-            materials: PrincipledMaterial {
-                baseColor: "#566574"
-                metalness: 0.42
-                roughness: 0.34
-            }
         }
 
         Repeater3D {
@@ -69,11 +69,6 @@ Item {
             }
         }
 
-    }
-
-    Node {
-        id: cameraTarget
-        position: Qt.vector3d(0, 0, 0.9)
     }
 
     MouseArea {
