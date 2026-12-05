@@ -7,6 +7,8 @@ remains the authority for acoustic timing in the analysis stage.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from concurrent.futures import CancelledError
+from threading import Event
 import hashlib
 
 import numpy as np
@@ -128,6 +130,7 @@ class RunSweepAcquisition:
         post_roll_seconds: float = 0.5,
         preload_blocks: int = 8,
         capture_timeout_seconds: float = 2.0,
+        cancel_event: Event | None = None,
     ) -> SweepAcquisitionResult:
         if stimulus.sample_rate != session.sample_rate_hz:
             raise ValueError("Sweep stimulus sample rate does not match the USB audio session.")
@@ -157,7 +160,15 @@ class RunSweepAcquisition:
         capture_target = stimulus_frames + post_roll_frames
         monitor = AudioClockMonitor(rate)
 
+        def check_cancelled(*, playback_started: bool = False) -> None:
+            if cancel_event is not None and cancel_event.is_set():
+                if playback_started:
+                    session.playback_stream.finish()
+                raise CancelledError("Sweep acquisition cancelled.")
+
+        check_cancelled()
         pre_roll = session.capture_stream.read_block(capture_timeout_seconds)
+        check_cancelled()
         if pre_roll.overflowed or pre_roll.samples.size != block_size_frames:
             raise RuntimeError("USB microphone pre-roll is incomplete or overflowed.")
         if np.any(np.abs(pre_roll.samples) >= 1.0):
@@ -182,6 +193,7 @@ class RunSweepAcquisition:
 
         for _ in range(min(preload_blocks, int(np.ceil(stimulus_frames / block_size_frames)))):
             queue_next_block()
+        check_cancelled()
         session.playback_stream.start()
         if cursor >= stimulus_frames:
             session.playback_stream.finish()
@@ -196,7 +208,9 @@ class RunSweepAcquisition:
         expected_dac_frame = 0
         captured_frames = 0
         while captured_frames < capture_target:
+            check_cancelled(playback_started=True)
             block: AudioCaptureBlock = session.capture_stream.read_block(capture_timeout_seconds)
+            check_cancelled(playback_started=True)
             if block.samples.size != block_size_frames:
                 raise RuntimeError("USB microphone callback block size changed during Sweep.")
             if block.overflowed:
