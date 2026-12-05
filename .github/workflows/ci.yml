@@ -79,34 +79,16 @@ jobs:
           retention-days: 14
 
   vehicle-asset:
-    name: Generate vehicle GLB / Windows
+    name: Prepare ready-made SUV GLB / Windows
     if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[build-vehicle]')
     runs-on: windows-latest
-    timeout-minutes: 35
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - name: Download Blender 4.5.17 LTS portable
-        shell: pwsh
-        run: |
-          $archive = Join-Path $env:RUNNER_TEMP "blender-4.5.17-windows-x64.zip"
-          $url = "https://download.blender.org/release/Blender4.5/blender-4.5.17-windows-x64.zip"
-          curl.exe --fail --location $url --output $archive
-          if ($LASTEXITCODE -ne 0) { throw "Blender download failed." }
-          $destination = Join-Path $env:RUNNER_TEMP "blender-portable"
-          Expand-Archive -LiteralPath $archive -DestinationPath $destination -Force
-          $blender = Get-ChildItem -LiteralPath $destination -Filter "blender.exe" -Recurse | Select-Object -First 1
-          if (-not $blender) { throw "blender.exe was not found in the portable archive." }
-          "BLENDER_EXE=$($blender.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append
-      - name: Generate GLB and render preview
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force -Path "artifacts/vehicle" | Out-Null
-          & $env:BLENDER_EXE --background --python tools/generate_vehicle_scene.py -- --output artifacts/vehicle/changan_uni_s_concept.glb --preview artifacts/vehicle/changan_uni_s_preview.png
-          if ($LASTEXITCODE -ne 0) { throw "Vehicle scene generation failed." }
-          $glb = Get-Item "artifacts/vehicle/changan_uni_s_concept.glb"
-          $png = Get-Item "artifacts/vehicle/changan_uni_s_preview.png"
-          if ($glb.Length -lt 100000 -or $png.Length -lt 10000) { throw "Generated vehicle artifacts are unexpectedly small." }
-          Get-ChildItem "artifacts/vehicle" | Format-Table Name, Length
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
       - name: Download and extract pinned Khronos KTX tools
         shell: pwsh
         run: |
@@ -114,13 +96,12 @@ jobs:
           $url = "https://github.com/KhronosGroup/KTX-Software/releases/download/v4.4.2/KTX-Software-4.4.2-Windows-x64.exe"
           curl.exe --fail --location $url --output $installer
           if ($LASTEXITCODE -ne 0) { throw "KTX tools download failed." }
-          # Verified against the SHA-256 digest published in the Khronos v4.4.2 release metadata.
           $expected = "1f323b0fec19794f5e6c0425a61d4b1da396872a10be862d105f4f4b2d2957fe"
           $actual = (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash.ToLowerInvariant()
           if ($actual -ne $expected) { throw "KTX installer SHA256 mismatch: $actual" }
           $sevenZip = (Get-Command 7z.exe -ErrorAction SilentlyContinue).Source
           if (-not $sevenZip) {
-            $candidates = @("`$env:ProgramFiles\7-Zip\7z.exe", "`$env:ProgramFiles(x86)\7-Zip\7z.exe")
+            $candidates = @("$env:ProgramFiles\7-Zip\7z.exe", "$env:ProgramFiles(x86)\7-Zip\7z.exe")
             $sevenZip = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
           }
           if (-not $sevenZip) { throw "7-Zip is unavailable; refusing to run an interactive installer in CI." }
@@ -137,59 +118,36 @@ jobs:
       - name: Download pinned CC0 SUV donor
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force -Path "artifacts/donor" | Out-Null
+          New-Item -ItemType Directory -Force -Path "artifacts/vehicle" | Out-Null
           $url = "https://tevy.dev/models/suv/v1/lod0.glb"
-          curl.exe --fail --location $url --output "artifacts/donor/tevy_mid_size_suv_v1_lod0.glb"
+          curl.exe --fail --location $url --output "artifacts/vehicle/awavesq_suv.glb"
           if ($LASTEXITCODE -ne 0) { throw "Could not download pinned tevy SUV donor." }
-          $donor = Get-Item "artifacts/donor/tevy_mid_size_suv_v1_lod0.glb"
+          $donor = Get-Item "artifacts/vehicle/awavesq_suv.glb"
           if ($donor.Length -lt 100000) { throw "Downloaded donor GLB is unexpectedly small." }
-          Get-Item $donor.FullName | Format-Table Name, Length
       - name: Decode Meshopt-compressed donor GLB
         shell: pwsh
         run: |
-          npm exec --yes --package=@gltf-transform/cli -- gltf-transform copy artifacts/donor/tevy_mid_size_suv_v1_lod0.glb artifacts/donor/tevy_mid_size_suv_v1_decoded.glb
+          npm exec --yes --package=@gltf-transform/cli -- gltf-transform copy artifacts/vehicle/awavesq_suv.glb artifacts/vehicle/awavesq_suv_decoded.glb
           if ($LASTEXITCODE -ne 0) { throw "Could not decode Meshopt-compressed donor GLB." }
-          $decoded = Get-Item "artifacts/donor/tevy_mid_size_suv_v1_decoded.glb"
-          if ($decoded.Length -lt 100000) { throw "Decoded donor GLB is unexpectedly small." }
       - name: Decompress Basis KTX2 donor textures
         shell: pwsh
         run: |
           & $env:KTX_EXE transcode --help
           if ($LASTEXITCODE -ne 0) { throw "KTX transcode command is unavailable." }
-          npm exec --yes --package=@gltf-transform/cli -- gltf-transform ktxdecompress artifacts/donor/tevy_mid_size_suv_v1_decoded.glb artifacts/donor/tevy_mid_size_suv_v1_blender.glb
-          if ($LASTEXITCODE -ne 0) { throw "Could not decompress KHR_texture_basisu textures for Blender." }
-          $blenderReady = Get-Item "artifacts/donor/tevy_mid_size_suv_v1_blender.glb"
-          if ($blenderReady.Length -lt 100000) { throw "Blender-ready donor GLB is unexpectedly small." }
-      - name: Inspect and render donor in Blender
+          npm exec --yes --package=@gltf-transform/cli -- gltf-transform ktxdecompress artifacts/vehicle/awavesq_suv_decoded.glb artifacts/vehicle/awavesq_suv_ready.glb
+          if ($LASTEXITCODE -ne 0) { throw "Could not decompress KHR_texture_basisu textures." }
+      - name: Validate ready-made GLB without Blender
+        run: python tools/validate_vehicle_glb.py --input artifacts/vehicle/awavesq_suv_ready.glb
+      - name: Keep the runtime asset
         shell: pwsh
         run: |
-          & $env:BLENDER_EXE --background --python tools/inspect_vehicle_donor.py -- --input artifacts/donor/tevy_mid_size_suv_v1_blender.glb --output-dir artifacts/donor
-          if ($LASTEXITCODE -ne 0) { throw "Donor model inspection or rendering failed." }
-          $required = @(
-            "donor_inspection.json",
-            "front_three_quarter.png",
-            "rear_three_quarter.png",
-            "side.png",
-            "front.png"
-          )
-          foreach ($name in $required) {
-            $file = Get-Item (Join-Path "artifacts/donor" $name) -ErrorAction SilentlyContinue
-            if (-not $file -or $file.Length -lt 10000) {
-              throw "Donor inspection output is missing or incomplete: $name"
-            }
-          }
-          Get-ChildItem "artifacts/donor" | Format-Table Name, Length
-      - name: Upload donor inspection
+          Copy-Item "artifacts/vehicle/awavesq_suv_ready.glb" "artifacts/vehicle/awavesq_suv.glb" -Force
+          Remove-Item "artifacts/vehicle/awavesq_suv_decoded.glb" -Force -ErrorAction SilentlyContinue
+          Get-Item "artifacts/vehicle/awavesq_suv.glb" | Format-Table Name, Length
+      - name: Upload ready-made vehicle asset
         uses: actions/upload-artifact@v4
         with:
-          name: AwaveSQ-CC0-SUV-Donor-Test
-          path: artifacts/donor/*
+          name: AwaveSQ-Ready-SUV-GLB
+          path: artifacts/vehicle/awavesq_suv.glb
           if-no-files-found: error
-          retention-days: 14
-      - name: Upload generated vehicle asset
-        uses: actions/upload-artifact@v4
-        with:
-          name: AwaveSQ-Vehicle-3D-Prototype
-          path: artifacts/vehicle/*
-          if-no-files-found: error
-          retention-days: 14
+          retention-days: 30
