@@ -10,6 +10,7 @@ from uuid import uuid4
 import numpy as np
 from PySide6.QtCore import QObject, QRunnable, Qt, QThreadPool, Signal
 from PySide6.QtWidgets import (
+    QAbstractItemView,
     QComboBox,
     QDialog,
     QDialogButtonBox,
@@ -203,6 +204,17 @@ class ReferenceAlignmentWindow(QMainWindow):
         apply_dark_theme(self)
         self._refresh_devices()
 
+    def closeEvent(self, event) -> None:
+        if self._busy:
+            QMessageBox.information(
+                self,
+                "Измерение выполняется",
+                "Дождитесь завершения текущего аудиозахвата перед закрытием программы.",
+            )
+            event.ignore()
+            return
+        event.accept()
+
     def _build_ui(self) -> None:
         central = QWidget()
         central.setObjectName("alignmentRoot")
@@ -231,7 +243,8 @@ class ReferenceAlignmentWindow(QMainWindow):
 
         self.route_banner = QLabel(
             "AUX R → правый CDT (постоянная временная опора)     ·     "
-            "AUX L → только выбранный измеряемый динамик"
+            "AUX L → только выбранный динамик     ·     "
+            "не меняйте задержки/фазу DSP в ходе серии"
         )
         self.route_banner.setObjectName("routeBanner")
         self.route_banner.setWordWrap(True)
@@ -266,7 +279,8 @@ class ReferenceAlignmentWindow(QMainWindow):
         reference_layout.addWidget(ref_title)
         ref_hint = QLabel(
             "Измеряется первым. Во всех последующих измерениях правый CDT "
-            "воспроизводит акустические временные маркеры."
+            "воспроизводит акустические временные маркеры. Введите фактические "
+            "текущие значения DSP; после измерения они будут заблокированы."
         )
         ref_hint.setWordWrap(True)
         ref_hint.setObjectName("muted")
@@ -299,9 +313,9 @@ class ReferenceAlignmentWindow(QMainWindow):
             ("Динамик", "Полоса", "Фазовый ориентир", "Измерение", "Задержка", "Фаза", "Ошибка")
         )
         self.speaker_table.verticalHeader().setVisible(False)
-        self.speaker_table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
-        self.speaker_table.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
-        self.speaker_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        self.speaker_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.speaker_table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        self.speaker_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.speaker_table.setAlternatingRowColors(True)
         self.speaker_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         for column, width in ((1, 100), (2, 130), (3, 100), (4, 90), (5, 75), (6, 75)):
@@ -371,7 +385,7 @@ class ReferenceAlignmentWindow(QMainWindow):
             ("Динамик", "Относительный приход", "Задержка DSP", "Доворот фазы", "Остаточная ошибка", "Валидные точки")
         )
         self.results_table.verticalHeader().setVisible(False)
-        self.results_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        self.results_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.results_table.setAlternatingRowColors(True)
         self.results_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         for column, width in ((1, 135), (2, 110), (3, 105), (4, 135), (5, 105)):
@@ -526,10 +540,10 @@ class ReferenceAlignmentWindow(QMainWindow):
         return tuple(options)
 
     def _load_uni_s_preset(self) -> None:
-        if self._speakers and QMessageBox.question(
+        if (self._speakers or self._analyses) and QMessageBox.question(
             self,
             "Загрузить схему UNI-S",
-            "Текущий список динамиков будет заменён. Продолжить?",
+            "Текущий список динамиков и измерения серии будут сброшены. Продолжить?",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
             QMessageBox.StandardButton.Cancel,
         ) != QMessageBox.StandardButton.Yes:
