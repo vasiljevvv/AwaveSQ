@@ -224,8 +224,9 @@ def _interpolate_profile(x, samples):
     elif x >= ordered[-1][0]:
         (x0, y0), (x1, y1) = ordered[-2], ordered[-1]
     else:
-        for (x0, _y0), (x1, _y1) in zip(ordered, ordered[1:], strict=False):
-            if x0 <= x <= x1:
+        for left, right in zip(ordered, ordered[1:], strict=False):
+            if left[0] <= x <= right[0]:
+                (x0, y0), (x1, y1) = left, right
                 break
     amount = (x - x0) / (x1 - x0)
     return y0 + amount * (y1 - y0)
