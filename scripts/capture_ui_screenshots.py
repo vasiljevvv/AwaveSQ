@@ -80,7 +80,7 @@ def wait_for_quick_render(view, *, minimum_colors: int = 16, timeout: float = 8.
     print(
         "Qt Quick offscreen-render diagnostics: "
         f"attempts={attempts}, colors={colors}, "
-        f"widget_valid={quick_view.isValid()}, "
+        f"quick_window_created={quick_window is not None}, "
         f"visible={quick_view.isVisible()}, "
         f"size={quick_view.width()}x{quick_view.height()}, "
         f"offscreen_window_exposed={quick_window.isExposed()}"
