@@ -837,7 +837,7 @@ class ReferenceAlignmentWindow(QMainWindow):
             phase = np.degrees(np.asarray(analysis.phase_rad, dtype=float))
             wrapped = (phase + 180.0) % 360.0 - 180.0
             valid = (
-                np.asarray(analysis.phase_valid_mask, dtype=bool)
+                np.array(analysis.phase_valid_mask, dtype=bool, copy=True)
                 if analysis.phase_valid_mask is not None
                 else np.isfinite(phase)
             )
