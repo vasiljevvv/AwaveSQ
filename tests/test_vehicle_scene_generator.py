@@ -14,7 +14,7 @@ def test_vehicle_scene_generator_is_valid_python_without_blender_imports_at_modu
     imports = {
         alias.name
         for node in ast.walk(tree)
-        if isinstance(node, ast.Import)
+        if isinstance(node, (ast.Import, ast.ImportFrom))
         for alias in node.names
     }
     assert "bpy" in imports
