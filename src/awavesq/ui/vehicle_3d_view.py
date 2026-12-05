@@ -12,18 +12,14 @@ from PySide6.QtWidgets import QLabel, QVBoxLayout, QWidget
 
 
 class Vehicle3DView(QWidget):
-    """Embeddable viewport loading a ready-made glTF vehicle asset.
-
-    RuntimeLoader consumes the original GLB/GLTF file directly. No Blender
-    conversion, procedural body generation, or geometry rewriting is required.
-    Speaker anchors remain in the asset-local coordinate system.
-    """
+    """Embeddable viewport loading a ready-made glTF vehicle asset."""
 
     speaker_selected = Signal(str)
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setObjectName("vehicle3DView")
+        self.setMinimumSize(420, 470)
         self._quick_view = QQuickWidget(self)
         self._quick_view.setObjectName("vehicle3DQuickWidget")
         self._quick_view.setResizeMode(QQuickWidget.ResizeMode.SizeRootObjectToView)
@@ -44,11 +40,10 @@ class Vehicle3DView(QWidget):
 
     @property
     def quick_view(self) -> QQuickWidget:
-        """Expose the underlying view for focused UI diagnostics and tests."""
         return self._quick_view
 
     def set_vehicle_model(self, model_path: str | Path) -> None:
-        """Load a local ready-made GLB/GLTF asset into the scene."""
+        """Load a local, ready-made GLB/GLTF asset."""
         path = Path(model_path).expanduser().resolve()
         if path.suffix.casefold() not in {".glb", ".gltf"}:
             raise ValueError("Vehicle model must be a .glb or .gltf file.")
@@ -61,32 +56,42 @@ class Vehicle3DView(QWidget):
         self,
         anchors: Iterable[tuple[str, tuple[float, float, float]]],
     ) -> None:
-        """Set stable speaker IDs and asset-local XYZ coordinates."""
         values = [
             {"id": speaker_id, "position": QVector3D(x, y, z)}
             for speaker_id, (x, y, z) in anchors
         ]
-        root = self._require_root_object()
-        root.setProperty("speakerAnchors", values)
+        self._require_root_object().setProperty("speakerAnchors", values)
 
     def set_selected_speaker(self, speaker_id: str | None) -> None:
+        self._require_root_object().setProperty("selectedSpeakerId", speaker_id or "")
+
+    def zoom_by(self, factor: float) -> None:
+        if factor <= 0:
+            raise ValueError("Zoom factor must be positive.")
         root = self._require_root_object()
-        root.setProperty("selectedSpeakerId", speaker_id or "")
+        root.setProperty("zoomFactor", min(1.8, max(0.65, root.property("zoomFactor") * factor)))
+
+    def reset_view(self) -> None:
+        root = self._require_root_object()
+        root.setProperty("cameraYaw", 42.0)
+        root.setProperty("cameraPitch", 23.0)
+        root.setProperty("zoomFactor", 1.0)
 
     def _require_root_object(self):
         root = self._quick_view.rootObject()
         if root is None:
-            details = "\\n".join(error.toString() for error in self._quick_view.errors())
+            details = "\n".join(error.toString() for error in self._quick_view.errors())
             raise RuntimeError(f"Qt Quick 3D scene is not ready. {details}")
         return root
 
     def _handle_status(self, status: QQuickWidget.Status) -> None:
         if status == QQuickWidget.Status.Error:
-            details = "\\n".join(error.toString() for error in self._quick_view.errors())
+            details = "\n".join(error.toString() for error in self._quick_view.errors())
             self._error_label.setText(f"Не удалось загрузить 3D-сцену: {details}")
             self._error_label.show()
         elif status == QQuickWidget.Status.Ready:
             root = self._quick_view.rootObject()
-            if root is not None:
+            if root is not None and not getattr(self, "_signal_connected", False):
                 root.speakerActivated.connect(self.speaker_selected)
+                self._signal_connected = True
             self._error_label.hide()
