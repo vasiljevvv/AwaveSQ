@@ -54,6 +54,21 @@ def test_auto_level_reduces_playback_if_recording_peak_exceeds_headroom_limit():
     assert result.channels[0].headroom_db > 6.0
 
 
+def test_auto_level_enforces_configured_minimum_headroom_not_only_peak_ceiling():
+    calls = []
+
+    def probe(channel, level):
+        calls.append(level)
+        amplitude = 0.4 if level == -30.0 else 0.25
+        return _measurement(amplitude=amplitude, passed=True)
+
+    result = AutoLevelSetup(minimum_headroom_db=12.0).execute((0,), probe)
+
+    assert calls == [-30.0, -36.0]
+    assert result.passed
+    assert result.channels[0].headroom_db >= 12.0
+
+
 def test_auto_level_fails_closed_when_snr_cannot_be_met_at_safe_maximum():
     def probe(channel, level):
         return _measurement(amplitude=0.01, passed=False)
