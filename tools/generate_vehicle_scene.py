@@ -265,6 +265,24 @@ def build_body():
             arch.name = "Satin wheel arch surround"
             finish(arch, TRIM)
 
+    # Door shut-lines, handles and lower sill accents add production-car detail.
+    for side in (-1, 1):
+        for x0, x1, z0, z1 in ((0.43, -0.02, 1.105, 1.105), (-0.10, -0.91, 1.105, 1.105)):
+            beam("Door beltline character crease",
+                 (x0, side * 0.914, z0), (x1, side * 0.914, z1), 0.012, ACCENT)
+        for x in (0.18, -0.54):
+            cube("Flush door handle", (x, side * 0.925, 1.075), (0.19, 0.025, 0.035), ACCENT, 0.016)
+        beam("Lower sculpted rocker trim",
+             (0.95, side * 0.91, 0.49), (-1.50, side * 0.88, 0.49), 0.035, TRIM)
+        # Thin window surrounds visually separate glass from the painted pillars.
+        beam("Front window upper surround",
+             (0.42, side * 0.748, 1.545), (-0.02, side * 0.748, 1.545), 0.012, TRIM)
+        beam("Rear window upper surround",
+             (-0.10, side * 0.748, 1.545), (-0.91, side * 0.748, 1.545), 0.012, TRIM)
+        # Roof rails follow the roof taper rather than using floating rectangular bars.
+        beam("Roof rail",
+             (0.34, side * 0.59, 1.665), (-0.82, side * 0.59, 1.615), 0.018, ACCENT)
+
     # Front/rear fascias, light signatures and grille.
     cube("Front grille", (2.205, 0, 0.78), (0.035, 1.08, 0.27), TRIM, 0.07)
     cube("Front lower intake", (2.22, 0, 0.55), (0.04, 1.25, 0.12), TRIM, 0.04)
