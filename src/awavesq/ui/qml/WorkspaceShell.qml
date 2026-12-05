@@ -77,8 +77,6 @@ Item {
                     }
                 }
 
-                Item { width: 1; height: 1; Layout.fillHeight: true }
-
                 Rectangle { width: parent.width; height: 1; color: theme.border }
                 Text { text: "СИСТЕМА"; color: theme.textMuted; font.pixelSize: 9; font.weight: Font.DemiBold; font.letterSpacing: 1 }
                 Text { text: "Awave A10D  ·  до 8 каналов"; color: theme.textSecondary; font.pixelSize: 10 }
