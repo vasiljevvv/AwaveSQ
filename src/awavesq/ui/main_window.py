@@ -3087,11 +3087,11 @@ class VehicleLayout(QWidget):
         self._selected_callback = selected_callback
         self._rows = ()
         self._selected_slot = None
-        self._yaw = -24.0
-        self._pitch = 24.0
+        self._yaw = -48.0
+        self._pitch = 14.0
         self._zoom = 1.0
         self._drag_origin = None
-        self.setMinimumHeight(350)
+        self.setMinimumHeight(470)
         self.setMinimumWidth(420)
         self.setMouseTracking(True)
         self.setToolTip(
@@ -3110,7 +3110,7 @@ class VehicleLayout(QWidget):
         self.update()
 
     def reset_view(self):
-        self._yaw, self._pitch, self._zoom = -24.0, 24.0, 1.0
+        self._yaw, self._pitch, self._zoom = -48.0, 14.0, 1.0
         self.update()
 
     def _row_for(self, position, side):
@@ -3121,7 +3121,7 @@ class VehicleLayout(QWidget):
         x, y, z = point
         # Normalize the procedural shell to UNI-S proportions (about
         # 4539 x 1865 x 1680 mm) while retaining the cabin anchor coordinates.
-        x *= 0.90
+        x *= 0.82
         y *= 1.11
         z *= 1.25
         yaw = math.radians(self._yaw)
@@ -3132,7 +3132,7 @@ class VehicleLayout(QWidget):
         rz = z
         py = ry * math.cos(pitch) - rz * math.sin(pitch)
         depth = 8.8 + ry * math.sin(pitch) + rz * math.cos(pitch)
-        focal = min(self.width(), self.height()) * 1.85 * self._zoom
+        focal = min(self.width(), self.height()) * 2.55 * self._zoom
         perspective = focal / max(3.2, depth)
         return (
             self.width() * 0.5 + rx * perspective,
@@ -3511,7 +3511,7 @@ class SystemConfigurationDialog(QDialog):
         super().__init__(parent)
         apply_dark_theme(self)
         self.setWindowTitle("Конфигурация автомобильной аудиосистемы")
-        self.resize(1120, 760)
+        self.resize(1360, 900)
         self.configuration = None
         self.target_curve = None
         root = QVBoxLayout(self)
