@@ -85,6 +85,7 @@ def test_dsp_workspace_shows_project_speakers_and_channel_usage(application) -> 
     assert page is not None
     assert window.dsp_configuration_table.rowCount() == 2
     assert window.dsp_configuration_table.item(0, 0).text() == "Front left midbass"
+    assert window.dsp_configuration_table.item(0, 1).text() == "midbass"
     assert window.dsp_configuration_table.item(0, 3).text() == "ch3"
     assert window.dsp_configuration_rows[2].enabled.isChecked()
     assert window.dsp_configuration_rows[3].enabled.isChecked()
@@ -106,6 +107,7 @@ def test_configuration_editor_restores_existing_routing_and_target(application) 
                 and row.side is SpeakerSide.LEFT)
     assert left.enabled.isChecked()
     assert left.channel1.value() == 3
+    assert left.speaker_type.currentText() == "midbass"
     assert left.hpf_enabled.isChecked()
     assert left.hpf.value() == 70.0
     assert left.speaker_id == configuration.speakers[0].speaker_id
