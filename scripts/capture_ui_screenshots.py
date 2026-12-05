@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import os
 from pathlib import Path
+import time
 from uuid import uuid4
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -171,6 +172,21 @@ def main() -> int:
         vehicle_dialog.resize(1500, 960)
         vehicle_dialog.show()
         QApplication.processEvents()
+        packaged_vehicle = (
+            Path(__file__).resolve().parents[1]
+            / "src" / "awavesq" / "assets" / "vehicle" / "awavesq_suv.glb"
+        )
+        if packaged_vehicle.is_file():
+            deadline = time.monotonic() + 25.0
+            while vehicle_dialog.vehicle.load_status == "loading" and time.monotonic() < deadline:
+                QApplication.processEvents()
+                time.sleep(0.05)
+            if vehicle_dialog.vehicle.load_status != "success":
+                raise RuntimeError(
+                    "The prepared SUV GLB did not load in Qt Quick 3D: "
+                    f"{vehicle_dialog.vehicle.load_error}"
+                )
+            print("Qt Quick 3D RuntimeLoader accepted the prepared SUV GLB.")
         capture(vehicle_dialog, args.output_dir / "06-vehicle-speaker-map.png")
         vehicle_dialog.close()
 
