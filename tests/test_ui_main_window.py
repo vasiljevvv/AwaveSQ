@@ -1276,24 +1276,22 @@ def test_system_configuration_dialog_builds_vehicle_topology_and_target(applicat
     dialog.close()
 
 
-def test_vehicle_model_selects_speaker_zones_with_mouse(application):
+def test_ready_vehicle_model_view_selects_speaker_zones_and_controls_camera(application):
     dialog = SystemConfigurationDialog()
-    dialog.resize(1280, 900)
-    dialog.vehicle.resize(900, 420)
-    dialog.vehicle.show()
     application.processEvents()
 
-    x, y = dialog.vehicle._slot_point(SpeakerPosition.FRONT_DOOR, SpeakerSide.LEFT)
-    QTest.mouseClick(dialog.vehicle, Qt.MouseButton.LeftButton, pos=QPoint(round(x), round(y)))
-
+    dialog._select_vehicle_slot("front_door_left")
     assert dialog._table.currentRow() == 2
-    assert dialog.vehicle._selected_slot == (SpeakerPosition.FRONT_DOOR, SpeakerSide.LEFT)
-    initial_zoom = dialog.vehicle._zoom
+    root = dialog.vehicle._require_root_object()
+    assert root.property("selectedSpeakerId") == "front_door_left"
+
+    initial_zoom = root.property("zoomFactor")
     dialog.vehicle.zoom_by(1.15)
-    assert dialog.vehicle._zoom > initial_zoom
+    assert root.property("zoomFactor") > initial_zoom
     dialog.vehicle.reset_view()
-    assert dialog.vehicle._zoom == 1.0
-    assert dialog.vehicle._yaw == -48.0
+    assert root.property("zoomFactor") == 1.0
+    assert root.property("cameraYaw") == 42.0
+    assert root.property("cameraPitch") == 23.0
     dialog.close()
 
 
