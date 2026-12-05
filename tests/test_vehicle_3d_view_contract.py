@@ -35,7 +35,7 @@ def test_qml_design_tokens_define_the_dark_visual_system() -> None:
         "space4",
         "radiusMedium",
     ):
-        assert f"property" in source and token in source
+        assert "property" in source and token in source
 
 
 def test_vehicle_view_does_not_fake_a_vehicle_when_asset_is_missing() -> None:
