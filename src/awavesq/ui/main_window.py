@@ -73,16 +73,16 @@ from awavesq.ui.measurement_task import MeasurementTask
 from awavesq.ui.components.frequency_response_plot import FrequencyResponsePlot, FrequencyTrace
 from awavesq.ui.components.xy_plot import XYPlot, XYTrace
 from awavesq.ui.theme import apply_dark_theme
-from awavesq.ui.vehicle_3d_view import Vehicle3DView
+from awavesq.ui.vehicle_2d_view import Vehicle2DView
 
 _VEHICLE_SPEAKER_ANCHORS = (
-    ("front_pillar_left", (-0.78, 0.88, -1.35)),
-    ("front_pillar_right", (0.78, 0.88, -1.35)),
-    ("front_door_left", (-1.02, 0.48, -0.48)),
-    ("front_door_right", (1.02, 0.48, -0.48)),
-    ("rear_door_left", (-1.02, 0.48, 0.66)),
-    ("rear_door_right", (1.02, 0.48, 0.66)),
-    ("trunk_subwoofer", (0.0, 0.42, 1.55)),
+    ("front_pillar_left", (0.285, 0.245)),
+    ("front_pillar_right", (0.715, 0.245)),
+    ("front_door_left", (0.225, 0.405)),
+    ("front_door_right", (0.775, 0.405)),
+    ("rear_door_left", (0.225, 0.585)),
+    ("rear_door_right", (0.775, 0.585)),
+    ("trunk_subwoofer", (0.500, 0.835)),
 )
 
 _VEHICLE_SLOT_LOOKUP = {
@@ -2365,18 +2365,14 @@ class AwaveSQMainWindow(QMainWindow):
                     control.setValue(crossover.frequency_hz)
                     alignment.setCurrentIndex(alignment.findData(crossover.alignment))
                     slope.setCurrentIndex(slope.findData(crossover.slope_db_oct))
-        vehicle = Vehicle3DView(page)
+        vehicle = Vehicle2DView(page)
         vehicle.setMinimumHeight(390)
         vehicle.set_speaker_anchors(_VEHICLE_SPEAKER_ANCHORS)
+        vehicle.set_rows(rows)
         vehicle.speaker_selected.connect(
             lambda speaker_id: self._select_dsp_speaker(*_VEHICLE_SLOT_LOOKUP[speaker_id])
             if speaker_id in _VEHICLE_SLOT_LOOKUP else None
         )
-        default_model = (
-            Path(__file__).resolve().parents[1] / "assets" / "vehicle" / "awavesq_suv.glb"
-        )
-        if default_model.is_file():
-            vehicle.set_vehicle_model(default_model)
         root.addWidget(vehicle, 1)
 
         summary = QLabel(
@@ -3436,18 +3432,15 @@ class SystemConfigurationDialog(QDialog):
         top.addWidget(self.channel_count)
         top.addStretch(1)
         root.addLayout(top)
-        self.vehicle = Vehicle3DView(self)
+        self.vehicle = Vehicle2DView(self)
         self.vehicle.speaker_selected.connect(self._select_vehicle_slot)
         self.vehicle.set_speaker_anchors(_VEHICLE_SPEAKER_ANCHORS)
         vehicle_header = QHBoxLayout()
-        vehicle_header.addWidget(QLabel("ГОТОВАЯ 3D-МОДЕЛЬ SUV"))
+        vehicle_header.addWidget(QLabel("КАРТА ДИНАМИКОВ · SUV"))
         vehicle_header.addStretch(1)
-        self.vehicle_model_status = QLabel("Модель не загружена")
-        self.vehicle_model_status.setObjectName("muted")
-        vehicle_header.addWidget(self.vehicle_model_status)
-        load_model = QPushButton("Загрузить GLB…")
-        load_model.clicked.connect(self._browse_vehicle_model)
-        vehicle_header.addWidget(load_model)
+        vehicle_map_status = QLabel("Интерактивная схема · вид сверху")
+        vehicle_map_status.setObjectName("muted")
+        vehicle_header.addWidget(vehicle_map_status)
         zoom_out = QPushButton("−")
         zoom_out.setToolTip("Уменьшить масштаб")
         zoom_out.clicked.connect(lambda: self.vehicle.zoom_by(1.0 / 1.15))
@@ -3461,12 +3454,6 @@ class SystemConfigurationDialog(QDialog):
         vehicle_header.addWidget(reset_view)
         root.addLayout(vehicle_header)
         root.addWidget(self.vehicle, 1)
-        default_model = (
-            Path(__file__).resolve().parents[1] / "assets" / "vehicle" / "awavesq_suv.glb"
-        )
-        if default_model.is_file():
-            self.vehicle.set_vehicle_model(default_model)
-            self.vehicle_model_status.setText(f"Модель: {default_model.name}")
         root.addWidget(QLabel(
             "Отметьте используемые динамики, назначьте выходы DSP. "
             "HPF и LPF ниже описывают акустические границы, а не цифровые фильтры."
@@ -3514,7 +3501,7 @@ class SystemConfigurationDialog(QDialog):
         # one focused menu opened by clicking the corresponding speaker.
         table.hide()
         self.speaker_selection_hint = QLabel(
-            "Нажмите на динамик в модели автомобиля, чтобы открыть его меню. "
+            "Нажмите на маркер динамика на схеме автомобиля, чтобы открыть его меню. "
             "Назначение ch1, ch2 и акустические параметры находятся в одном окне."
         )
         self.speaker_selection_hint.setObjectName("muted")
@@ -3602,21 +3589,6 @@ class SystemConfigurationDialog(QDialog):
         if slot is not None:
             self._select_position(*slot)
 
-    def _browse_vehicle_model(self):
-        filename, _ = QFileDialog.getOpenFileName(
-            self, "Загрузить готовую модель автомобиля", "",
-            "3D-модели glTF (*.glb *.gltf)",
-        )
-        if not filename:
-            return
-        try:
-            self.vehicle.set_vehicle_model(filename)
-        except (OSError, ValueError, RuntimeError) as error:
-            QMessageBox.warning(self, "Не удалось загрузить модель", str(error))
-            self.vehicle_model_status.setText("Ошибка загрузки модели")
-            return
-        self.vehicle_model_status.setText(f"Модель: {Path(filename).name}")
-
     def _select_position(self, position, side):
         row = next(
             (item for item in self.rows if item.position is position and item.side is side),
@@ -3660,7 +3632,7 @@ class SystemConfigurationDialog(QDialog):
         self.speaker_selection_hint.setText(
             f"Настроено динамиков: {len(active)} из {len(self.rows)} · "
             f"Назначено выходов DSP: {assigned}. "
-            "Нажмите на другой динамик, чтобы открыть его параметры."
+            "Нажмите на другой маркер, чтобы открыть его параметры."
         )
 
     def _browse_target_curve(self):
