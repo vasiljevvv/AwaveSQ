@@ -1266,3 +1266,33 @@ def test_backend_playback_callback_counts_dropped_timing_blocks(
     assert playback.diagnostics.underrun_blocks == 129
     assert playback.diagnostics.dropped_timing_blocks == 2
     playback.close()
+
+
+def test_playback_start_preserves_primary_error_when_cleanup_fails() -> None:
+    class CloseFailingStream(FakeStream):
+        def close(self) -> None:
+            self.closed = True
+            raise RuntimeError("secondary close failure")
+
+    raw = CloseFailingStream()
+    raw.start_error = OSError("primary DAC start failure")
+    stream = _PlaybackStream(
+        raw,
+        2,
+        queue.Queue(maxsize=128),
+        queue.Queue(maxsize=128),
+        {
+            "dropped_input_blocks": 0,
+            "dropped_input_frames": 0,
+            "underrun_blocks": 0,
+            "underrun_frames": 0,
+            "dropped_timing_blocks": 0,
+        },
+    )
+    assert stream.write(np.ones((2, 2), dtype=np.float32)) == 0
+
+    with pytest.raises(OSError, match="primary DAC start failure") as error:
+        stream.start()
+
+    assert raw.closed
+    assert any("secondary close failure" in note for note in getattr(error.value, "__notes__", []))
