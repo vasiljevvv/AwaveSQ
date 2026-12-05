@@ -1,0 +1,1 @@
+Temporary validation mirror for the final USB capture channel mapping test. Product implementation remains in PR #2.
