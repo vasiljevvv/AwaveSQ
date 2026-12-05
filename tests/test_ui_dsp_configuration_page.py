@@ -23,7 +23,7 @@ from awavesq.domain.system_configuration import (
     VehicleSpeaker,
 )
 from awavesq.infrastructure.project_storage import ProjectArchiveStorage
-from awavesq.ui.main_window import AwaveSQMainWindow, SystemConfigurationDialog, VehicleLayout
+from awavesq.ui.main_window import AwaveSQMainWindow, SystemConfigurationDialog
 
 
 @pytest.fixture
