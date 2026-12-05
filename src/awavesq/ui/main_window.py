@@ -3867,10 +3867,15 @@ class SystemConfigurationDialog(QDialog):
         editor = SpeakerEditorDialog(
             row, self.channel_count.value(), occupied, parent=self
         )
-        if editor.exec() == QDialog.DialogCode.Accepted:
+        # QDialog.open() keeps the editor modal without blocking the Qt event loop.
+        # This is essential for responsive speaker selection and automated UI tests.
+        def apply_editor_changes():
             editor.apply_to_row()
             self.vehicle.set_rows(self.rows)
             self._update_speaker_selection_hint()
+
+        editor.accepted.connect(apply_editor_changes)
+        editor.open()
 
     def _update_speaker_selection_hint(self):
         active = [row for row in self.rows if row.enabled.isChecked()]
