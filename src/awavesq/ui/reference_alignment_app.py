@@ -4,11 +4,12 @@ from __future__ import annotations
 from concurrent.futures import CancelledError
 from dataclasses import dataclass
 import csv
+import json
 from pathlib import Path
 from uuid import uuid4
 
 import numpy as np
-from PySide6.QtCore import QObject, QRunnable, Qt, QThreadPool, Signal
+from PySide6.QtCore import QObject, QRunnable, QSettings, Qt, QThreadPool, Signal
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QComboBox,
@@ -196,12 +197,18 @@ class ReferenceAlignmentWindow(QMainWindow):
         self._result: ReferenceAlignmentResult | None = None
         self._busy = False
         self._pool = QThreadPool.globalInstance()
+        self._settings = QSettings("AwaveSQ", "AwaveAlign")
 
         self.setWindowTitle("Awave Align — фазовое и временное выравнивание")
         self.setMinimumSize(1180, 760)
         self.resize(1440, 900)
         self._build_ui()
         apply_dark_theme(self)
+        self._restore_profile()
+        self.microphone_combo.currentIndexChanged.connect(self._save_profile)
+        self.output_combo.currentIndexChanged.connect(self._save_profile)
+        self.reference_delay_spin.valueChanged.connect(self._save_profile)
+        self.reference_phase_spin.valueChanged.connect(self._save_profile)
         self._refresh_devices()
 
     def closeEvent(self, event) -> None:
