@@ -175,3 +175,27 @@ def test_measurement_session_cleanup_preserves_primary_error_and_can_retry() -> 
     assert microphone.stream.closed
     assert output.stream.close_calls == 2
     assert microphone.stream.close_calls == 2
+
+
+def test_playback_open_error_is_preserved_when_capture_cleanup_fails() -> None:
+    class CloseFailingStream(FakeStream):
+        def close(self) -> None:
+            raise OSError("secondary microphone close failure")
+
+    microphone = FakeMicrophonePort()
+    microphone.stream = CloseFailingStream()
+    use_case = OpenMeasurementAudioSession(
+        microphone, FakeOutputPort(fail_open=True)
+    )
+
+    with pytest.raises(RuntimeError, match="playback open failed") as error:
+        use_case.execute(
+            microphone_id="usb:mic",
+            output_id="out:dsp",
+            sample_rate_hz=48_000,
+        )
+
+    assert any(
+        "secondary microphone close failure" in note
+        for note in getattr(error.value, "__notes__", [])
+    )
