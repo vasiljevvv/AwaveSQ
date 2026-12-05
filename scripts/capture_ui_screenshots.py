@@ -1,8 +1,9 @@
 """Capture deterministic screenshots of the real AwaveSQ desktop UI.
 
-The Windows CI runner uses Qt's offscreen platform. Both the production PySide6
-workspace and the separate QML visual prototype are captured from their actual
-Qt widgets; screenshots are not hand-drawn mockups.
+The Qt smoke tests use the offscreen platform. Screenshot capture overrides that
+with the native Windows platform so Qt Quick 3D can create a graphics context.
+Both the production PySide6 workspace and the separate QML prototype are captured
+from their actual Qt widgets; screenshots are not hand-drawn mockups.
 """
 from __future__ import annotations
 
