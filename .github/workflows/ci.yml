@@ -118,10 +118,17 @@ jobs:
           $donor = Get-Item "artifacts/donor/tevy_mid_size_suv_v1_lod0.glb"
           if ($donor.Length -lt 100000) { throw "Downloaded donor GLB is unexpectedly small." }
           Get-Item $donor.FullName | Format-Table Name, Length
+      - name: Decode Meshopt-compressed donor GLB
+        shell: pwsh
+        run: |
+          npm exec --yes --package=@gltf-transform/cli -- gltf-transform copy artifacts/donor/tevy_mid_size_suv_v1_lod0.glb artifacts/donor/tevy_mid_size_suv_v1_decoded.glb
+          if ($LASTEXITCODE -ne 0) { throw "Could not decode Meshopt-compressed donor GLB." }
+          $decoded = Get-Item "artifacts/donor/tevy_mid_size_suv_v1_decoded.glb"
+          if ($decoded.Length -lt 100000) { throw "Decoded donor GLB is unexpectedly small." }
       - name: Inspect and render donor in Blender
         shell: pwsh
         run: |
-          & $env:BLENDER_EXE --background --python tools/inspect_vehicle_donor.py -- --input artifacts/donor/tevy_mid_size_suv_v1_lod0.glb --output-dir artifacts/donor
+          & $env:BLENDER_EXE --background --python tools/inspect_vehicle_donor.py -- --input artifacts/donor/tevy_mid_size_suv_v1_decoded.glb --output-dir artifacts/donor
           if ($LASTEXITCODE -ne 0) { throw "Donor model inspection or rendering failed." }
           Get-ChildItem "artifacts/donor" | Format-Table Name, Length
       - name: Upload donor inspection
