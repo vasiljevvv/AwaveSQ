@@ -3344,7 +3344,7 @@ class VehicleLayout(QWidget):
             channel = ""
             if active and row is not None:
                 channels = [str(row.channel1.value())]
-                if row.speaker_type.currentData() is SpeakerType.SUBWOOFER and row.channel2_enabled.isChecked():
+                if row.speaker_type.currentData() == SpeakerType.SUBWOOFER and row.channel2_enabled.isChecked():
                     channels.append(str(row.channel2.value()))
                 channel = " / ".join(f"ch{item}" for item in channels)
             radius = 13 if selected else 10
@@ -3460,7 +3460,7 @@ class SpeakerRow:
 
     def _sync(self):
         active = self.enabled.isChecked()
-        sub = SpeakerType(self.speaker_type.currentData()) is SpeakerType.SUBWOOFER
+        sub = SpeakerType(self.speaker_type.currentData()) == SpeakerType.SUBWOOFER
         self.speaker_type.setEnabled(active)
         self.channel1.setEnabled(active)
         self.channel2_enabled.setVisible(sub)
@@ -3481,7 +3481,7 @@ class SpeakerRow:
             return None
         kind = SpeakerType(self.speaker_type.currentData())
         channels = (self.channel1.value(),)
-        if kind is SpeakerType.SUBWOOFER and self.channel2_enabled.isChecked():
+        if kind == SpeakerType.SUBWOOFER and self.channel2_enabled.isChecked():
             channels = (self.channel1.value(), self.channel2.value())
 
         def crossover(enabled, crossover_kind, frequency, alignment, slope):
@@ -3641,7 +3641,7 @@ class SpeakerEditorDialog(QDialog):
 
     def _sync(self, *_args):
         active = self.enabled.isChecked()
-        subwoofer = self.speaker_type.currentData() is SpeakerType.SUBWOOFER
+        subwoofer = self.speaker_type.currentData() == SpeakerType.SUBWOOFER
         self.speaker_type.setEnabled(active)
         self.channel1.setEnabled(active)
         self.channel2_enabled.setVisible(subwoofer)
@@ -3658,7 +3658,7 @@ class SpeakerEditorDialog(QDialog):
 
     def _accept(self):
         channels = [self.channel1.currentData()]
-        if self.speaker_type.currentData() is SpeakerType.SUBWOOFER and self.channel2_enabled.isChecked():
+        if self.speaker_type.currentData() == SpeakerType.SUBWOOFER and self.channel2_enabled.isChecked():
             channels.append(self.channel2.currentData())
         if len(channels) != len(set(channels)):
             QMessageBox.warning(self, "Назначение каналов", "Основной и второй выходы должны отличаться.")
@@ -3862,7 +3862,7 @@ class SystemConfigurationDialog(QDialog):
             if other is not row and other.enabled.isChecked()
             for channel in (
                 (other.channel1.value(), other.channel2.value())
-                if other.speaker_type.currentData() is SpeakerType.SUBWOOFER
+                if other.speaker_type.currentData() == SpeakerType.SUBWOOFER
                    and other.channel2_enabled.isChecked()
                 else (other.channel1.value(),)
             )
@@ -3883,7 +3883,7 @@ class SystemConfigurationDialog(QDialog):
     def _update_speaker_selection_hint(self):
         active = [row for row in self.rows if row.enabled.isChecked()]
         assigned = sum(
-            2 if row.speaker_type.currentData() is SpeakerType.SUBWOOFER
+            2 if row.speaker_type.currentData() == SpeakerType.SUBWOOFER
                and row.channel2_enabled.isChecked() else 1
             for row in active
         )
