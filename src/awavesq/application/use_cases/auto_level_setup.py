@@ -147,7 +147,13 @@ class AutoLevelSetup:
                 headroom = -peak_dbfs
                 snr = measurement.noise
                 snr_passed = bool(snr.passed)
-                if peak_dbfs > self.maximum_recording_peak_dbfs:
+                # Enforce both independent safety limits. A caller may request
+                # more headroom than the absolute peak ceiling implies.
+                safe_peak_limit_dbfs = min(
+                    self.maximum_recording_peak_dbfs,
+                    -self.minimum_headroom_db,
+                )
+                if peak_dbfs > safe_peak_limit_dbfs:
                     next_level = level - self.step_db
                 elif not snr_passed or (
                     peak_dbfs < self.target_peak_dbfs - 3.0
