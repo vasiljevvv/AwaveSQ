@@ -177,7 +177,7 @@ class RunSweepAcquisition:
         def read_capture_block(*, playback_started: bool = False):
             try:
                 return session.capture_stream.read_block(capture_timeout_seconds)
-            except TimeoutError:
+            except Exception:
                 check_cancelled(playback_started=playback_started)
                 raise
 
