@@ -42,6 +42,16 @@ class Vehicle3DView(QWidget):
     def quick_view(self) -> QQuickWidget:
         return self._quick_view
 
+    @property
+    def load_status(self) -> str:
+        root = self._quick_view.rootObject()
+        return str(root.property("vehicleLoadStatus")) if root is not None else "scene-error"
+
+    @property
+    def load_error(self) -> str:
+        root = self._quick_view.rootObject()
+        return str(root.property("vehicleLoadError")) if root is not None else "QML scene is unavailable"
+
     def set_vehicle_model(self, model_path: str | Path) -> None:
         """Load a local, ready-made GLB/GLTF asset."""
         path = Path(model_path).expanduser().resolve()
