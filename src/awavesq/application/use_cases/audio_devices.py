@@ -28,14 +28,27 @@ class MeasurementAudioSession:
     _closed: bool = False
 
     def close(self) -> None:
-        """Close both streams even if releasing one endpoint raises an error."""
+        """Close both streams and allow retry if either endpoint fails to release."""
         if self._closed:
             return
-        self._closed = True
+        primary_error: Exception | None = None
         try:
             self.playback_stream.close()
-        finally:
+        except Exception as exc:
+            primary_error = exc
+        try:
             self.capture_stream.close()
+        except Exception as cleanup_error:
+            if primary_error is None:
+                primary_error = cleanup_error
+            elif hasattr(primary_error, "add_note"):
+                primary_error.add_note(
+                    f"Capture stream cleanup also failed: "
+                    f"{type(cleanup_error).__name__}: {cleanup_error}"
+                )
+        if primary_error is not None:
+            raise primary_error
+        self._closed = True
 
     def __enter__(self) -> MeasurementAudioSession:
         if self._closed:
