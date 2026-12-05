@@ -40,7 +40,7 @@ The generated binary is a build artifact and is not committed by default. This k
 
 ## Current prototype boundary
 
-The QML scene contract, Python widget adapter, Blender generator, and static generator-contract tests are present in this branch. The generated GLB has not yet been rendered or visually validated, and the scene is not yet integrated into the production DSP dialog. The model must not be presented as an exact OEM UNI-S reconstruction.
+The QML scene contract, Python widget adapter, Blender generator, and static generator-contract tests are present in this branch. The first generated GLB has now been rendered and visually inspected. It is a recognizable but still primitive, blocky concept model; it does not yet meet the intended visual quality for the production interface. The scene is not yet integrated into the production DSP dialog. The model must not be presented as an exact OEM UNI-S reconstruction.
 
 
 ### Headless Windows asset validation
