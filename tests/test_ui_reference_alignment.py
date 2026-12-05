@@ -11,6 +11,7 @@ pytest.importorskip("PySide6")
 
 import numpy as np
 from PySide6.QtWidgets import QApplication
+from PySide6.QtCore import QSettings
 from PySide6.QtTest import QTest
 
 from awavesq.application.ports.audio import AudioOutputDescriptor, UsbMicrophoneDescriptor
@@ -55,6 +56,9 @@ def application():
     app = QApplication.instance()
     if app is None:
         app = QApplication([])
+    settings = QSettings("AwaveSQ", "AwaveAlign")
+    settings.clear()
+    settings.sync()
     return app
 
 
@@ -155,3 +159,20 @@ def test_uni_s_preset_builds_connected_phase_reference_chain(application) -> Non
     assert subwoofer.phase_reference_id == left_r6.speaker_id
     assert (subwoofer.low_hz, subwoofer.high_hz) == (60.0, 85.0)
     window.close()
+
+
+
+def test_speaker_profile_is_restored_on_next_launch(application) -> None:
+    backend = _FakeAudioBackend()
+    first = ReferenceAlignmentWindow(backend, backend)
+    _wait_for_idle(application, first)
+    first._load_uni_s_preset()
+    first.close()
+
+    second = ReferenceAlignmentWindow(backend, backend)
+    _wait_for_idle(application, second)
+
+    assert len(second._speakers) == 4
+    assert second._speakers[0].name == "CDT ES-02A · левый"
+    assert second._speakers[3].name == "Recoil PW10D2 · сабвуфер"
+    second.close()
