@@ -75,6 +75,26 @@ from awavesq.ui.components.xy_plot import XYPlot, XYTrace
 from awavesq.ui.theme import apply_dark_theme
 from awavesq.ui.vehicle_3d_view import Vehicle3DView
 
+_VEHICLE_SPEAKER_ANCHORS = (
+    ("front_pillar_left", (-0.78, 0.88, -1.35)),
+    ("front_pillar_right", (0.78, 0.88, -1.35)),
+    ("front_door_left", (-1.02, 0.48, -0.48)),
+    ("front_door_right", (1.02, 0.48, -0.48)),
+    ("rear_door_left", (-1.02, 0.48, 0.66)),
+    ("rear_door_right", (1.02, 0.48, 0.66)),
+    ("trunk_subwoofer", (0.0, 0.42, 1.55)),
+)
+
+_VEHICLE_SLOT_LOOKUP = {
+    "front_pillar_left": (SpeakerPosition.FRONT_PILLAR, SpeakerSide.LEFT),
+    "front_pillar_right": (SpeakerPosition.FRONT_PILLAR, SpeakerSide.RIGHT),
+    "front_door_left": (SpeakerPosition.FRONT_DOOR, SpeakerSide.LEFT),
+    "front_door_right": (SpeakerPosition.FRONT_DOOR, SpeakerSide.RIGHT),
+    "rear_door_left": (SpeakerPosition.REAR_DOOR, SpeakerSide.LEFT),
+    "rear_door_right": (SpeakerPosition.REAR_DOOR, SpeakerSide.RIGHT),
+    "trunk_subwoofer": (SpeakerPosition.TRUNK, SpeakerSide.CENTER),
+}
+
 
 def _phase_plot_valid_mask(phase_degrees: np.ndarray, valid_mask: np.ndarray) -> np.ndarray:
     """Preserve unwrapped phase samples while excluding non-finite values."""
@@ -2345,9 +2365,18 @@ class AwaveSQMainWindow(QMainWindow):
                     control.setValue(crossover.frequency_hz)
                     alignment.setCurrentIndex(alignment.findData(crossover.alignment))
                     slope.setCurrentIndex(slope.findData(crossover.slope_db_oct))
-        vehicle = VehicleLayout(lambda position, side: self._select_dsp_speaker(position, side))
+        vehicle = Vehicle3DView(page)
         vehicle.setMinimumHeight(390)
-        vehicle.set_rows(rows)
+        vehicle.set_speaker_anchors(_VEHICLE_SPEAKER_ANCHORS)
+        vehicle.speaker_selected.connect(
+            lambda speaker_id: self._select_dsp_speaker(*_VEHICLE_SLOT_LOOKUP[speaker_id])
+            if speaker_id in _VEHICLE_SLOT_LOOKUP else None
+        )
+        default_model = (
+            Path(__file__).resolve().parents[1] / "assets" / "vehicle" / "awavesq_suv.glb"
+        )
+        if default_model.is_file():
+            vehicle.set_vehicle_model(default_model)
         root.addWidget(vehicle, 1)
 
         summary = QLabel(
@@ -3409,15 +3438,7 @@ class SystemConfigurationDialog(QDialog):
         root.addLayout(top)
         self.vehicle = Vehicle3DView(self)
         self.vehicle.speaker_selected.connect(self._select_vehicle_slot)
-        self.vehicle.set_speaker_anchors((
-            ("front_pillar_left", (-0.78, 0.88, -1.35)),
-            ("front_pillar_right", (0.78, 0.88, -1.35)),
-            ("front_door_left", (-1.02, 0.48, -0.48)),
-            ("front_door_right", (1.02, 0.48, -0.48)),
-            ("rear_door_left", (-1.02, 0.48, 0.66)),
-            ("rear_door_right", (1.02, 0.48, 0.66)),
-            ("trunk_subwoofer", (0.0, 0.42, 1.55)),
-        ))
+        self.vehicle.set_speaker_anchors(_VEHICLE_SPEAKER_ANCHORS)
         vehicle_header = QHBoxLayout()
         vehicle_header.addWidget(QLabel("ГОТОВАЯ 3D-МОДЕЛЬ SUV"))
         vehicle_header.addStretch(1)
@@ -3570,27 +3591,14 @@ class SystemConfigurationDialog(QDialog):
 
     @staticmethod
     def _vehicle_slot_id(position, side):
-        return {
-            (SpeakerPosition.FRONT_PILLAR, SpeakerSide.LEFT): "front_pillar_left",
-            (SpeakerPosition.FRONT_PILLAR, SpeakerSide.RIGHT): "front_pillar_right",
-            (SpeakerPosition.FRONT_DOOR, SpeakerSide.LEFT): "front_door_left",
-            (SpeakerPosition.FRONT_DOOR, SpeakerSide.RIGHT): "front_door_right",
-            (SpeakerPosition.REAR_DOOR, SpeakerSide.LEFT): "rear_door_left",
-            (SpeakerPosition.REAR_DOOR, SpeakerSide.RIGHT): "rear_door_right",
-            (SpeakerPosition.TRUNK, SpeakerSide.CENTER): "trunk_subwoofer",
-        }.get((position, side), "")
+        return next(
+            (speaker_id for speaker_id, slot in _VEHICLE_SLOT_LOOKUP.items()
+             if slot == (position, side)),
+            "",
+        )
 
     def _select_vehicle_slot(self, speaker_id):
-        slots = {
-            "front_pillar_left": (SpeakerPosition.FRONT_PILLAR, SpeakerSide.LEFT),
-            "front_pillar_right": (SpeakerPosition.FRONT_PILLAR, SpeakerSide.RIGHT),
-            "front_door_left": (SpeakerPosition.FRONT_DOOR, SpeakerSide.LEFT),
-            "front_door_right": (SpeakerPosition.FRONT_DOOR, SpeakerSide.RIGHT),
-            "rear_door_left": (SpeakerPosition.REAR_DOOR, SpeakerSide.LEFT),
-            "rear_door_right": (SpeakerPosition.REAR_DOOR, SpeakerSide.RIGHT),
-            "trunk_subwoofer": (SpeakerPosition.TRUNK, SpeakerSide.CENTER),
-        }
-        slot = slots.get(speaker_id)
+        slot = _VEHICLE_SLOT_LOOKUP.get(speaker_id)
         if slot is not None:
             self._select_position(*slot)
 
