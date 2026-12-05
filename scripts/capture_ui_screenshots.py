@@ -102,10 +102,11 @@ def assert_vehicle_view_is_rendered(view) -> None:
 
 def capture_vehicle_dialog(window, destination: Path) -> None:
     """Capture the dialog and composite the explicit Qt Quick framebuffer."""
-    wait_for_quick_frames(window.vehicle)
+    framebuffer, colors = wait_for_quick_render(window.vehicle)
+    if colors < 16:
+        raise RuntimeError(f"Vehicle framebuffer is blank ({colors} sampled colors).")
     QApplication.processEvents()
     pixmap = window.grab()
-    framebuffer = window.vehicle.quick_view.grabFramebuffer()
     if pixmap.isNull() or framebuffer.isNull():
         raise RuntimeError("Could not capture the vehicle dialog or Quick 3D framebuffer.")
     painter = QPainter(pixmap)
