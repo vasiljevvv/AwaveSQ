@@ -829,18 +829,21 @@ def test_em01_requires_exclusive_wasapi_mode_for_native_capture(monkeypatch: pyt
     assert any(candidate.name == "Eversolo EM-01" for candidate in candidates)
 
 
-def test_capture_format_probe_failure_has_endpoint_and_mode_context(
+def test_capture_format_probe_failure_invalidates_endpoint_before_open(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(platform, "system", lambda: "Windows")
     audio = FakeAudioApi()
     backend = WindowsAudioBackend(audio_api=audio, pnp_enumerator=FakePnp())
     microphone = backend.list_microphones()
+    assert microphone
     audio.reject_rates.add(48_000)
 
+    # open_capture re-enumerates the endpoint. If the required format no longer
+    # passes discovery validation, it must fail closed before creating a stream.
     with pytest.raises(
         AudioBackendError,
-        match=r"Cannot validate shared capture for USB Measurement Mic at 48000 Hz: ValueError: unsupported rate",
+        match="USB measurement microphone is no longer present",
     ):
         backend.open_capture(
             microphone[0].device_id,
@@ -848,6 +851,7 @@ def test_capture_format_probe_failure_has_endpoint_and_mode_context(
             channel=0,
             block_size_frames=256,
         )
+    assert audio.streams == []
 
 
 def test_capture_stream_creation_failure_has_endpoint_and_mode_context(
