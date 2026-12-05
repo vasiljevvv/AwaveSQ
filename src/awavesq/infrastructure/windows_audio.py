@@ -451,6 +451,7 @@ class WindowsAudioBackend:
         self._microphone_indices: dict[str, int] = {}
         self._microphone_is_wasapi: dict[str, bool] = {}
         self._output_indices: dict[str, int] = {}
+        self._output_descriptors: dict[str, AudioOutputDescriptor] = {}
 
     def _devices(self) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
         devices = self._audio.query_devices()
@@ -702,6 +703,7 @@ class WindowsAudioBackend:
         devices, hostapis = self._devices()
         result: list[AudioOutputDescriptor] = []
         self._output_indices.clear()
+        self._output_descriptors.clear()
         ordered = sorted(
             enumerate(devices),
             key=lambda pair: (
@@ -737,6 +739,7 @@ class WindowsAudioBackend:
             )
             result.append(descriptor)
             self._output_indices[descriptor.device_id] = index
+            self._output_descriptors[descriptor.device_id] = descriptor
             selected_names.add(normalised_name)
         return tuple(result)
 
@@ -865,8 +868,10 @@ class WindowsAudioBackend:
         channels: int,
         block_size_frames: int,
     ) -> _PlaybackStream:
-        outputs = {item.device_id: item for item in self.list_outputs()}
-        descriptor = outputs.get(device_id)
+        # Use the endpoint selected during the most recent UI discovery. Re-running
+        # format probes here can hide a WASAPI endpoint that has just lost access,
+        # preventing the same-name MME/DirectSound alias from being tried below.
+        descriptor = self._output_descriptors.get(device_id)
         index = self._output_indices.get(device_id)
         if descriptor is None or index is None:
             raise AudioBackendError("Selected audio playback endpoint is no longer present.")
