@@ -106,10 +106,60 @@ def speaker_anchor(name, loc, label):
     return empty
 
 
+def lofted_body_shell():
+    """Create a tapered, softly faceted body shell from longitudinal stations."""
+    # x, half-width, lower side height, shoulder height
+    stations = [
+        (-2.25, 0.70, 0.55, 0.83),
+        (-1.88, 0.86, 0.52, 0.99),
+        (-1.20, 0.91, 0.51, 1.04),
+        (-0.25, 0.92, 0.51, 1.06),
+        (0.72, 0.89, 0.53, 1.08),
+        (1.42, 0.83, 0.55, 1.02),
+        (2.25, 0.70, 0.60, 0.83),
+    ]
+    # Cross-section runs from underside, around both flanks, and across the deck.
+    section = [
+        (0.00, 0.43), (0.72, 0.00), (0.96, 0.12), (1.00, 0.48),
+        (0.98, 0.86), (0.88, 1.00), (0.48, 1.035), (0.00, 1.045),
+        (-0.48, 1.035), (-0.88, 1.00), (-0.98, 0.86), (-1.00, 0.48),
+        (-0.96, 0.12), (-0.72, 0.00),
+    ]
+    vertices = []
+    for x, half_width, bottom_z, shoulder_z in stations:
+        for y_factor, z_factor in section:
+            z = bottom_z + z_factor * (shoulder_z - bottom_z)
+            vertices.append((x, y_factor * half_width, z))
+    faces = []
+    ring_size = len(section)
+    for station_index in range(len(stations) - 1):
+        for point_index in range(ring_size):
+            a = station_index * ring_size + point_index
+            b = station_index * ring_size + (point_index + 1) % ring_size
+            c = (station_index + 1) * ring_size + (point_index + 1) % ring_size
+            d = (station_index + 1) * ring_size + point_index
+            faces.append((a, b, c, d))
+    faces.append(tuple(range(ring_size - 1, -1, -1)))
+    last = (len(stations) - 1) * ring_size
+    faces.append(tuple(last + i for i in range(ring_size)))
+    mesh = bpy.data.meshes.new("Tapered SUV body shell mesh")
+    mesh.from_pydata(vertices, [], faces)
+    mesh.materials.append(PAINT)
+    mesh.update()
+    obj = bpy.data.objects.new("Sculpted lower body shell", mesh)
+    bpy.context.collection.objects.link(obj)
+    for polygon in mesh.polygons:
+        polygon.use_smooth = True
+    bevel = obj.modifiers.new("Body edge softness", "BEVEL")
+    bevel.width = 0.035
+    bevel.segments = 3
+    obj.modifiers.new("Body weighted normals", "WEIGHTED_NORMAL")
+    return obj
+
+
 def build_body():
-    # Lower body and sculpted shoulder volumes.
-    cube("Body lower shell", (0, 0, 0.62), (4.38, 1.78, 0.56), PAINT, 0.19)
-    cube("Upper shoulder shell", (-0.02, 0, 0.91), (3.92, 1.76, 0.34), PAINT, 0.17)
+    # Tapered original mesh replaces the primitive rectangular body blocks.
+    lofted_body_shell()
     cube("Hood", (1.43, 0, 1.04), (1.18, 1.72, 0.17), PAINT, 0.11)
     cube("Rear quarter deck", (-1.52, 0, 1.03), (0.92, 1.72, 0.18), PAINT, 0.10)
 
