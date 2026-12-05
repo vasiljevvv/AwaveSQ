@@ -16,7 +16,7 @@ from uuid import uuid4
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QUrl  # noqa: E402
-from PySide6.QtGui import QFont  # noqa: E402
+from PySide6.QtGui import QFont, QPainter  # noqa: E402
 from PySide6.QtQuickWidgets import QQuickWidget  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
@@ -47,7 +47,7 @@ def capture(window, destination: Path) -> None:
 
 def assert_vehicle_view_is_rendered(view) -> None:
     """Reject screenshots where the Quick 3D viewport is only a blank background."""
-    image = view.quick_view.grab().toImage()
+    image = view.quick_view.grabFramebuffer()
     if image.isNull() or image.width() < 32 or image.height() < 32:
         raise RuntimeError("The Qt Quick 3D viewport could not be captured.")
     colors = {
@@ -61,6 +61,20 @@ def assert_vehicle_view_is_rendered(view) -> None:
             f"only {len(colors)} sampled colors were rendered."
         )
     print(f"Qt Quick 3D viewport rendered ({len(colors)} sampled colors).")
+
+
+def capture_vehicle_dialog(window, destination: Path) -> None:
+    """Capture the dialog and composite the explicit Qt Quick framebuffer."""
+    QApplication.processEvents()
+    pixmap = window.grab()
+    framebuffer = window.vehicle.quick_view.grabFramebuffer()
+    if pixmap.isNull() or framebuffer.isNull():
+        raise RuntimeError("Could not capture the vehicle dialog or Quick 3D framebuffer.")
+    painter = QPainter(pixmap)
+    painter.drawImage(window.vehicle.quick_view.mapTo(window, window.vehicle.quick_view.rect().topLeft()), framebuffer)
+    painter.end()
+    if not pixmap.save(str(destination), "PNG") or destination.stat().st_size < 10_000:
+        raise RuntimeError(f"Could not capture vehicle UI screenshot: {destination}")
 
 
 def capture_qml_workspace(destination: Path) -> None:
@@ -207,7 +221,7 @@ def main() -> int:
                 )
             print("Qt Quick 3D RuntimeLoader accepted the prepared SUV GLB.")
         assert_vehicle_view_is_rendered(vehicle_dialog.vehicle)
-        capture(vehicle_dialog, args.output_dir / "06-vehicle-speaker-map.png")
+        capture_vehicle_dialog(vehicle_dialog, args.output_dir / "06-vehicle-speaker-map.png")
         vehicle_dialog.close()
 
         capture_qml_workspace(args.output_dir / "07-qml-workspace-prototype.png")
