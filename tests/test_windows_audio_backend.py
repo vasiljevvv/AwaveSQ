@@ -1181,3 +1181,88 @@ def test_playback_open_falls_back_to_mme_when_wasapi_stream_creation_fails(
 
     assert opened_devices == [1, 3]
     playback.close()
+
+
+def test_playback_open_resolves_selected_endpoint_after_portaudio_indices_shift(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(platform, "system", lambda: "Windows")
+    audio = FakeAudioApi()
+    audio.devices.append({
+        "name": "Laptop Speakers",
+        "max_input_channels": 0,
+        "max_output_channels": 2,
+        "default_samplerate": 48_000,
+        "hostapi": 1,
+    })
+    opened_devices: list[int] = []
+    original_open = audio.RawOutputStream
+
+    def record_output(**kwargs: Any) -> FakeStream:
+        opened_devices.append(kwargs["device"])
+        return original_open(**kwargs)
+
+    audio.RawOutputStream = record_output  # type: ignore[method-assign]
+    backend = WindowsAudioBackend(audio_api=audio, pnp_enumerator=FakePnp())
+    outputs = backend.list_outputs()
+    assert outputs[0].device_id == "portaudio:1"
+    assert outputs[0].host_api == "Windows WASAPI"
+
+    # A newly attached endpoint shifts the PortAudio indices after discovery.
+    audio.devices.insert(1, {
+        "name": "USB DAC",
+        "max_input_channels": 0,
+        "max_output_channels": 2,
+        "default_samplerate": 48_000,
+        "hostapi": 1,
+    })
+
+    playback = backend.open_playback(
+        outputs[0].device_id,
+        sample_rate_hz=48_000,
+        channels=2,
+        block_size_frames=256,
+    )
+
+    assert opened_devices == [2]
+    playback.close()
+
+
+def test_backend_playback_callback_reports_runtime_underrun(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(platform, "system", lambda: "Windows")
+    audio = FakeAudioApi()
+    audio.output_callback_repeats = 2
+    backend = WindowsAudioBackend(audio_api=audio, pnp_enumerator=FakePnp())
+    output = backend.list_outputs()[0]
+    playback = backend.open_playback(
+        output.device_id, sample_rate_hz=48_000, channels=2, block_size_frames=2
+    )
+    assert playback.write(np.array([[0.1, -0.1], [0.2, -0.2]], dtype=np.float32)) == 0
+    playback.start()
+
+    assert playback.diagnostics.underrun_blocks == 1
+    assert playback.diagnostics.underrun_frames == 2
+    assert not playback.read_timing_block(timeout_seconds=0.1).underflowed
+    assert playback.read_timing_block(timeout_seconds=0.1).underflowed
+    playback.close()
+
+
+def test_backend_playback_callback_counts_dropped_timing_blocks(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(platform, "system", lambda: "Windows")
+    audio = FakeAudioApi()
+    audio.output_callback_repeats = 130
+    backend = WindowsAudioBackend(audio_api=audio, pnp_enumerator=FakePnp())
+    output = backend.list_outputs()[0]
+    playback = backend.open_playback(
+        output.device_id, sample_rate_hz=48_000, channels=2, block_size_frames=2
+    )
+    assert playback.write(np.array([[0.1, -0.1], [0.2, -0.2]], dtype=np.float32)) == 0
+    playback.start()
+
+    assert playback.diagnostics.underrun_blocks == 129
+    assert playback.diagnostics.dropped_timing_blocks == 2
+    playback.close()
