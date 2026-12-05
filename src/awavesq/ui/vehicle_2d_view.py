@@ -105,7 +105,7 @@ class Vehicle2DView(QWidget):
         scale = min(
             self.width() / self._SCENE_WIDTH,
             self.height() / self._SCENE_HEIGHT,
-        ) * self._zoom
+        ) * 0.92 * self._zoom
         offset_x = (self.width() - self._SCENE_WIDTH * scale) / 2.0
         offset_y = (self.height() - self._SCENE_HEIGHT * scale) / 2.0
         return scale, offset_x, offset_y
