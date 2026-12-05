@@ -130,6 +130,19 @@ jobs:
         run: |
           & $env:BLENDER_EXE --background --python tools/inspect_vehicle_donor.py -- --input artifacts/donor/tevy_mid_size_suv_v1_decoded.glb --output-dir artifacts/donor
           if ($LASTEXITCODE -ne 0) { throw "Donor model inspection or rendering failed." }
+          $required = @(
+            "donor_inspection.json",
+            "front_three_quarter.png",
+            "rear_three_quarter.png",
+            "side.png",
+            "front.png"
+          )
+          foreach ($name in $required) {
+            $file = Get-Item (Join-Path "artifacts/donor" $name) -ErrorAction SilentlyContinue
+            if (-not $file -or $file.Length -lt 10000) {
+              throw "Donor inspection output is missing or incomplete: $name"
+            }
+          }
           Get-ChildItem "artifacts/donor" | Format-Table Name, Length
       - name: Upload donor inspection
         uses: actions/upload-artifact@v4
