@@ -2126,6 +2126,7 @@ class AwaveSQMainWindow(QMainWindow):
         self.measurement_preflight_label.setText("Измерение отменено. Аудиопотоки закрываются.")
 
     def _on_measurement_run_finished(self) -> None:
+        self.cancel_measurement_button.setEnabled(False)
         for control in (
             self.run_mmm_button, self.run_sweep_button, self.run_acoustic_preflight_button,
             self.usb_microphone_combo, self.audio_output_combo, self.refresh_audio_devices_button,
