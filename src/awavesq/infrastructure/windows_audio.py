@@ -944,21 +944,31 @@ class WindowsAudioBackend:
         # stream (for example, WASAPI may lose access after discovery).
         devices, hostapis = self._devices()
         selected_name = _normalise_name(descriptor.name)
-        candidates = [index]
-        alternatives = sorted(
-            (
-                (candidate_index, candidate)
-                for candidate_index, candidate in enumerate(devices)
-                if candidate_index != index
-                and int(candidate.get("max_output_channels", 0)) >= channels
-                and _normalise_name(str(candidate.get("name") or "")) == selected_name
-            ),
+        matching_endpoints = [
+            (candidate_index, candidate)
+            for candidate_index, candidate in enumerate(devices)
+            if int(candidate.get("max_output_channels", 0)) >= channels
+            and _normalise_name(str(candidate.get("name") or "")) == selected_name
+        ]
+
+        def host_api_name(device: dict[str, Any]) -> str:
+            hostapi_index = int(device.get("hostapi", -1))
+            if 0 <= hostapi_index < len(hostapis):
+                return str(hostapis[hostapi_index].get("name", "Unknown"))
+            return "Unknown"
+
+        # PortAudio indices can change when devices are connected or removed
+        # between UI discovery and stream opening. Resolve the selected endpoint
+        # again by its name/host API instead of trusting a stale numeric index.
+        matching_endpoints.sort(
             key=lambda pair: (
+                host_api_name(pair[1]).casefold() != descriptor.host_api.casefold(),
+                pair[0] != index,
                 not self._is_wasapi_device(pair[1], hostapis),
                 pair[0],
-            ),
+            )
         )
-        candidates.extend(candidate_index for candidate_index, _ in alternatives)
+        candidates = [candidate_index for candidate_index, _ in matching_endpoints]
         stream = None
         failures: list[str] = []
         for candidate_index in candidates:
