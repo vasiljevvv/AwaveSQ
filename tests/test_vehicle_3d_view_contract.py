@@ -1,10 +1,12 @@
 from pathlib import Path
 
-from awavesq.ui import vehicle_3d_view
+
+ROOT = Path(__file__).resolve().parents[1]
+UI_SOURCE = ROOT / "src" / "awavesq" / "ui"
 
 
 def test_vehicle_scene_is_packaged_and_uses_qt_quick_3d() -> None:
-    scene = Path(vehicle_3d_view.__file__).with_name("qml") / "VehicleScene.qml"
+    scene = UI_SOURCE / "qml" / "VehicleScene.qml"
 
     assert scene.is_file()
     source = scene.read_text(encoding="utf-8")
@@ -16,7 +18,7 @@ def test_vehicle_scene_is_packaged_and_uses_qt_quick_3d() -> None:
 
 
 def test_vehicle_view_does_not_fake_a_vehicle_when_asset_is_missing() -> None:
-    source = Path(vehicle_3d_view.__file__).read_text(encoding="utf-8")
+    source = (UI_SOURCE / "vehicle_3d_view.py").read_text(encoding="utf-8")
 
     assert "set_vehicle_model" in source
     assert "FileNotFoundError" in source
@@ -24,6 +26,6 @@ def test_vehicle_view_does_not_fake_a_vehicle_when_asset_is_missing() -> None:
 
 
 def test_vehicle_model_loader_accepts_only_glb_and_gltf() -> None:
-    source = Path(vehicle_3d_view.__file__).read_text(encoding="utf-8")
+    source = (UI_SOURCE / "vehicle_3d_view.py").read_text(encoding="utf-8")
 
     assert 'if path.suffix.casefold() not in {".glb", ".gltf"}:' in source
