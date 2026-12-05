@@ -151,11 +151,14 @@ def lofted_body_shell():
     ]
     # Cross-section runs from floor centre, up the near flank to beltline,
     # across the cabin floor, then down the far flank.
-    ring = [(0.0, 0), (.78, 1), (.98, 2), (1.0, 3), (.985, 4),
-            (.985, 4), (1.0, 3), (.98, 2), (.78, 1), (0.0, 0)]
+    ring = [
+        (1, 0.0, 0), (1, .78, 1), (1, .98, 2), (1, 1.0, 3),
+        (1, .985, 4), (-1, .985, 4), (-1, 1.0, 3),
+        (-1, .98, 2), (-1, .78, 1),
+    ]
     vertices = []
     for x, bw, bottom, shoulder, belt, cw, roof in stations:
-        for fraction, landmark in ring:
+        for side, fraction, landmark in ring:
             if landmark == 0:
                 y, z = 0.0, bottom
             elif landmark == 1:
@@ -166,9 +169,7 @@ def lofted_body_shell():
                 y, z = bw, shoulder
             else:
                 y, z = fraction * bw, belt
-            # First five points are near side, last five are far side.
-            if len(vertices) % len(ring) >= 5:
-                y = -y
+            y *= side
             vertices.append((x, y, z))
     faces = []
     n = len(ring)
