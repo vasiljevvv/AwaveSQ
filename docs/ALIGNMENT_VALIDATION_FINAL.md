@@ -1,0 +1,1 @@
+Final temporary CI mirror for Awave Align after UI import, persistent profile, and device-selection fixes. Implementation remains in PR #2.
