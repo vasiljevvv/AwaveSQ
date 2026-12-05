@@ -49,14 +49,14 @@ def load_calibration(path: str | Path) -> CalibrationCurve:
         if len(parts) < 2:
             continue
 
-        def parse_number(value: str) -> float:
+        def parse_number(value: str, row_delimiter: str) -> float:
             candidate = value.strip()
-            if delimiter != "comma":
+            if row_delimiter != "comma":
                 candidate = candidate.replace(",", ".")
             return float(candidate)
 
         try:
-            frequency_hz = parse_number(parts[0])
+            frequency_hz = parse_number(parts[0], delimiter)
         except ValueError:
             # Text headers are allowed, but a row beginning with a numeric
             # frequency must not silently shift columns when its correction
@@ -72,7 +72,7 @@ def load_calibration(path: str | Path) -> CalibrationCurve:
         if len(parts) < 2 or not parts[1].strip():
             raise ValueError(f"Missing correction value at line {line_number}.")
         try:
-            correction_db = parse_number(parts[1])
+            correction_db = parse_number(parts[1], delimiter)
         except ValueError:
             raise ValueError(f"Invalid correction value at line {line_number}.") from None
 
