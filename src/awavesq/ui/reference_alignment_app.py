@@ -608,8 +608,7 @@ class ReferenceAlignmentWindow(QMainWindow):
         self.reference_status.setText("Ожидает измерения")
         self.reference_delay_spin.setEnabled(True)
         self.reference_phase_spin.setEnabled(True)
-        for speaker in self._speakers:
-            self._set_speaker_status(speaker.speaker_id, "Ожидает")
+        self._refresh_speaker_table()
         self.session_label.setText("Сессия · новая")
         self.operation_label.setText(
             "Новая серия создана. Не перемещайте микрофон до завершения всех измерений."
@@ -742,11 +741,16 @@ class ReferenceAlignmentWindow(QMainWindow):
         for row, speaker in enumerate(self._speakers):
             parent = self._speaker_name(speaker.phase_reference_id)
             analysis = self._analyses.get(speaker.speaker_id)
+            measurement_status = (
+                "Измерен" if analysis is not None
+                else "Готов к замеру" if speaker.phase_reference_id in self._analyses
+                else f"Ждёт {parent}"
+            )
             values = (
                 speaker.name,
                 f"{speaker.low_hz:g}–{speaker.high_hz:g}",
                 parent,
-                "Готово" if analysis is not None else "Ожидает",
+                measurement_status,
                 "—",
                 "—",
                 "—",
