@@ -147,7 +147,7 @@ class AnalyzeReferenceAlignment:
             phases = np.asarray(analysis.phase_rad, dtype=np.float64)
             magnitudes = np.asarray(analysis.magnitude_db, dtype=np.float64)
             mask = (
-                np.asarray(analysis.phase_valid_mask, dtype=bool)
+                np.array(analysis.phase_valid_mask, dtype=bool, copy=True)
                 if analysis.phase_valid_mask is not None
                 else np.isfinite(phases)
             )
