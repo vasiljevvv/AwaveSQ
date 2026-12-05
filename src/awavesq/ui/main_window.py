@@ -6,6 +6,7 @@ capture, measurement analysis and device writes are deliberately not simulated.
 from __future__ import annotations
 
 from collections.abc import Callable
+from concurrent.futures import CancelledError
 from dataclasses import replace
 from datetime import UTC, datetime
 import json
@@ -296,6 +297,7 @@ class AwaveSQMainWindow(QMainWindow):
         self.run_acoustic_preflight_button.clicked.connect(self._run_acoustic_preflight)
         self.run_mmm_button.clicked.connect(lambda: self._start_measurement_run("mmm"))
         self.run_sweep_button.clicked.connect(lambda: self._start_measurement_run("sweep"))
+        self.cancel_measurement_button.clicked.connect(self._cancel_measurement_run)
 
         apply_dark_theme(self)
         self._refresh()
@@ -807,8 +809,12 @@ class AwaveSQMainWindow(QMainWindow):
         self.run_mmm_button.setObjectName("runMmmButton")
         self.run_sweep_button = QPushButton("Запустить Sweep")
         self.run_sweep_button.setObjectName("runSweepButton")
+        self.cancel_measurement_button = QPushButton("Отменить измерение")
+        self.cancel_measurement_button.setObjectName("cancelMeasurementButton")
+        self.cancel_measurement_button.setEnabled(False)
         run_layout.addWidget(self.run_mmm_button)
         run_layout.addWidget(self.run_sweep_button)
+        run_layout.addWidget(self.cancel_measurement_button)
         run_layout.addStretch(1)
         layout.addWidget(run_panel)
         self.measurement_preparation_panel = MeasurementPreparationPanel()
@@ -1558,7 +1564,7 @@ class AwaveSQMainWindow(QMainWindow):
 
         def operation(cancel_event):
             if cancel_event.is_set():
-                raise RuntimeError("Измерение отменено до открытия аудиопотоков.")
+                raise CancelledError("Измерение отменено до открытия аудиопотоков.")
             session = OpenMeasurementAudioSession(microphone_port, output_port).execute(
                 microphone_id=microphone_id,
                 output_id=output_device_id,
@@ -1568,6 +1574,8 @@ class AwaveSQMainWindow(QMainWindow):
                 block_size_frames=1_024,
             )
             try:
+                if cancel_event.is_set():
+                    raise CancelledError("Измерение отменено после открытия аудиопотоков.")
                 if mode == "mmm":
                     settings = MmmSettings(
                         acquisition=MeasurementSettings(
@@ -1669,6 +1677,7 @@ class AwaveSQMainWindow(QMainWindow):
             finally:
                 session.close()
 
+        self.cancel_measurement_button.setEnabled(False)
         for control in (
             self.run_mmm_button, self.run_sweep_button, self.run_acoustic_preflight_button,
             self.usb_microphone_combo, self.audio_output_combo, self.refresh_audio_devices_button,
@@ -1683,7 +1692,9 @@ class AwaveSQMainWindow(QMainWindow):
         self._measurement_task = MeasurementTask(operation, parent=self)
         self._measurement_task.completed.connect(self._on_measurement_run_completed)
         self._measurement_task.failed.connect(self._on_measurement_run_failed)
+        self._measurement_task.cancelled.connect(self._on_measurement_run_cancelled)
         self._measurement_task.finished.connect(self._on_measurement_run_finished)
+        self.cancel_measurement_button.setEnabled(True)
         self._measurement_task.start()
 
     def _on_measurement_run_completed(self, result: object) -> None:
@@ -2100,6 +2111,19 @@ class AwaveSQMainWindow(QMainWindow):
     def _on_measurement_run_failed(self, message: str) -> None:
         self.measurement_preflight_label.setText(f"Измерение завершилось ошибкой: {message}")
         QMessageBox.warning(self, "Ошибка измерения", message)
+
+    def _cancel_measurement_run(self) -> None:
+        task = self._measurement_task
+        if task is None or not task.is_running:
+            return
+        task.cancel()
+        self.cancel_measurement_button.setEnabled(False)
+        self.measurement_preflight_label.setText(
+            "Запрошена отмена измерения. Ожидается безопасная остановка аудиопотоков…"
+        )
+
+    def _on_measurement_run_cancelled(self) -> None:
+        self.measurement_preflight_label.setText("Измерение отменено. Аудиопотоки закрываются.")
 
     def _on_measurement_run_finished(self) -> None:
         for control in (
