@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 from dataclasses import replace
+from concurrent.futures import CancelledError
+from threading import Event
 
 import numpy as np
 import pytest
@@ -316,5 +318,39 @@ def test_sweep_acquisition_rejects_dac_underrun_diagnostic_after_recording():
             post_roll_seconds=0.1,
             preload_blocks=3,
         )
+    assert playback.started
+    assert playback.finished
+
+
+def test_sweep_acquisition_cancellation_stops_playback_and_rejects_result():
+    cancel = Event()
+
+    class CancellingCapture(FakeCapture):
+        def __init__(self, blocks):
+            super().__init__(blocks)
+            self.calls = 0
+
+        def read_block(self, timeout_seconds=5.0):
+            block = super().read_block(timeout_seconds)
+            self.calls += 1
+            if self.calls == 2:
+                cancel.set()
+            return block
+
+    stimulus = make_stimulus()
+    block_size = 256
+    capture = CancellingCapture([make_block(i, block_size) for i in range(5)])
+    playback = FakePlayback()
+
+    with pytest.raises(CancelledError, match="Sweep acquisition cancelled"):
+        RunSweepAcquisition().execute(
+            make_session(capture, playback),
+            stimulus,
+            block_size_frames=block_size,
+            post_roll_seconds=0.1,
+            preload_blocks=3,
+            cancel_event=cancel,
+        )
+
     assert playback.started
     assert playback.finished
