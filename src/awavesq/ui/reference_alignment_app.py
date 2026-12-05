@@ -584,6 +584,8 @@ class ReferenceAlignmentWindow(QMainWindow):
 
         def complete(result):
             self._microphones, self._outputs = result
+            self.microphone_combo.blockSignals(True)
+            self.output_combo.blockSignals(True)
             self.microphone_combo.clear()
             self.output_combo.clear()
             for mic in self._microphones:
@@ -593,6 +595,16 @@ class ReferenceAlignmentWindow(QMainWindow):
                 self.output_combo.addItem(
                     f"{output.name} · {output.host_api}", output.device_id
                 )
+            saved_microphone = str(self._settings.value("microphone_id", ""))
+            saved_output = str(self._settings.value("output_id", ""))
+            microphone_index = self.microphone_combo.findData(saved_microphone)
+            output_index = self.output_combo.findData(saved_output)
+            if microphone_index >= 0:
+                self.microphone_combo.setCurrentIndex(microphone_index)
+            if output_index >= 0:
+                self.output_combo.setCurrentIndex(output_index)
+            self.microphone_combo.blockSignals(False)
+            self.output_combo.blockSignals(False)
             ready = bool(self.microphone_combo.count() and self.output_combo.count())
             self._save_profile()
             self.status_label.setText(
