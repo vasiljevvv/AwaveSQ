@@ -843,7 +843,7 @@ def test_capture_format_probe_failure_invalidates_endpoint_before_open(
     # passes discovery validation, it must fail closed before creating a stream.
     with pytest.raises(
         AudioBackendError,
-        match="USB measurement microphone is no longer present",
+        match="Requested sample rate is not supported by this USB microphone.",
     ):
         backend.open_capture(
             microphone[0].device_id,
