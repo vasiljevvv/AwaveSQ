@@ -1,0 +1,1 @@
+This branch mirrors the standalone Awave Align feature branch so the repository's foundation/** push CI workflow validates the same source tree. It is not a separate product branch.
