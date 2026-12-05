@@ -9,7 +9,20 @@ Item {
     property var speakerAnchors: []
     property string selectedSpeakerId: ""
     property string vehicleLoadError: ""
+    property real cameraYaw: 42
+    property real cameraPitch: 23
+    property real zoomFactor: 1.0
     signal speakerActivated(string speakerId)
+
+    function zoomBy(factor) {
+        zoomFactor = Math.max(0.65, Math.min(1.8, zoomFactor * factor))
+    }
+
+    function resetView() {
+        cameraYaw = 42
+        cameraPitch = 23
+        zoomFactor = 1.0
+    }
 
     DesignTokens { id: theme }
 
@@ -31,7 +44,11 @@ Item {
 
         PerspectiveCamera {
             id: camera
-            position: Qt.vector3d(5.8, 4.2, -6.5)
+            position: Qt.vector3d(
+                Math.sin(root.cameraYaw * Math.PI / 180) * 8.5 / root.zoomFactor,
+                0.85 + Math.sin(root.cameraPitch * Math.PI / 180) * 8.5 / root.zoomFactor,
+                -Math.cos(root.cameraYaw * Math.PI / 180) * 8.5 / root.zoomFactor
+            )
             lookAtNode: cameraTarget
             clipFar: 1000
         }
@@ -51,7 +68,6 @@ Item {
             objectName: "vehicleModel"
             source: root.vehicleModelUrl
             visible: status === RuntimeLoader.Success
-            scale: Qt.vector3d(1, 1, 1)
             onStatusChanged: {
                 root.vehicleLoadError = status === RuntimeLoader.Error
                         ? errorString : ""
@@ -65,7 +81,7 @@ Item {
                 objectName: modelData.id
                 source: "#Sphere"
                 position: modelData.position
-                scale: Qt.vector3d(0.0009, 0.0009, 0.0009)
+                scale: Qt.vector3d(0.00035, 0.00035, 0.00035)
                 materials: PrincipledMaterial {
                     baseColor: root.selectedSpeakerId === modelData.id
                                ? theme.speakerSelected : theme.speakerIdle
@@ -78,9 +94,39 @@ Item {
     }
 
     MouseArea {
+        id: cameraMouse
         anchors.fill: view
         acceptedButtons: Qt.LeftButton
+        property real lastX: 0
+        property real lastY: 0
+        property bool dragged: false
+        cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+        onPressed: function(mouse) {
+            lastX = mouse.x
+            lastY = mouse.y
+            dragged = false
+        }
+        onPositionChanged: function(mouse) {
+            if (!pressed)
+                return
+            const dx = mouse.x - lastX
+            const dy = mouse.y - lastY
+            if (Math.abs(dx) + Math.abs(dy) > 2)
+                dragged = true
+            if (dragged) {
+                root.cameraYaw = Math.max(-180, Math.min(180, root.cameraYaw + dx * 0.45))
+                root.cameraPitch = Math.max(8, Math.min(62, root.cameraPitch - dy * 0.35))
+            }
+            lastX = mouse.x
+            lastY = mouse.y
+        }
+        onWheel: function(wheel) {
+            root.zoomBy(wheel.angleDelta.y > 0 ? 1.1 : 1 / 1.1)
+            wheel.accepted = true
+        }
         onClicked: function(mouse) {
+            if (dragged)
+                return
             const hit = view.pick(mouse.x, mouse.y)
             if (hit.objectHit && hit.objectHit.objectName.length > 0
                     && hit.objectHit.objectName !== "vehicleModel") {
@@ -118,7 +164,7 @@ Item {
                 wrapMode: Text.Wrap
                 text: root.vehicleLoadError.length > 0
                       ? root.vehicleLoadError
-                      : "Ожидается готовая модель SUV в формате GLB / GLTF"
+                      : "Загрузите готовую модель SUV в формате GLB"
                 color: theme.textMuted
                 font.pixelSize: 11
             }
