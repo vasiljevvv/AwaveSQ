@@ -83,6 +83,7 @@ class AnalyzeReferenceAlignment:
         current_delays_ms: dict[str, float] | None = None,
         current_phase_rotation_deg: dict[str, float] | None = None,
         minimum_valid_bins: int = 16,
+        maximum_residual_phase_rms_deg: float = 45.0,
     ) -> ReferenceAlignmentResult:
         if not isinstance(analyses, dict) or len(analyses) < 2:
             raise ValueError("At least the reference and one measured speaker are required.")
@@ -105,6 +106,9 @@ class AnalyzeReferenceAlignment:
 
         if isinstance(minimum_valid_bins, bool) or not isinstance(minimum_valid_bins, int) or minimum_valid_bins < 8:
             raise ValueError("minimum_valid_bins must be an integer of at least 8.")
+        maximum_residual = _finite(maximum_residual_phase_rms_deg, "Maximum residual phase RMS")
+        if not 0.0 < maximum_residual <= 180.0:
+            raise ValueError("Maximum residual phase RMS must be in the range 0..180 degrees.")
 
         reference = analyses[reference_speaker_id]
         if not isinstance(reference, SweepAnalysis):
@@ -250,6 +254,13 @@ class AnalyzeReferenceAlignment:
                 + math.radians(phase_error_deg) ** 2
             )
             residual_rms_deg = math.degrees(residual_rms)
+            if residual_rms_deg > maximum_residual:
+                raise ValueError(
+                    f"Фазовая характеристика {speaker_id} не описывается одной задержкой "
+                    f"и постоянным доворотом в выбранной полосе: остаточная ошибка "
+                    f"{residual_rms_deg:.1f}° превышает предел {maximum_residual:.1f}°. "
+                    "Измените полосу согласования или фазовый ориентир."
+                )
             wrapped_difference = _wrap_degrees(phase_offset_deg)
             relative_arrivals[speaker_id] = physical_arrival
             final_phases[speaker_id] = final_phase
