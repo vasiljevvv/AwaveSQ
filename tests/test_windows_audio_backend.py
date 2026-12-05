@@ -1113,7 +1113,7 @@ def test_playback_open_falls_back_when_wasapi_runtime_format_probe_fails(
     def check_output_settings(**kwargs: Any) -> None:
         device = kwargs["device"]
         checked_devices.append(device)
-        if fail_wasapi_probe and device == 3:
+        if fail_wasapi_probe and device == 1:
             raise OSError("WASAPI endpoint lost access after discovery")
         original_check(**kwargs)
 
@@ -1138,8 +1138,8 @@ def test_playback_open_falls_back_when_wasapi_runtime_format_probe_fails(
         block_size_frames=256,
     )
 
-    assert checked_devices == [3, 1]
-    assert opened_devices == [1]
+    assert checked_devices == [1, 3]
+    assert opened_devices == [3]
     playback.close()
 
 
