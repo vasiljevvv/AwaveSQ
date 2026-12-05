@@ -1,4 +1,4 @@
-"""Qt Quick 3D vehicle viewport used by the next-generation DSP editor."""
+"""Qt Quick 3D vehicle viewport used by the DSP editor."""
 
 from __future__ import annotations
 
@@ -12,11 +12,11 @@ from PySide6.QtWidgets import QLabel, QVBoxLayout, QWidget
 
 
 class Vehicle3DView(QWidget):
-    """Embeddable Qt Quick 3D viewport.
+    """Embeddable Qt Quick 3D viewport loading a ready-made glTF vehicle asset.
 
-    The view loads an original, locally generated GLB/GLTF vehicle scene.
-    It must not ship a fabricated vehicle mesh as a substitute for the real asset.
-    Speaker anchors are expressed in the generated asset's local coordinate system.
+    RuntimeLoader consumes the original GLB/GLTF file directly. No Blender
+    conversion, procedural body generation, or geometry rewriting is required.
+    Speaker anchors remain in the asset-local coordinate system.
     """
 
     speaker_selected = Signal(str)
@@ -48,7 +48,7 @@ class Vehicle3DView(QWidget):
         return self._quick_view
 
     def set_vehicle_model(self, model_path: str | Path) -> None:
-        """Load a verified local GLB/GLTF asset into the scene."""
+        """Load a local ready-made GLB/GLTF asset into the scene."""
         path = Path(model_path).expanduser().resolve()
         if path.suffix.casefold() not in {".glb", ".gltf"}:
             raise ValueError("Vehicle model must be a .glb or .gltf file.")
