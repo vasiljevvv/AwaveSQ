@@ -874,9 +874,6 @@ class WindowsAudioBackend:
             raise AudioBackendError("Requested sample rate is not supported by this output.")
         if channels < 1 or channels > descriptor.output_channels:
             raise AudioBackendError("Requested playback channel count is unavailable.")
-        self._audio.check_output_settings(
-            device=index, channels=channels, dtype="float32", samplerate=sample_rate_hz
-        )
         playback_queue: queue.Queue[np.ndarray] = queue.Queue(maxsize=128)
         timing_blocks: queue.Queue[AudioPlaybackTimingBlock] = queue.Queue(maxsize=128)
         counters = {
