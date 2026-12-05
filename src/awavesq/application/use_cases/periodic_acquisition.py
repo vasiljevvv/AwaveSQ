@@ -193,12 +193,19 @@ class RunPeriodicAcquisition:
                             )
                 raise error
 
+        def read_capture_block(*, playback_started: bool = False):
+            try:
+                return session.capture_stream.read_block(capture_timeout_seconds)
+            except TimeoutError:
+                check_cancelled(playback_started=playback_started)
+                raise
+
         check_cancelled()
 
         # The first block is an explicit pre-roll; it is not mixed into the
         # response calculation because it precedes the DAC start request. It
         # still contributes a valid ADC clock observation.
-        pre_roll = session.capture_stream.read_block(capture_timeout_seconds)
+        pre_roll = read_capture_block()
         check_cancelled()
         if pre_roll.overflowed:
             raise RuntimeError("USB microphone overflow occurred during pre-roll.")
@@ -241,7 +248,7 @@ class RunPeriodicAcquisition:
         try:
             while captured_frames < target_frames:
                 check_cancelled(playback_started=True)
-                block = session.capture_stream.read_block(capture_timeout_seconds)
+                block = read_capture_block(playback_started=True)
                 check_cancelled(playback_started=True)
                 if block.samples.size != block_size_frames:
                     raise RuntimeError("USB microphone callback block size changed during acquisition.")
