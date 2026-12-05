@@ -194,7 +194,12 @@ class CaptureAmbientNoise:
         while captured < target:
             if cancel_event is not None and cancel_event.is_set():
                 raise CancelledError("Ambient-noise capture cancelled.")
-            block = session.capture_stream.read_block(capture_timeout_seconds)
+            try:
+                block = session.capture_stream.read_block(capture_timeout_seconds)
+            except TimeoutError:
+                if cancel_event is not None and cancel_event.is_set():
+                    raise CancelledError("Ambient-noise capture cancelled.")
+                raise
             if cancel_event is not None and cancel_event.is_set():
                 raise CancelledError("Ambient-noise capture cancelled.")
             if block.overflowed:
