@@ -77,3 +77,41 @@ jobs:
           path: artifacts/awavesq-ui/*.png
           if-no-files-found: error
           retention-days: 14
+
+
+  vehicle-asset:
+    name: Generate vehicle GLB / Windows
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[build-vehicle]')
+    runs-on: windows-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download Blender 4.5.17 LTS portable
+        shell: pwsh
+        run: |
+          $archive = Join-Path $env:RUNNER_TEMP "blender-4.5.17-windows-x64.zip"
+          $url = "https://download.blender.org/release/Blender4.5/blender-4.5.17-windows-x64.zip"
+          curl.exe --fail --location $url --output $archive
+          if ($LASTEXITCODE -ne 0) { throw "Blender download failed." }
+          $destination = Join-Path $env:RUNNER_TEMP "blender-portable"
+          Expand-Archive -LiteralPath $archive -DestinationPath $destination -Force
+          $blender = Get-ChildItem -LiteralPath $destination -Filter "blender.exe" -Recurse | Select-Object -First 1
+          if (-not $blender) { throw "blender.exe was not found in the portable archive." }
+          "BLENDER_EXE=$($blender.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append
+      - name: Generate GLB and render preview
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path "artifacts/vehicle" | Out-Null
+          & $env:BLENDER_EXE --background --python tools/generate_vehicle_scene.py -- --output artifacts/vehicle/changan_uni_s_concept.glb --preview artifacts/vehicle/changan_uni_s_preview.png
+          if ($LASTEXITCODE -ne 0) { throw "Vehicle scene generation failed." }
+          $glb = Get-Item "artifacts/vehicle/changan_uni_s_concept.glb"
+          $png = Get-Item "artifacts/vehicle/changan_uni_s_preview.png"
+          if ($glb.Length -lt 100000 -or $png.Length -lt 10000) { throw "Generated vehicle artifacts are unexpectedly small." }
+          Get-ChildItem "artifacts/vehicle" | Format-Table Name, Length
+      - name: Upload generated vehicle asset
+        uses: actions/upload-artifact@v4
+        with:
+          name: AwaveSQ-Vehicle-3D-Prototype
+          path: artifacts/vehicle/*
+          if-no-files-found: error
+          retention-days: 14
