@@ -67,7 +67,6 @@ def test_load_rejects_ambiguous_comma_decimal_csv(tmp_path) -> None:
 
 def test_load_rejects_malformed_numeric_correction_instead_of_shifting_columns(tmp_path) -> None:
     path = tmp_path / "mic.txt"
-    path.write_text("20 -1\n100\n1000 2\n", encoding="utf-8")
-    curve = load_calibration(path)
-    np.testing.assert_allclose(curve.frequencies_hz, [20, 1000])
-    np.testing.assert_allclose(curve.correction_db, [-1, 2])
+    path.write_text("20 -1\n100 not-a-number\n1000 2\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="Invalid correction value"):
+        load_calibration(path)
