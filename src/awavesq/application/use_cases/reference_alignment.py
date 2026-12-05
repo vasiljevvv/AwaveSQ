@@ -156,10 +156,6 @@ class AnalyzeReferenceAlignment:
             return frequencies, phases, magnitudes, mask
 
         prepared = {speaker_id: arrays(analysis) for speaker_id, analysis in analyses.items()}
-        root_frequencies = prepared[reference_speaker_id][0]
-        for frequencies, _, _, _ in prepared.values():
-            if frequencies.shape != root_frequencies.shape or not np.array_equal(frequencies, root_frequencies):
-                raise ValueError("All speakers must be measured with the same Sweep frequency grid and settings.")
 
         # Resolve the reference graph from the timing-reference root. Cycles and
         # disconnected components are rejected rather than assigned guessed delays.
@@ -188,20 +184,35 @@ class AnalyzeReferenceAlignment:
                 raise ValueError(f"Alignment band for {speaker_id} is invalid.")
 
             frequencies, target_phase, _, target_mask = prepared[speaker_id]
-            _, parent_phase, _, parent_mask = prepared[parent_id]
-            mask = target_mask & parent_mask & (frequencies >= low) & (frequencies <= high)
-            indices = _longest_contiguous_segment(np.flatnonzero(mask))
-            if indices.size < minimum_valid_bins:
+            parent_frequencies, parent_phase, _, parent_mask = prepared[parent_id]
+            parent_band = parent_mask & (parent_frequencies >= low) & (parent_frequencies <= high)
+            parent_indices = _longest_contiguous_segment(np.flatnonzero(parent_band))
+            if parent_indices.size < minimum_valid_bins:
+                raise ValueError(
+                    f"Insufficient contiguous valid phase data for phase reference {parent_id} "
+                    f"in the {low:g}..{high:g} Hz band."
+                )
+            parent_f = parent_frequencies[parent_indices]
+            target_band = (
+                target_mask
+                & (frequencies >= low)
+                & (frequencies <= high)
+                & (frequencies >= parent_f[0])
+                & (frequencies <= parent_f[-1])
+            )
+            target_indices = _longest_contiguous_segment(np.flatnonzero(target_band))
+            if target_indices.size < minimum_valid_bins:
                 raise ValueError(
                     f"Insufficient contiguous valid phase overlap for {speaker_id} vs {parent_id}: "
-                    f"{indices.size} bins; need {minimum_valid_bins}."
+                    f"{target_indices.size} bins; need {minimum_valid_bins}."
                 )
 
-            phase_delta = np.unwrap(target_phase[indices] - parent_phase[indices])
+            f = frequencies[target_indices]
+            parent_phase_interpolated = np.interp(f, parent_f, parent_phase[parent_indices])
+            phase_delta = np.unwrap(target_phase[target_indices] - parent_phase_interpolated)
             # Equal weighting avoids imprinting the USB microphone's magnitude
             # response onto the phase fit. The phase-validity mask already
             # excludes bins below the measured response/noise threshold.
-            f = frequencies[indices]
             y = phase_delta
             w = np.ones(f.size, dtype=np.float64)
             f_center = float(np.average(f, weights=w))
