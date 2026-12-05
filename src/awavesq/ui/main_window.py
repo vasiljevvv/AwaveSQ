@@ -2405,6 +2405,7 @@ class AwaveSQMainWindow(QMainWindow):
         self.dsp_configuration_vehicle = vehicle
         self.dsp_configuration_rows = rows
         self.dsp_configuration_table = table
+        self.profiles_table = table
         return page
 
     def _select_dsp_speaker(self, position, side) -> None:
@@ -2974,7 +2975,10 @@ class AwaveSQMainWindow(QMainWindow):
             )
             self._set_table_row(self.measurements_table, row, values)
 
-        if self.profiles_table is not None:
+        if (
+            self.profiles_table is not None
+            and self.profiles_table is not getattr(self, "dsp_configuration_table", None)
+        ):
             self.profiles_table.setRowCount(len(project.dsp_profiles))
             for row, profile in enumerate(project.dsp_profiles):
                 values = (
