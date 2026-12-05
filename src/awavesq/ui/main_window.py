@@ -2291,7 +2291,17 @@ class AwaveSQMainWindow(QMainWindow):
             message.setObjectName("muted")
             message.setWordWrap(True)
             root.addWidget(message)
-            root.addStretch(1)
+            table = QTableWidget(0, 5)
+            table.setHorizontalHeaderLabels(
+                ("Динамик", "Тип", "Расположение", "Каналы DSP", "Акустические границы")
+            )
+            table.verticalHeader().setVisible(False)
+            table.setAlternatingRowColors(True)
+            table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+            table.horizontalHeader().setStretchLastSection(True)
+            root.addWidget(table, 1)
+            self.profiles_table = table
+            self.dsp_configuration_table = table
             return page
 
         definitions = [
