@@ -452,6 +452,7 @@ class ReferenceAlignmentWindow(QMainWindow):
             self.edit_speaker_button, self.remove_speaker_button,
             self.measure_reference_button, self.measure_speaker_button,
             self.calculate_button, self.microphone_combo, self.output_combo, self.speaker_table,
+            self.reference_delay_spin, self.reference_phase_spin,
         ):
             widget.setEnabled(not busy)
         self.progress.setRange(0, 0 if busy else 100)
@@ -502,6 +503,8 @@ class ReferenceAlignmentWindow(QMainWindow):
         self.results_table.setRowCount(0)
         self.export_button.setEnabled(False)
         self.reference_status.setText("Ожидает измерения")
+        self.reference_delay_spin.setEnabled(True)
+        self.reference_phase_spin.setEnabled(True)
         for speaker in self._speakers:
             self._set_speaker_status(speaker.speaker_id, "Ожидает")
         self.session_label.setText("Сессия · новая")
@@ -737,6 +740,8 @@ class ReferenceAlignmentWindow(QMainWindow):
             if measured_id == _TIMING_REFERENCE_ID:
                 self.reference_status.setText("Измерен · " + details)
                 self.session_label.setText("Сессия · временная опора готова")
+                self.reference_delay_spin.setEnabled(False)
+                self.reference_phase_spin.setEnabled(False)
             else:
                 self._set_speaker_status(measured_id, "Измерен")
             self.operation_label.setText(f"Измерение принято: {self._speaker_name(measured_id)}")
