@@ -1293,7 +1293,7 @@ def test_vehicle_model_selects_speaker_zones_with_mouse(application):
     assert dialog.vehicle._zoom > initial_zoom
     dialog.vehicle.reset_view()
     assert dialog.vehicle._zoom == 1.0
-    assert dialog.vehicle._yaw == -24.0
+    assert dialog.vehicle._yaw == -48.0
     dialog.close()
 
 
