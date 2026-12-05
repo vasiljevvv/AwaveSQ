@@ -17,12 +17,12 @@ import bpy
 from mathutils import Vector
 
 
-# Approximate proportions for a compact SUV. Coordinates: X=longitudinal,
-# Y=width (driver is -Y), Z=height. All dimensions are metres.
-LENGTH = 4.52
-WIDTH = 1.86
-HEIGHT = 1.68
-WHEELBASE = 2.66
+# Changan UNI-S published body dimensions, metres. Coordinates: X=longitudinal,
+# Y=width (driver is -Y), Z=height. Mirrors are excluded from body width.
+LENGTH = 4.515
+WIDTH = 1.865
+HEIGHT = 1.680
+WHEELBASE = 2.656
 
 
 def material(name: str, color: tuple[float, float, float, float], metallic=0.0, roughness=0.4):
@@ -110,13 +110,13 @@ def lofted_body_shell():
     """Create a tapered, softly faceted body shell from longitudinal stations."""
     # x, half-width, lower side height, shoulder height
     stations = [
-        (-2.25, 0.70, 0.55, 0.83),
+        (-LENGTH / 2, 0.70, 0.55, 0.83),
         (-1.88, 0.86, 0.52, 0.99),
         (-1.20, 0.91, 0.51, 1.04),
-        (-0.25, 0.92, 0.51, 1.06),
+        (-0.25, WIDTH / 2, 0.51, 1.06),
         (0.72, 0.89, 0.53, 1.08),
         (1.42, 0.83, 0.55, 1.02),
-        (2.25, 0.70, 0.60, 0.83),
+        (LENGTH / 2, 0.70, 0.60, 0.83),
     ]
     # Cross-section runs from underside, around both flanks, and across the deck.
     section = [
@@ -164,7 +164,7 @@ def build_body():
     cube("Rear quarter deck", (-1.52, 0, 1.03), (0.92, 1.72, 0.18), PAINT, 0.10)
 
     # Roof, pillars and dark glazing. Sloped beams provide a recognizable SUV profile.
-    cube("Roof panel", (-0.10, 0, 1.58), (2.05, 1.48, 0.13), PAINT, 0.12)
+    cube("Roof panel", (-0.10, 0, HEIGHT - 0.065), (2.05, 1.48, 0.13), PAINT, 0.12)
     for side in (-1, 1):
         y = side * 0.76
         beam("A pillar", (1.03, y, 1.05), (0.48, y * 0.91, 1.56), 0.055, PAINT)
@@ -187,7 +187,7 @@ def build_body():
 def build_wheels():
     for x in (-WHEELBASE / 2, WHEELBASE / 2):
         for side in (-1, 1):
-            y = side * 0.91
+            y = side * 0.82
             cylinder("Tyre", (x, y, 0.49), 0.36, 0.20, RUBBER, (math.pi / 2, 0, 0))
             cylinder("Alloy rim", (x, y + side * 0.105, 0.49), 0.235, 0.018, ALLOY, (math.pi / 2, 0, 0))
             cylinder("Wheel hub", (x, y + side * 0.119, 0.49), 0.065, 0.025, TRIM, (math.pi / 2, 0, 0))
