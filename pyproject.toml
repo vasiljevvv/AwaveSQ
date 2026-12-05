@@ -22,6 +22,7 @@ dev = [
 ]
 desktop = [
   "PySide6-Essentials>=6.7,<7",
+  "PySide6-Addons>=6.7,<7",
   "sounddevice>=0.5,<1",
 ]
 build = [
@@ -35,9 +36,12 @@ awavesq-ai-settings = "awavesq.ui.launch_ai_settings:main"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+"awavesq.ui" = ["qml/*.qml"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-ra"
+addopts = ["-ra"]
 
 [tool.ruff]
 line-length = 100
