@@ -3132,7 +3132,7 @@ class VehicleLayout(QWidget):
         rz = z
         py = ry * math.cos(pitch) - rz * math.sin(pitch)
         depth = 8.8 + ry * math.sin(pitch) + rz * math.cos(pitch)
-        focal = min(self.width(), self.height()) * 1.22 * self._zoom
+        focal = min(self.width(), self.height()) * 1.85 * self._zoom
         perspective = focal / max(3.2, depth)
         return (
             self.width() * 0.5 + rx * perspective,
@@ -3509,6 +3509,7 @@ class SystemConfigurationDialog(QDialog):
         initial_target_curve: ProjectTargetCurve | None = None,
     ):
         super().__init__(parent)
+        apply_dark_theme(self)
         self.setWindowTitle("Конфигурация автомобильной аудиосистемы")
         self.resize(1120, 760)
         self.configuration = None
