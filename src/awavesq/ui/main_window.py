@@ -827,6 +827,9 @@ class AwaveSQMainWindow(QMainWindow):
         table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         table.horizontalHeader().setStretchLastSection(True)
+        for column, width in enumerate((210, 90, 165, 100)):
+            table.setColumnWidth(column, width)
+        table.verticalHeader().setDefaultSectionSize(29)
         layout.addWidget(table, 1)
         self.measurements_table = table
         return page
@@ -2361,6 +2364,9 @@ class AwaveSQMainWindow(QMainWindow):
         table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         table.horizontalHeader().setStretchLastSection(True)
+        for column, width in enumerate((210, 105, 165, 120)):
+            table.setColumnWidth(column, width)
+        table.verticalHeader().setDefaultSectionSize(29)
         labels = {
             SpeakerType.FULLRANGE: "fullrange", SpeakerType.TWEETER: "tweeter",
             SpeakerType.MIDBASS: "midbass", SpeakerType.COAXIAL: "coaxial",
