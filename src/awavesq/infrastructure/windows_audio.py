@@ -652,14 +652,14 @@ class WindowsAudioBackend:
                     except Exception:
                         exclusive_supported = False
                 else:
-                    # MME/DirectSound have no WASAPI-exclusive mode. Keep this
-                    # compatibility path explicitly marked as non-exclusive.
+                    # MME/DirectSound cannot provide the required WASAPI
+                    # exclusive capture path for a known native-rate profile.
                     exclusive_supported = False
-                if is_wasapi and exclusive_supported is not True:
-                    # Do not advertise a known native-rate profile as a
-                    # measurement-ready microphone when its required WASAPI
-                    # exclusive path cannot be opened. It remains visible in
-                    # list_input_candidates() for diagnosis and device choice.
+                if exclusive_supported is not True:
+                    # A known native-rate profile is measurement-ready only
+                    # after its required WASAPI-exclusive format is verified.
+                    # Non-WASAPI aliases remain visible in raw candidates for
+                    # diagnosis, but must never be treated as equivalent capture.
                     continue
                 shared_rates = self._supports_input(index, selected_channels)
                 validated_rates = exclusive_rates if is_wasapi else shared_rates
@@ -760,11 +760,14 @@ class WindowsAudioBackend:
         channel_count = descriptor.input_channels
         profile = detect_usb_microphone_profile(descriptor)
         extra_settings = None
-        if profile is not None and self._microphone_is_wasapi.get(device_id, True):
-            if descriptor.exclusive_mode_supported is not True:
+        if profile is not None:
+            if (
+                not self._microphone_is_wasapi.get(device_id, False)
+                or descriptor.exclusive_mode_supported is not True
+            ):
                 raise AudioBackendError(
-                    f"{profile.display_name} requires WASAPI exclusive mode at "
-                    f"{profile.native_sample_rate_hz} Hz; exclusive mode is unavailable."
+                    f"{profile.display_name} requires verified WASAPI exclusive mode at "
+                    f"{profile.native_sample_rate_hz} Hz; this capture endpoint cannot provide it."
                 )
             extra_settings = self._audio.WasapiSettings(exclusive=True)
         # MME/DirectSound fallback devices do not support WASAPI exclusive
