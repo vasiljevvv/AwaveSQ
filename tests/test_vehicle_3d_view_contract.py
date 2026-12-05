@@ -43,3 +43,11 @@ def test_application_uses_the_ready_vehicle_view_in_both_configuration_workspace
     assert "VehicleLayout" not in source
     assert "RuntimeLoader" not in source
     assert "_VEHICLE_SLOT_LOOKUP" in source
+
+
+def test_vehicle_view_uses_native_qquickview_embedding_for_quick3d() -> None:
+    source = (UI_SOURCE / "vehicle_3d_view.py").read_text(encoding="utf-8")
+
+    assert "from PySide6.QtQuick import QQuickView" in source
+    assert "QWidget.createWindowContainer(self._quick_view, self)" in source
+    assert "QQuickWidget" not in source
