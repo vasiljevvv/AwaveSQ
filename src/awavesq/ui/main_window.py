@@ -1592,6 +1592,7 @@ class AwaveSQMainWindow(QMainWindow):
                         required_noise_margin_db=30.0,
                         speaker_acoustic_hpf_hz=speaker_hpf_hz,
                         speaker_acoustic_lpf_hz=speaker_lpf_hz,
+                        cancel_event=cancel_event,
                     )
                     return {
                         "mode": "mmm",
@@ -1619,6 +1620,7 @@ class AwaveSQMainWindow(QMainWindow):
                     session, stimulus,
                     block_size_frames=1_024,
                     active_output_channels=(0, 1),
+                    cancel_event=cancel_event,
                 )
                 try:
                     analysis = AnalyzeAcquiredSweep().execute(
