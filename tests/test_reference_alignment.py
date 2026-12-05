@@ -5,9 +5,20 @@ from awavesq.application.use_cases.reference_alignment import AnalyzeReferenceAl
 from awavesq.core.sweep import SweepAnalysis, TimingMarkers
 
 
-def _analysis(delay_ms: float, phase_deg: float = 0.0, *, session: str = "run-1") -> SweepAnalysis:
-    frequencies = np.linspace(20.0, 8_000.0, 4_000)
-    phase = -2.0 * np.pi * frequencies * delay_ms / 1000.0 + np.deg2rad(phase_deg)
+def _analysis(
+    delay_ms: float,
+    phase_deg: float = 0.0,
+    *,
+    session: str = "run-1",
+    points: int = 4_000,
+    quadratic_rad_per_hz2: float = 0.0,
+) -> SweepAnalysis:
+    frequencies = np.linspace(20.0, 8_000.0, points)
+    phase = (
+        -2.0 * np.pi * frequencies * delay_ms / 1000.0
+        + np.deg2rad(phase_deg)
+        + quadratic_rad_per_hz2 * (frequencies - 4_000.0) ** 2
+    )
     return SweepAnalysis(
         frequencies_hz=frequencies,
         magnitude_db=np.zeros(frequencies.size),
@@ -107,6 +118,34 @@ def test_reference_alignment_rejects_delay_outside_a10d_range() -> None:
     with pytest.raises(ValueError, match="Awave A10D supports"):
         AnalyzeReferenceAlignment().execute(
             {"right_cdt": _analysis(0.0), "left_cdt": _analysis(20.0)},
+            reference_speaker_id="right_cdt",
+            alignment_bands_hz={"left_cdt": (500.0, 4_000.0)},
+        )
+
+
+
+def test_reference_alignment_interpolates_different_sweep_fft_grids() -> None:
+    result = AnalyzeReferenceAlignment().execute(
+        {
+            "right_cdt": _analysis(0.0, points=4_000),
+            "left_cdt": _analysis(2.0, 24.0, points=3_800),
+        },
+        reference_speaker_id="right_cdt",
+        alignment_bands_hz={"left_cdt": (500.0, 4_000.0)},
+    )
+    by_id = {item.speaker_id: item for item in result.recommendations}
+    assert by_id["right_cdt"].delay_ms == pytest.approx(2.0, abs=0.02)
+    assert by_id["left_cdt"].delay_ms == pytest.approx(0.0, abs=0.02)
+    assert by_id["left_cdt"].phase_rotation_deg == 336.0
+
+
+def test_reference_alignment_rejects_non_linear_phase_that_cannot_be_aligned_broadband() -> None:
+    with pytest.raises(ValueError, match="остаточная ошибка"):
+        AnalyzeReferenceAlignment().execute(
+            {
+                "right_cdt": _analysis(0.0),
+                "left_cdt": _analysis(1.0, quadratic_rad_per_hz2=1.0e-6),
+            },
             reference_speaker_id="right_cdt",
             alignment_bands_hz={"left_cdt": (500.0, 4_000.0)},
         )
