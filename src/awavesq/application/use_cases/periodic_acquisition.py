@@ -181,9 +181,17 @@ class RunPeriodicAcquisition:
 
         def check_cancelled(*, playback_started: bool = False) -> None:
             if cancel_event is not None and cancel_event.is_set():
+                error = CancelledError("Periodic MMM acquisition cancelled.")
                 if playback_started:
-                    session.playback_stream.finish()
-                raise CancelledError("Periodic MMM acquisition cancelled.")
+                    try:
+                        session.playback_stream.finish()
+                    except Exception as cleanup_error:
+                        if hasattr(error, "add_note"):
+                            error.add_note(
+                                f"Playback finish during cancellation also failed: "
+                                f"{type(cleanup_error).__name__}: {cleanup_error}"
+                            )
+                raise error
 
         check_cancelled()
 
