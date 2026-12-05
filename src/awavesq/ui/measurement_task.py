@@ -7,6 +7,7 @@ event and must check it between bounded I/O operations.
 from __future__ import annotations
 
 from collections.abc import Callable
+from concurrent.futures import CancelledError
 from threading import Event
 from typing import Any
 
@@ -42,6 +43,8 @@ class _MeasurementWorker(QObject):
                 self.cancelled.emit()
             else:
                 self.completed.emit(result)
+        except CancelledError:
+            self.cancelled.emit()
         except Exception as exc:  # noqa: BLE001 - marshal worker failures to the UI
             self.failed.emit(f"{type(exc).__name__}: {exc}")
         finally:
