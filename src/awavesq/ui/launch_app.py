@@ -94,8 +94,8 @@ def main() -> int:
             from awavesq.infrastructure.windows_audio import WindowsAudioBackend
 
             backend = WindowsAudioBackend()
-        except Exception:
-            window.set_audio_ports(None, None)
+        except Exception as exc:
+            window.set_audio_backend_error(f"{type(exc).__name__}: {exc}")
             write_startup_profile((perf_counter() - audio_started) * 1000)
             return
         window.set_audio_ports(
