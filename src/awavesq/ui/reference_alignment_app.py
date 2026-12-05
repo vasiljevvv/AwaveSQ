@@ -222,6 +222,62 @@ class ReferenceAlignmentWindow(QMainWindow):
             return
         event.accept()
 
+    def _restore_profile(self) -> None:
+        self.reference_delay_spin.setValue(
+            float(self._settings.value("reference_delay_ms", 0.0))
+        )
+        self.reference_phase_spin.setValue(
+            int(float(self._settings.value("reference_phase_deg", 0)))
+        )
+        try:
+            records = json.loads(str(self._settings.value("speakers_json", "[]")))
+            if not isinstance(records, list):
+                raise ValueError("speaker profile must be a list")
+            restored = []
+            for item in records:
+                if not isinstance(item, dict):
+                    raise ValueError("speaker profile entry must be an object")
+                restored.append(
+                    AlignmentSpeaker(
+                        speaker_id=str(item["speaker_id"]),
+                        name=str(item["name"]),
+                        low_hz=float(item["low_hz"]),
+                        high_hz=float(item["high_hz"]),
+                        phase_reference_id=str(item["phase_reference_id"]),
+                        current_delay_ms=float(item.get("current_delay_ms", 0.0)),
+                        current_phase_deg=float(item.get("current_phase_deg", 0.0)),
+                    )
+                )
+            self._speakers = restored
+            self._refresh_speaker_table()
+        except (KeyError, TypeError, ValueError, json.JSONDecodeError) as exc:
+            self._speakers = []
+            self.status_label.setText(f"Профиль динамиков не загружен: {exc}")
+
+    def _save_profile(self, *_args) -> None:
+        records = [
+            {
+                "speaker_id": speaker.speaker_id,
+                "name": speaker.name,
+                "low_hz": speaker.low_hz,
+                "high_hz": speaker.high_hz,
+                "phase_reference_id": speaker.phase_reference_id,
+                "current_delay_ms": speaker.current_delay_ms,
+                "current_phase_deg": speaker.current_phase_deg,
+            }
+            for speaker in self._speakers
+        ]
+        self._settings.setValue("speakers_json", json.dumps(records, ensure_ascii=False))
+        self._settings.setValue("reference_delay_ms", self.reference_delay_spin.value())
+        self._settings.setValue("reference_phase_deg", self.reference_phase_spin.value())
+        microphone_id = self.microphone_combo.currentData()
+        output_id = self.output_combo.currentData()
+        if microphone_id is not None:
+            self._settings.setValue("microphone_id", str(microphone_id))
+        if output_id is not None:
+            self._settings.setValue("output_id", str(output_id))
+        self._settings.sync()
+
     def _build_ui(self) -> None:
         central = QWidget()
         central.setObjectName("alignmentRoot")
