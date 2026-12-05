@@ -1,0 +1,53 @@
+[build-system]
+requires = ["setuptools>=69", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "awavesq"
+version = "2.0.0a0"
+description = "Measurement and tuning application for automotive audio systems"
+readme = "README.md"
+requires-python = ">=3.12,<3.14"
+dependencies = [
+  "numpy>=2.0,<3.0",
+  "scipy>=1.13,<2.0",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8.0",
+  "pytest-cov>=5.0",
+  "ruff>=0.6",
+  "mypy>=1.11",
+]
+desktop = [
+  "PySide6-Essentials>=6.7,<7",
+  "sounddevice>=0.5,<1",
+]
+build = [
+  "PyInstaller>=6.10,<7",
+]
+
+[project.scripts]
+awavesq = "awavesq.ui.launch_app:main"
+awavesq-ai-settings = "awavesq.ui.launch_ai_settings:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "UP", "B"]
+ignore = ["E501"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+mypy_path = "src"

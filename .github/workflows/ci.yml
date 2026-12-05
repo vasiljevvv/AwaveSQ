@@ -1,0 +1,79 @@
+name: CI
+
+on:
+  push:
+    branches: ["main", "foundation/**"]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: awavesq-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Python 3.12 / Windows
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev]"
+      - name: Lint
+        run: ruff check .
+      - name: Tests
+        run: pytest
+
+  desktop-ui:
+    name: PySide6 UI smoke / windows-latest
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install desktop dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev,desktop]"
+      - name: Install bundled Noto Sans font
+        shell: pwsh
+        run: |
+          $fontDir = "src/awavesq/assets/fonts"
+          New-Item -ItemType Directory -Force -Path $fontDir | Out-Null
+          $fontUrl = "https://raw.githubusercontent.com/google/fonts/ea38d571f5afd617cab890d5e86377c75ced3e99/ofl/notosans/NotoSans[wdth,wght].ttf"
+          $licenseUrl = "https://raw.githubusercontent.com/google/fonts/ea38d571f5afd617cab890d5e86377c75ced3e99/ofl/notosans/OFL.txt"
+          $fontPath = Join-Path $fontDir "NotoSans[wdth,wght].ttf"
+          curl.exe --fail --location --globoff $fontUrl --output $fontPath
+          if ($LASTEXITCODE -ne 0) { throw "Could not download Noto Sans font." }
+          Invoke-WebRequest -Uri $licenseUrl -OutFile (Join-Path $fontDir "OFL.txt")
+          $font = Get-Item -LiteralPath $fontPath
+          if ($font.Length -lt 100000) { throw "Downloaded Noto Sans font is unexpectedly small: $($font.Length) bytes." }
+      - name: Lint desktop UI
+        run: ruff check src/awavesq/ui tests/test_ui_provider_settings.py tests/test_ui_main_window.py tests/test_ui_assistant_conversation.py tests/test_ui_agent_status.py tests/test_ui_frequency_response_plot.py tests/test_ui_measurement_task.py tests/test_ui_measurement_preparation_panel.py tests/test_ui_reference_alignment.py
+      - name: Run Qt smoke tests
+        run: pytest -vv --durations=20 -o faulthandler_timeout=60 tests/test_ui_provider_settings.py tests/test_ui_main_window.py tests/test_ui_assistant_conversation.py tests/test_ui_agent_status.py tests/test_ui_frequency_response_plot.py tests/test_ui_measurement_task.py tests/test_ui_measurement_preparation_panel.py tests/test_ui_reference_alignment.py
+      - name: Capture real desktop UI screenshots
+        run: python scripts/capture_ui_screenshots.py --output-dir artifacts/awavesq-ui
+      - name: Upload desktop UI screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: AwaveSQ-UI-Screenshots
+          path: artifacts/awavesq-ui/*.png
+          if-no-files-found: error
+          retention-days: 14

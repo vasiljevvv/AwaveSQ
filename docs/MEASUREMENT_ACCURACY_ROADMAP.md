@@ -140,3 +140,170 @@ streams; physical USB microphone and DSP validation is still required. The
 Windows installer CI artifact predates this integration commit and must be
 rebuilt from the latest head before distribution.
 
+
+## DAC end-of-stimulus and timeline integrity — 2026-12-04
+
+- Added an explicit playback `finish()` signal. The output callback distinguishes intentional zero-fill after the finite stimulus has drained from a genuine queue starvation underrun. Hardware-reported PortAudio output-underflow flags remain failures even after finish.
+- The periodic acquisition marks the finite stimulus complete only after every requested sample has been queued. A partial final block is therefore allowed to end cleanly without being mislabeled as a DAC underrun.
+- Acquisition now verifies contiguous ADC and DAC frame indices. A missing capture callback or DAC timing observation is rejected instead of allowing a discontinuous timeline into MMM/Sweep.
+- Added tests for clean intentional DAC silence after end-of-stimulus and ADC frame-index discontinuity rejection.
+- The change still does not wait for or prove acoustic energy to have decayed in the cabin; a measured post-roll/tail phase is required before Sweep analysis can be considered end-to-end.
+
+
+## Relative ADC/DAC sample timeline estimate — 2026-12-04
+
+- Added an independent sample-timeline estimator that translates each stream's first-sample PortAudio timestamp into the host monotonic domain using the same callback's `currentTime` and monotonic callback-entry timestamp.
+- The ADC and DAC frame counters are fitted independently. The estimator reports each stream's inferred frame-zero monotonic time, measured rate, residual RMS and extrapolated origin uncertainty.
+- The alignment result estimates the DAC frame position corresponding to ADC frame zero and exposes an uncertainty in DAC samples. It is marked valid only when both stream fits pass their observation/span/residual gates and combined origin uncertainty is at most two samples.
+- This is a software estimate from callback timing, not a hardware loopback calibration. It must be validated on the target USB microphone, WASAPI mode and playback endpoint before enabling phase-sensitive Sweep processing. A failed/uncertain alignment must remain diagnostic and must not be silently promoted to a valid timing reference.
+
+
+- Follow-up precision correction: ADC and DAC `callback_monotonic_ns` are now sampled at the very beginning of each PortAudio callback, before array conversion/copying or output rendering. This minimizes software-processing delay between the PortAudio `currentTime` observation and the host monotonic timestamp used by the cross-stream timeline estimator.
+
+
+## MMM reference reconstruction on the measured ADC timeline — 2026-12-04
+
+- Added periodic-reference reconstruction using the estimated DAC frame position at ADC frame zero and the measured playback/capture rate ratio. Fractional sample positions are interpolated periodically across the loop boundary.
+- The acquisition result now retains the first ADC frame index of the measured section, so the generated reference begins at the correct absolute capture frame rather than assuming that the first analyzed sample is frame zero.
+- Added AnalyzeAcquiredMmm: it accepts the USB acquisition result and the exact MmmStimulus, rejects overflow/underflow, sample-rate mismatch, duration mismatch and invalid clock alignment, reconstructs the output reference on the ADC timeline, and then invokes the existing pure MMM analysis.
+- The timeline model now also estimates relative sample-rate uncertainty. Reference reconstruction accumulates that uncertainty across the entire capture interval and rejects the run if the bound exceeds two DAC samples. This prevents a good start-time estimate from hiding an inaccurate long-duration drift fit.
+- The reconstructed reference is immutable and retained with the MMM result. This is a software alignment path; it still requires validation against actual USB ADC/DAC hardware before treating the resulting response as acoustically certified.
+
+- Acquired MMM now rejects any clipped ADC or output-reference samples instead of returning a numerically plausible but invalid response. Temporal coherence remains a diagnostic and is not used as a blind rejection criterion for spatial MMM.
+
+- Periodic acquisition now stores the selected USB microphone/output device IDs, input/output channel routing, period length and SHA-256 of the exact float32 stimulus samples queued to playback. Acquired MMM verifies this digest before reconstructing the reference, preventing analysis with a different period than the one actually played.
+
+- Periodic-reference interpolation was upgraded from linear interpolation to a 64-tap Kaiser-windowed sinc kernel, chunked to bound memory use. For DAC-to-ADC downsampling, the reconstruction cutoff is reduced to the ADC Nyquist limit. A near-Nyquist synthetic tone regression checks fractional-delay fidelity.
+
+- Periodic acquisition now requires DAC callback frame coverage to reach the complete requested stimulus length. A capture is rejected if the timing stream does not account for every scheduled stimulus frame. This proves callback timeline coverage, not that the final acoustic energy has decayed; a later explicit post-roll/tail acquisition is still required for Sweep.
+
+- The pre-roll block is now included in the ADC clock fit while remaining excluded from the analyzed acoustic response. This anchors the ADC timeline closer to the capture stream's frame-zero origin and improves the extrapolated ADC/DAC offset estimate.
+
+
+## Finite Sweep acquisition integration — 2026-12-04
+
+- Added `RunSweepAcquisition` for the actual finite stereo Sweep stimulus. It requires a stereo playback endpoint, routes the sweep and right-channel timing markers independently to output channels 0 and 1, primes the DAC queue before starting, and replenishes it while consuming timestamped USB microphone ADC blocks.
+- The first ADC block is retained as pre-roll and excluded from the analysis recording. The complete Sweep buffer (including the designed marker guards and stimulus tail) is queued exactly once; an additional configurable acoustic post-roll is captured after the finite buffer.
+- The use case rejects ADC overflow, frame-index discontinuity, non-monotonic ADC timestamps, DAC underflow, DAC frame discontinuity, callback queue loss, and incomplete DAC timing coverage. It preserves device identities, channel routing, exact stereo stimulus SHA-256, ADC/DAC clock diagnostics, stimulus length and post-roll length.
+- Added `AnalyzeAcquiredSweep`, which verifies the exact played-stimulus digest, sample rate, frame count and post-roll before invoking marker-based clock correction, deconvolution, IR gating, magnitude/phase confidence and optional microphone magnitude calibration.
+- Synthetic application tests cover stereo channel routing, complete finite playback, extra post-roll, mono-output refusal, ADC-overflow refusal and rejection of a substituted stimulus.
+- Important distinction: host ADC/DAC callback timestamps remain diagnostics. Sweep's two acoustic markers are still the authority for acoustic sample-rate correction and relative time origin. The test suite does not establish physical speaker routing, DSP marker audibility, acoustic decay or absolute microphone-to-output latency.
+
+
+## Ambient-noise capture preflight — 2026-12-04
+
+- Added `CaptureAmbientNoise` to acquire a fixed-duration baseline directly from the selected USB microphone ADC without starting playback.
+- The capture is tied to microphone device ID, input channel, sample rate, analog gain, calibration-file SHA-256 and microphone orientation. Background/active comparisons already reject any mismatch in these settings.
+- The use case enforces fixed callback block size, contiguous ADC frame indices, increasing ADC timestamps, no callback loss and no clipped samples. The result is immutable and records exact sample count, actual duration, block count and clipping fraction.
+- This provides the acquisition primitive for the GDProjects-style background-noise margin check (30–40 dB above ambient noise across the working band). The baseline capture and margin analysis are implemented as application services; the interactive UI sequence and automatic gating of each MMM/Sweep run are still pending.
+
+- Acquired MMM can now accept a previously captured `NoiseCaptureResult`. It reconstructs active-capture provenance (USB microphone instance, channel, sample rate, analog gain, calibration-file SHA-256 and orientation), compares it against the baseline, and gates the MMM result on the configured bandwise noise margin (default 30 dB). The noise analysis uses the same segment/hop lengths as the selected MMM settings. If no baseline is supplied, the result explicitly has no noise-preflight result; it is not silently marked as passed.
+
+## Persisted acquisition provenance
+
+Every live MMM/Sweep capture is attached to the active project and stored in the .awavesq archive with its immutable numeric array. Measurement records retain the capture timestamp, USB microphone and playback endpoint IDs, selected input/output channel where applicable, calibration-file SHA-256, microphone orientation, known analog gain (or null when unavailable), peak/RMS/headroom, clipped and near-clipping sample counts, callback block count, first ADC frame index and stimulus SHA-256. Sweep source records additionally retain timing-reference and timing-session IDs. The Sweep impulse response retains the source device, level and stimulus provenance, but does not claim to be an independent timing-reference acquisition.
+
+The archive manifest remains backward-compatible with older version-1 records: newly added provenance fields have conservative defaults when absent. Missing provenance is represented as unknown, never inferred from the device label.
+
+
+
+## Persisted analysis datasets and archive restoration
+
+- Every successful MMM analysis is stored as a derived response record linked to its exact raw MMM source. The numeric array retains frequency, raw and normalized response, response-validity mask, temporal coherence, coherence-validity mask and resolution confidence.
+- Every successful Sweep analysis is stored as a derived response record linked to its exact raw Sweep source. The array retains frequency, magnitude, phase, group delay, magnitude-validity, phase-validity and group-delay-validity masks. The impulse response is stored as a separate linked two-column time/amplitude dataset, preserving its exact time axis rather than assuming a zero-origin sample grid. The source Sweep record continues to retain timing-reference and session identity.
+- Diagnostic scalars and analysis settings (averaging count, clipping fractions, FFT resolution, normalization band, arrival delay, clock drift, onset confidence and timing identity) are serialized as validated JSON metadata in the project manifest. Non-finite numeric bins are stored as zero only alongside explicit validity masks; they are never reinterpreted as valid measurements.
+- Archive loading validates analysis-source references and sample-rate consistency. The Analysis workspace reconstructs magnitude traces and diagnostic summaries from the persisted arrays after reopening a project; no acoustic analysis is silently recomputed during restore.
+- Regression tests cover derived-array save/load, metadata/source linkage and rejection of orphan analysis records.
+
+
+## Measurement preparation UI integration status — 2026-12-04
+
+The earlier note above that the interactive acoustic-preflight sequence was still pending is superseded by the current implementation:
+
+- The desktop measurement-preparation panel exposes separate MMM and Sweep preparation paths. Each mode has its own instructions and explicit operator confirmation; switching modes resets the confirmation so a Sweep fixed-microphone acknowledgement cannot be reused for a moving-microphone MMM run, or vice versa.
+- The common preparation path validates USB microphone selection, calibration assignment, routing and measurement format. Ambient-noise capture and the active acoustic probe are run through the selected USB microphone and playback endpoint before the measurement path is considered ready.
+- The preflight task owns the audio stream for its full duration. Relevant controls are locked while it runs, and the window cannot close while the stream is owned by the task.
+- Capture level monitoring is active during MMM and Sweep acquisition. Full-scale clipping aborts the acquisition; clipping in pre-roll rejects it before the stimulus begins. The application does not silently alter OS volume, DSP gain or microphone analog gain.
+- This is software integration and synthetic/fake-backend coverage only. No physical Eversolo EM-01 + Awave A10D validation has been completed. Operator confirmation of physical speaker routing and audible probe remains necessary.
+
+Remaining measurement limitations include the absence of a verified absolute ADC-to-DAC latency map, no automatic correction for independent hardware clock drift during a running capture, and incomplete physical validation across microphone, USB controller, operating system and DSP combinations. Persisted Sweep phase and impulse-response arrays are available for later inspection, but the current analysis workspace still plots magnitude only.
+
+
+## Phase and impulse-response analysis plots
+
+- The Analysis workspace presents Sweep magnitude, wrapped phase (degrees, ±180°) and the measured impulse response in separate tabs. Magnitude retains its logarithmic frequency / dB presentation; phase uses a separate degree axis; the impulse response uses its stored time axis in milliseconds and amplitude on a linear axis.
+- Invalid phase samples remain gaps; the plot does not interpolate, unwrap, smooth or synthesize missing phase values. The displayed phase is the wrapped phase supplied by Sweep analysis.
+- The impulse-response plot uses the persisted time/amplitude samples directly and scales its axes to the available data. Reopening a project restores phase and impulse plots from the derived datasets, independently of the raw Sweep recording.
+- These are presentation features only. They do not establish an absolute acoustic time reference or validate the microphone / ADC / DAC hardware path. Phase-sensitive alignment still requires matching timing-reference and measurement-session identities, and physical validation remains outstanding.
+
+
+### Sweep group-delay validity and presentation
+
+- `SweepAnalysis` now carries a dedicated immutable group-delay validity mask.
+- The mask excludes DC and non-finite frequency/derivative values. When phase validity is available, a group-delay sample is valid only when the phase samples required by its numerical derivative stencil are all valid.
+- Explicit masks are intersected with phase-derivative support; they cannot re-authorize bins whose phase data are invalid.
+- The mask is persisted with the Sweep analysis. Project restoration revalidates stored masks against the phase-validity stencil so older archives with finite-only masks do not expose unreliable group-delay regions.
+- The Analysis workspace now includes a group-delay graph. The phase graph preserves the numerical core's unwrapped phase and fits its vertical range to valid samples; it does not wrap or re-unwrap phase in the presentation layer.
+- Automated regression tests cover derivative-stencil masking, DC exclusion, immutable masks, explicit-mask intersection, and legacy archive revalidation.
+- CI for the current branch head is pending. These changes have not yet been validated against a physical acoustic measurement.
+
+
+### Coherent Sweep summation validity gate
+
+- Coherent summation now checks both the magnitude-validity and phase-validity masks for every interpolation interval on the common frequency grid.
+- A frequency region cannot enter a complex sum merely because its magnitude and phase arrays contain finite placeholder values. If either endpoint supporting interpolation is marked invalid, the sum is rejected with a component-specific diagnostic.
+- Legacy analyses with no magnitude mask retain their previous behavior; newly measured analyses carry and enforce the explicit mask.
+- Regression tests cover invalid-band rejection and a fully valid magnitude mask. CI is pending; this software check does not replace physical validation.
+
+
+### Sweep phase unwrap across low-SNR regions
+
+- Sweep phase is now unwrapped independently within each contiguous region accepted by the phase-validity mask.
+- Invalid low-SNR bins no longer participate in selecting the 2π branch for later valid frequencies. This prevents arbitrary phase in a noise-dominated gap from shifting otherwise valid high-frequency phase.
+- Group-delay validity continues to require a complete valid derivative stencil, so bins adjacent to a masked gap remain excluded.
+- Regression tests cover branch reset after a masked region, strict boolean masks and immutable output. Hardware/physical validation remains pending.
+
+
+### Sweep response validity production
+
+- End-to-end Sweep analysis now populates an explicit magnitude-validity mask from the measured pre-arrival noise spectrum, using a conservative 6× noise-amplitude threshold with a numerical floor.
+- Phase validity uses the same response-SNR threshold, then phase is unwrapped independently within each contiguous valid region. The magnitude mask is no longer absent by default for newly acquired Sweep data.
+- The masks are persisted by the existing analysis dataset path and consumed by coherent summation; invalid response regions are not silently treated as valid merely because their stored dB values are finite.
+- Synthetic end-to-end coverage now asserts that acquisition emits correctly shaped boolean magnitude and phase masks with valid bins. This remains a software regression check, not a physical SNR calibration.
+
+
+- Phase lookup for crossover alignment now also checks the magnitude-validity mask at both interpolation support bins. A manually supplied phase-valid flag cannot override an invalid/low-SNR response magnitude.
+
+
+### A10D phase-alignment feasibility
+
+- The crossover-pair application workflow now checks the signed relative delay recommendation against the Awave A10D 15 ms per-channel delay capability before predicting or presenting an alignment.
+- If the required relative delay exceeds the processor's achievable 0…15 ms channel-delay difference, the workflow refuses the recommendation with the required and available values instead of returning an unimplementable setting.
+- Regression coverage includes a synthetic 16 ms relative-arrival case. This validates the software capability gate; it does not characterize real A10D delay behavior.
+
+
+### Weak direct-wave detection before stronger reflections — 2026-12-04
+
+- Reduced the relative onset threshold from 5% to 1% of the strongest event in the bounded arrival-search window. This allows a first direct wave substantially weaker than a later reflection to be detected; at the 6 dB onset-confidence boundary, the direct wave can be about 34 dB below the strongest event. Actual detection remains limited by the measured pre-arrival noise bound.
+- The robust pre-arrival 8-MAD noise threshold remains authoritative whenever it is higher than the relative floor; the threshold fraction is still passed through the inverse-kernel onset-bias calibration.
+- Added a synthetic regression with a direct impulse 28 dB below a later reflection. This is a software regression only; acoustic onset performance still needs validation in a vehicle cabin with the USB microphone and timing-reference speaker.
+
+### Sweep onset confidence boundary regression — 2026-12-04
+
+- Corrected the onset-estimator docstring to match the implemented 1% relative threshold and 8-MAD pre-arrival noise gate.
+- Added a pair of deterministic tests at the 6 dB acceptance boundary: a direct wave 34 dB below the strongest reflection is accepted, while a 35 dB weaker direct wave is rejected.
+- These tests characterize the software confidence rule in a quiet synthetic recording. They do not establish an acoustic detection limit in a vehicle cabin; the actual limit depends on the pre-arrival noise estimate and inverse-sweep kernel.
+
+### Complex Sweep transfer regression — 2026-12-04
+
+- Added a deterministic synthetic regression that convolves a generated logarithmic Sweep with a known impulse response containing a 32.35-sample fractional direct delay and a later reflection.
+- The test deconvolves the recording and compares the recovered complex transfer function with the known system transfer over a reliable mid-band, allowing one fitted complex scalar to isolate transfer-shape error from overall calibration gain.
+- Acceptance limits: direct-peak timing within 0.3 sample and relative complex-transfer error below 8% over 500 Hz–12 kHz where the reference response is sufficiently strong.
+- This is a software regression only. Independent ADC/DAC clock drift and physical USB timing remain separate validation items.
+
+### Clock-drift phase preservation regression — 2026-12-04
+
+- Added a synthetic 1,000 ppm independent-clock mismatch test using three simultaneous tones at 317 Hz, 1,003 Hz and 7,913 Hz with non-zero starting phases.
+- The recorded waveform is generated on the faster ADC timebase, corrected using the two-marker expected/observed sample separation, and compared against the original output-clock waveform away from resampling edge transients.
+- Acceptance criterion: multi-tone RMS waveform error below 0.015 after resampling. This exercises both frequency and phase continuity rather than checking corrected sample count alone.
+- Still not covered: marker timing uncertainty, non-linear clock wander during a take, sample slips, and physical WASAPI/USB clock behavior.

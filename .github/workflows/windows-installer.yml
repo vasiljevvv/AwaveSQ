@@ -1,0 +1,51 @@
+name: Windows installer
+
+# Build the Windows installer only after an explicit manual dispatch.
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: awavesq-installer-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build-installer:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install Inno Setup 6
+        shell: pwsh
+        run: choco install innosetup --no-progress -y
+      - name: Validate local agent bootstrap PowerShell syntax
+        shell: pwsh
+        run: |
+          $tokens = $null
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile(
+            (Join-Path $PWD "installer/install_local_agent.ps1"),
+            [ref]$tokens,
+            [ref]$errors
+          ) | Out-Null
+          if ($errors.Count -gt 0) {
+            $errors | Format-List
+            throw "Local agent bootstrap PowerShell syntax validation failed."
+          }
+      - name: Build application and installer
+        shell: pwsh
+        run: .\installer\build_windows.ps1
+      - name: Upload Windows installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: AwaveSQ-Windows-Installer
+          path: dist/installer/AwaveSQ-Setup-*.exe
+          if-no-files-found: error
+          retention-days: 14
