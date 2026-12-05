@@ -14,9 +14,8 @@ from PySide6.QtWidgets import QLabel, QVBoxLayout, QWidget
 class Vehicle3DView(QWidget):
     """Embeddable Qt Quick 3D viewport.
 
-    The view intentionally does not ship a fabricated vehicle mesh. A licensed,
-    dimension-checked UNI-S GLB/GLTF asset must be supplied by the application.
-    Speaker anchors are expressed in that asset's local coordinate system.
+    The view loads the original, locally generated GLB/GLTF vehicle scene.
+    Speaker anchors are expressed in the generated asset's local coordinate system.
     """
 
     speaker_selected = Signal(str)
