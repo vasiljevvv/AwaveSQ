@@ -2317,7 +2317,7 @@ class AwaveSQMainWindow(QMainWindow):
              (SpeakerType.MIDBASS, SpeakerType.COAXIAL), SpeakerType.MIDBASS, 5),
             (SpeakerPosition.REAR_DOOR, SpeakerSide.RIGHT, "Дверь задняя правая",
              (SpeakerType.MIDBASS, SpeakerType.COAXIAL), SpeakerType.MIDBASS, 6),
-            (SpeakerPosition.TRUNK, SpeakerSide.CENTER, "subwoofer",
+            (SpeakerPosition.TRUNK, SpeakerSide.CENTER, "Сабвуфер",
              (SpeakerType.SUBWOOFER,), SpeakerType.SUBWOOFER, 7),
         ]
         rows = [SpeakerRow(*item) for item in definitions]
@@ -2799,11 +2799,11 @@ class AwaveSQMainWindow(QMainWindow):
             }
             side_labels = {"left": "L", "right": "R", "center": "центр"}
             type_labels = {
-                "fullrange": "широкополосный",
-                "tweeter": "твитер",
-                "midbass": "мидбас",
-                "coaxial": "коаксиал",
-                "subwoofer": "сабвуфер",
+                "fullrange": "fullrange",
+                "tweeter": "tweeter",
+                "midbass": "midbass",
+                "coaxial": "coaxial",
+                "subwoofer": "subwoofer",
             }
             for speaker in speakers:
                 speaker_class = speaker.speaker_type.value
