@@ -53,7 +53,7 @@ def _longest_contiguous_segment(indices: np.ndarray) -> np.ndarray:
 
 
 def _quantize_phase(value_deg: float) -> float:
-    return (round((value_deg % 360.0) / 6.0) * 6.0) % 360.0
+    return (math.floor((value_deg % 360.0) / 6.0 + 0.5) * 6.0) % 360.0
 
 
 def _wrap_degrees(value_deg: float) -> float:
