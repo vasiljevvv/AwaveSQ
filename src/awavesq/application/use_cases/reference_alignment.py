@@ -95,9 +95,11 @@ class AnalyzeReferenceAlignment:
         target_ids = speaker_ids - {reference_speaker_id}
         if set(alignment_bands_hz) != target_ids:
             raise ValueError("Every non-reference speaker must have exactly one alignment band.")
-        parents = phase_reference_by_speaker or {
-            speaker_id: reference_speaker_id for speaker_id in target_ids
-        }
+        parents = (
+            phase_reference_by_speaker
+            if phase_reference_by_speaker is not None
+            else {speaker_id: reference_speaker_id for speaker_id in target_ids}
+        )
         if not isinstance(parents, dict) or set(parents) != target_ids:
             raise ValueError("Every non-reference speaker must have exactly one phase-reference speaker.")
         for speaker_id, parent_id in parents.items():
