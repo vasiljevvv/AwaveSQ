@@ -319,12 +319,27 @@ class _CaptureStream:
         return frames, 1 if overflowed else 0
 
     def close(self) -> None:
-        if not self._closed:
+        if self._closed:
+            return
+        stop_error: Exception | None = None
+        try:
+            self._stream.stop()
+        except Exception as exc:
+            stop_error = exc
+        try:
+            self._stream.close()
+        except Exception as close_error:
+            if stop_error is not None and hasattr(stop_error, "add_note"):
+                stop_error.add_note(
+                    f"Capture stream close also failed: "
+                    f"{type(close_error).__name__}: {close_error}"
+                )
+            else:
+                raise
+        else:
             self._closed = True
-            try:
-                self._stream.stop()
-            finally:
-                self._stream.close()
+        if stop_error is not None:
+            raise stop_error
 
 
 @dataclass(frozen=True, slots=True)
@@ -399,7 +414,6 @@ class _PlaybackStream:
         try:
             self._stream.start()
         except Exception as exc:
-            self._closed = True
             try:
                 self._stream.close()
             except Exception as cleanup_error:
@@ -408,6 +422,8 @@ class _PlaybackStream:
                         f"Playback stream cleanup also failed: "
                         f"{type(cleanup_error).__name__}: {cleanup_error}"
                     )
+            else:
+                self._closed = True
             raise
         self._started = True
 
@@ -430,13 +446,28 @@ class _PlaybackStream:
         self._playback_state["finished"] = True
 
     def close(self) -> None:
-        if not self._closed:
-            self._closed = True
+        if self._closed:
+            return
+        stop_error: Exception | None = None
+        if self._started:
             try:
-                if self._started:
-                    self._stream.stop()
-            finally:
-                self._stream.close()
+                self._stream.stop()
+            except Exception as exc:
+                stop_error = exc
+        try:
+            self._stream.close()
+        except Exception as close_error:
+            if stop_error is not None and hasattr(stop_error, "add_note"):
+                stop_error.add_note(
+                    f"Playback stream close also failed: "
+                    f"{type(close_error).__name__}: {close_error}"
+                )
+            else:
+                raise
+        else:
+            self._closed = True
+        if stop_error is not None:
+            raise stop_error
 
 
 class WindowsAudioBackend:
