@@ -471,15 +471,15 @@ class ReferenceAlignmentWindow(QMainWindow):
 
         results_group = QGroupBox("Итоговые настройки Awave A10D")
         results_layout = QVBoxLayout(results_group)
-        self.results_table = QTableWidget(0, 6)
+        self.results_table = QTableWidget(0, 7)
         self.results_table.setHorizontalHeaderLabels(
-            ("Динамик", "Относительный приход", "Задержка DSP", "Доворот фазы", "Остаточная ошибка", "Валидные точки")
+            ("Динамик", "Относ. приход", "Задержка DSP", "Фаза после TA", "Доворот A10D", "Остаточная ошибка", "Валидные точки")
         )
         self.results_table.verticalHeader().setVisible(False)
         self.results_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.results_table.setAlternatingRowColors(True)
         self.results_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        for column, width in ((1, 135), (2, 110), (3, 105), (4, 135), (5, 105)):
+        for column, width in ((1, 110), (2, 110), (3, 105), (4, 110), (5, 130), (6, 105)):
             self.results_table.setColumnWidth(column, width)
         results_layout.addWidget(self.results_table, 1)
         export_row = QHBoxLayout()
@@ -980,6 +980,7 @@ class ReferenceAlignmentWindow(QMainWindow):
                 names.get(recommendation.speaker_id, recommendation.speaker_id),
                 f"{recommendation.relative_arrival_ms:+.3f} мс",
                 f"{recommendation.delay_ms:.3f} мс",
+                f"{recommendation.phase_difference_deg:+.1f}°",
                 f"{recommendation.phase_rotation_deg:.0f}°",
                 f"{recommendation.residual_phase_rms_deg:.1f}°",
                 "—" if recommendation.valid_bin_count == 0 else str(recommendation.valid_bin_count),
@@ -1048,13 +1049,14 @@ class ReferenceAlignmentWindow(QMainWindow):
             writer = csv.writer(stream, delimiter=";")
             writer.writerow(
                 ("Динамик", "Относительный приход, мс", "Задержка DSP, мс",
-                 "Доворот фазы, град", "Остаточная ошибка, град", "Валидных точек")
+                 "Фаза после TA, град", "Доворот A10D, град",
+                 "Остаточная ошибка, град", "Валидных точек")
             )
             for item in self._result.recommendations:
                 writer.writerow(
                     (names.get(item.speaker_id, item.speaker_id),
                      f"{item.relative_arrival_ms:.6f}", f"{item.delay_ms:.6f}",
-                     f"{item.phase_rotation_deg:.0f}", f"{item.residual_phase_rms_deg:.3f}",
-                     item.valid_bin_count)
+                     f"{item.phase_difference_deg:.3f}", f"{item.phase_rotation_deg:.0f}",
+                     f"{item.residual_phase_rms_deg:.3f}", item.valid_bin_count)
                 )
         self.status_label.setText(f"Результат сохранён: {path}")
