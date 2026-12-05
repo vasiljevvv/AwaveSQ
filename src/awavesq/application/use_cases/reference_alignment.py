@@ -131,7 +131,7 @@ class AnalyzeReferenceAlignment:
         reference_mask &= np.isfinite(reference_frequency) & (reference_frequency > 0.0)
         reference_mask &= np.isfinite(reference_phase) & np.isfinite(reference_magnitude)
 
-        fitted: dict[str, tuple[float, float, float, int]] = {}
+        fitted: dict[str, tuple[float, float, float, float, int]] = {}
         bands: list[tuple[str, float, float]] = []
         for speaker_id, analysis in analyses.items():
             if speaker_id == reference_speaker_id:
@@ -198,12 +198,18 @@ class AnalyzeReferenceAlignment:
             final_phase = (round(raw_final_phase / 6.0) * 6.0) % 360.0
 
             residual = y - (slope * f + intercept)
-            residual_rms = math.degrees(
-                math.sqrt(float(np.average(residual * residual, weights=w)))
+            quantization_error = math.radians(
+                ((final_phase - current_phases[speaker_id] + phase_offset_deg + 180.0) % 360.0)
+                - 180.0
             )
+            residual_rms = math.degrees(
+                math.sqrt(float(np.average((residual + quantization_error) ** 2, weights=w)))
+            )
+            wrapped_phase_difference = ((phase_offset_deg + 180.0) % 360.0) - 180.0
             fitted[speaker_id] = (
                 physical_relative_ms,
                 final_phase,
+                wrapped_phase_difference,
                 residual_rms,
                 int(f.size),
             )
@@ -223,7 +229,7 @@ class AnalyzeReferenceAlignment:
                 valid_bin_count=0,
             )
         ]
-        for speaker_id, (relative_arrival, phase, residual_rms, count) in fitted.items():
+        for speaker_id, (relative_arrival, phase, phase_difference, residual_rms, count) in fitted.items():
             final_delay = common_delay - relative_arrival
             if final_delay < -1e-8 or final_delay > max_delay + 1e-8:
                 raise ValueError(
@@ -236,7 +242,7 @@ class AnalyzeReferenceAlignment:
                     relative_arrival_ms=relative_arrival,
                     delay_ms=min(max_delay, max(0.0, final_delay)),
                     phase_rotation_deg=phase,
-                    phase_difference_deg=0.0,
+                    phase_difference_deg=phase_difference,
                     residual_phase_rms_deg=residual_rms,
                     valid_bin_count=count,
                 )
