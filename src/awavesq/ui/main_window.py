@@ -305,11 +305,17 @@ class AwaveSQMainWindow(QMainWindow):
             # let Qt display the main window before starting device discovery.
             QTimer.singleShot(0, self._refresh_audio_devices_async)
 
-    def set_audio_ports(self, microphone_port, output_port) -> None:
-        """Attach the audio backend after the first window paint, then discover devices."""
+    def set_audio_ports(
+        self,
+        microphone_port,
+        output_port,
+        *,
+        on_discovery_finished: Callable[[], None] | None = None,
+    ) -> None:
+        """Attach audio ports and optionally report completion of background discovery."""
         self._usb_microphone_port = microphone_port
         self._audio_output_port = output_port
-        self._refresh_audio_devices_async()
+        self._refresh_audio_devices_async(on_finished=on_discovery_finished)
 
     def closeEvent(self, event) -> None:
         """Do not destroy a live audio worker or its device streams."""
@@ -810,12 +816,20 @@ class AwaveSQMainWindow(QMainWindow):
         self.measurements_table = table
         return page
 
-    def _refresh_audio_devices_async(self) -> None:
+    def _refresh_audio_devices_async(
+        self,
+        *,
+        on_finished: Callable[[], None] | None = None,
+    ) -> None:
         """Discover audio devices off the GUI thread and apply results on the UI thread."""
         if self._audio_discovery_task is not None and self._audio_discovery_task.is_running:
+            if on_finished is not None:
+                self._audio_discovery_task.finished.connect(on_finished)
             return
         if self._usb_microphone_port is None or self._audio_output_port is None:
             self._refresh_audio_devices()
+            if on_finished is not None:
+                on_finished()
             return
 
         self.refresh_audio_devices_button.setEnabled(False)
@@ -865,6 +879,8 @@ class AwaveSQMainWindow(QMainWindow):
         task.completed.connect(self._apply_audio_device_discovery)
         task.failed.connect(self._audio_device_discovery_failed)
         task.finished.connect(lambda: self._finish_audio_device_discovery(task))
+        if on_finished is not None:
+            task.finished.connect(on_finished)
         task.start()
 
     def _finish_audio_device_discovery(self, task: MeasurementTask) -> None:
