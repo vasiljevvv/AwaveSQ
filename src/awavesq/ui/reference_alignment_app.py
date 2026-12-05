@@ -469,9 +469,12 @@ class ReferenceAlignmentWindow(QMainWindow):
             self.edit_speaker_button, self.remove_speaker_button,
             self.measure_reference_button, self.measure_speaker_button,
             self.calculate_button, self.microphone_combo, self.output_combo, self.speaker_table,
-            self.reference_delay_spin, self.reference_phase_spin, self.load_preset_button,
+            self.load_preset_button,
         ):
             widget.setEnabled(not busy)
+        reference_settings_enabled = not busy and _TIMING_REFERENCE_ID not in self._analyses
+        self.reference_delay_spin.setEnabled(reference_settings_enabled)
+        self.reference_phase_spin.setEnabled(reference_settings_enabled)
         self.progress.setRange(0, 0 if busy else 100)
         if not busy:
             self.progress.setValue(0)
