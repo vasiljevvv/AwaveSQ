@@ -187,8 +187,8 @@ class AnalyzeReferenceAlignment:
             if not 0.0 < low < high:
                 raise ValueError(f"Alignment band for {speaker_id} is invalid.")
 
-            frequencies, target_phase, target_magnitude, target_mask = prepared[speaker_id]
-            _, parent_phase, parent_magnitude, parent_mask = prepared[parent_id]
+            frequencies, target_phase, _, target_mask = prepared[speaker_id]
+            _, parent_phase, _, parent_mask = prepared[parent_id]
             mask = target_mask & parent_mask & (frequencies >= low) & (frequencies <= high)
             indices = _longest_contiguous_segment(np.flatnonzero(mask))
             if indices.size < minimum_valid_bins:
@@ -198,15 +198,12 @@ class AnalyzeReferenceAlignment:
                 )
 
             phase_delta = np.unwrap(target_phase[indices] - parent_phase[indices])
-            parent_amplitude = np.power(10.0, parent_magnitude[indices] / 20.0)
-            target_amplitude = np.power(10.0, target_magnitude[indices] / 20.0)
-            weights = np.sqrt(parent_amplitude * target_amplitude)
-            finite_weights = np.isfinite(weights) & (weights > 0.0)
-            if np.count_nonzero(finite_weights) < minimum_valid_bins:
-                raise ValueError(f"Insufficient excited phase bins for {speaker_id} vs {parent_id}.")
-            f = frequencies[indices][finite_weights]
-            y = phase_delta[finite_weights]
-            w = weights[finite_weights]
+            # Equal weighting avoids imprinting the USB microphone's magnitude
+            # response onto the phase fit. The phase-validity mask already
+            # excludes bins below the measured response/noise threshold.
+            f = frequencies[indices]
+            y = phase_delta
+            w = np.ones(f.size, dtype=np.float64)
             f_center = float(np.average(f, weights=w))
             design = np.column_stack((f - f_center, np.ones(f.size)))
             weighted_design = design * np.sqrt(w[:, None])
