@@ -1347,3 +1347,11 @@ def test_system_configuration_dialog_keeps_acoustic_hpf_and_lpf_independent(appl
     assert speaker.acoustic_hpf.frequency_hz == 70.0
     assert speaker.acoustic_lpf is None
     dialog.close()
+
+
+def test_measurement_page_exposes_disabled_cancel_control_when_idle(application) -> None:
+    window = AwaveSQMainWindow(storage=ProjectArchiveStorage())
+    assert window.cancel_measurement_button.text() == "Отменить измерение"
+    assert window.cancel_measurement_button.objectName() == "cancelMeasurementButton"
+    assert not window.cancel_measurement_button.isEnabled()
+    window.close()
