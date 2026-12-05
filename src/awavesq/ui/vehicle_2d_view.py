@@ -55,6 +55,17 @@ class Vehicle2DView(QWidget):
                 "y": float(y),
                 "enabled": True,
             })
+        labels = {
+            "front_pillar_left": "FL",
+            "front_pillar_right": "FR",
+            "front_door_left": "ML",
+            "front_door_right": "MR",
+            "rear_door_left": "RL",
+            "rear_door_right": "RR",
+            "trunk_subwoofer": "SUB",
+        }
+        for anchor in prepared:
+            anchor["label"] = labels.get(str(anchor["id"]), "")
         self._anchors = prepared
         self.update()
 
