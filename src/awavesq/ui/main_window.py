@@ -3119,6 +3119,11 @@ class VehicleLayout(QWidget):
     def _project(self, point):
         import math
         x, y, z = point
+        # Normalize the procedural shell to UNI-S proportions (about
+        # 4539 x 1865 x 1680 mm) while retaining the cabin anchor coordinates.
+        x *= 0.90
+        y *= 1.11
+        z *= 1.25
         yaw = math.radians(self._yaw)
         pitch = math.radians(self._pitch)
         # Camera orbit: yaw around vertical axis, then pitch around camera X.
