@@ -174,9 +174,10 @@ def lofted_body_shell():
     faces = []
     n = len(ring)
     for j in range(len(stations) - 1):
-        for i in range(n - 1):
-            a, b = j*n+i, j*n+i+1
-            c, d = (j+1)*n+i+1, (j+1)*n+i
+        for i in range(n):
+            next_i = (i + 1) % n
+            a, b = j*n+i, j*n+next_i
+            c, d = (j+1)*n+next_i, (j+1)*n+i
             faces.append((a, b, c, d))
     faces.extend([tuple(range(n-1, -1, -1)),
                   tuple((len(stations)-1)*n+i for i in range(n))])
