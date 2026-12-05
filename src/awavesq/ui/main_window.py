@@ -3853,6 +3853,9 @@ class SystemConfigurationDialog(QDialog):
         )
         if row is None:
             return
+        # Keep the hidden configuration table's selection synchronized with
+        # the 3D vehicle hit target; this is also the stable speaker-row identity.
+        self._table.setCurrentCell(self.rows.index(row), 0)
         occupied = {
             channel
             for other in self.rows
