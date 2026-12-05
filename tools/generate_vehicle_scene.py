@@ -253,6 +253,7 @@ def add_speaker_anchors():
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--output", default="assets/vehicle/changan_uni_s_concept.glb")
+    parser.add_argument("--preview", help="Optional rendered PNG preview path")
     args, _ = parser.parse_known_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.object.delete(use_global=False)
@@ -271,6 +272,20 @@ def main():
     camera.rotation_euler = (Vector((0, 0, 0.9)) - camera.location).to_track_quat("-Z", "Y").to_euler()
     camera.data.lens = 48
     bpy.context.scene.camera = camera
+
+    if args.preview:
+        scene = bpy.context.scene
+        scene.render.engine = "BLENDER_EEVEE_NEXT"
+        scene.render.resolution_x = 1600
+        scene.render.resolution_y = 1000
+        scene.render.resolution_percentage = 100
+        scene.render.image_settings.file_format = "PNG"
+        scene.render.filepath = str(Path(args.preview).resolve())
+        scene.world.color = (0.025, 0.035, 0.05)
+        preview_path = Path(args.preview).resolve()
+        preview_path.parent.mkdir(parents=True, exist_ok=True)
+        bpy.ops.render.render(write_still=True)
+        print(f"Rendered vehicle preview: {preview_path}")
 
     output = Path(args.output).resolve()
     output.parent.mkdir(parents=True, exist_ok=True)
