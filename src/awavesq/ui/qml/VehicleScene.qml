@@ -85,6 +85,7 @@ Item {
                 source: "#Sphere"
                 position: modelData.position
                 scale: Qt.vector3d(0.00035, 0.00035, 0.00035)
+                opacity: modelData.enabled ? 1.0 : 0.28
                 materials: PrincipledMaterial {
                     baseColor: root.selectedSpeakerId === modelData.id
                                ? theme.speakerSelected : theme.speakerIdle
