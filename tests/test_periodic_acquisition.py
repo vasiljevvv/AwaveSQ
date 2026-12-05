@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import hashlib
+from concurrent.futures import CancelledError
+from threading import Event
 from dataclasses import replace
 
 import numpy as np
@@ -267,3 +269,36 @@ def test_periodic_acquisition_rejects_dac_underrun_diagnostic_after_measurement(
             active_output_channel=0,
             preload_blocks=1,
         )
+
+
+def test_periodic_acquisition_cancellation_stops_playback_and_rejects_result():
+    cancel = Event()
+
+    class CancellingCapture(FakeCapture):
+        def __init__(self, blocks):
+            super().__init__(blocks)
+            self.calls = 0
+
+        def read_block(self, timeout_seconds=5.0):
+            block = super().read_block(timeout_seconds)
+            self.calls += 1
+            if self.calls == 2:
+                cancel.set()
+            return block
+
+    capture = CancellingCapture([make_block(i) for i in range(4)])
+    playback = FakePlayback()
+
+    with pytest.raises(CancelledError, match="Periodic MMM acquisition cancelled"):
+        RunPeriodicAcquisition().execute(
+            make_session(capture, playback),
+            np.ones(8, dtype=np.float32) * 0.1,
+            duration_seconds=8 / 48_000,
+            block_size_frames=8,
+            active_output_channel=0,
+            preload_blocks=1,
+            cancel_event=cancel,
+        )
+
+    assert playback.started
+    assert playback.finished
