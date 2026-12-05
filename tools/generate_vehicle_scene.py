@@ -128,52 +128,72 @@ def speaker_anchor(name, loc, label):
 
 
 def lofted_body_shell():
-    """Create one continuous body-and-cabin shell with window material regions.
+    """Build a continuous, smoothly shaded SUV body/cabin from closed section rings.
 
-    The cross-section travels from the underfloor up the near side, over the
-    roof crown, and down the far side. Cabin glazing is part of this shell's
-    material layout rather than a set of floating rectangular panes.
+    Each section is described by semantic landmarks (underfloor, sill, shoulder,
+    beltline, side-glass top, roof shoulder and roof crown). This avoids the
+    crossed/interpolated coordinates that caused the previous shell to collapse.
     """
-    # x, body half-width, lower edge, shoulder, belt, cabin half-width, roof
+    # x, body half-width, lower edge, shoulder, beltline, cabin half-width, roof
     stations = [
         (2.255, 0.69, 0.47, 0.79, 0.98, 0.61, 1.08),
+        (2.08, 0.76, 0.475, 0.86, 1.015, 0.645, 1.235),
         (1.90, 0.80, 0.48, 0.91, 1.05, 0.68, 1.38),
+        (1.68, 0.84, 0.485, 0.96, 1.075, 0.705, 1.505),
         (1.42, 0.87, 0.49, 1.01, 1.09, 0.72, 1.61),
         (0.92, 0.91, 0.50, 1.07, 1.12, 0.75, 1.665),
         (0.20, 0.93, 0.50, 1.08, 1.12, 0.76, 1.665),
         (-0.52, 0.91, 0.51, 1.06, 1.10, 0.74, 1.63),
         (-1.12, 0.86, 0.52, 1.02, 1.07, 0.70, 1.52),
+        (-1.42, 0.82, 0.53, 1.00, 1.045, 0.675, 1.36),
         (-1.62, 0.79, 0.54, 0.98, 1.02, 0.66, 1.22),
+        (-1.90, 0.75, 0.56, 0.91, 0.98, 0.625, 1.095),
         (-2.255, 0.69, 0.58, 0.82, 0.91, 0.59, 0.98),
     ]
-    # Eight points per side: underfloor, lower flank, wheel-side, shoulder,
-    # beltline, window upper edge, roof shoulder, roof centre.
-    ring = []
-    for side in (1, -1):
-        for lateral, vertical in (
-            (0.0, 0.0), (0.72, 0.03), (0.96, 0.18), (1.0, 0.58),
-            (0.96, 0.88), (0.88, 1.0), (0.55, 1.0), (0.0, 1.0),
-        ):
-            ring.append((side, lateral, vertical))
-    # Reverse the far side to keep a single closed perimeter.
-    ring = ring[:8] + list(reversed(ring[8:]))
-    vertices = []
-    for x, half_width, bottom, shoulder, belt, cabin_width, roof in stations:
-        for side, lateral, vertical in ring:
-            if lateral <= 0.72:
-                y = side * lateral * half_width
-                z = bottom + vertical * (shoulder - bottom)
-            elif lateral <= 0.96:
-                t = (lateral - 0.72) / 0.24
-                y = side * (0.72 * half_width + t * (cabin_width - 0.72 * half_width))
-                z = shoulder + t * (belt - shoulder)
-            else:
-                t = (lateral - 0.96) / 0.04
-                y = side * (cabin_width + t * (0.96 * cabin_width - cabin_width))
-                z = belt + t * (roof - belt)
-            vertices.append((x, y, z))
-    faces = []
+
+    # Positive-Y side, from the underfloor centre to the roof centre.
+    # Fractions are intentionally independent of vertical position.
+    profile = (
+        (0.00, 0.00),   # underfloor centre
+        (0.78, 0.025),  # lower sill
+        (0.98, 0.20),   # lower body shoulder
+        (1.00, 0.76),   # outer shoulder
+        (0.985, 1.00),  # beltline
+        (1.00, 1.00),   # glass upper edge, cabin side
+        (0.88, 1.00),   # roof shoulder
+        (0.00, 1.00),   # roof crown
+    )
+    # Avoid duplicated centreline vertices while closing the perimeter.
+    ring = [(1, p) for p in profile] + [(-1, p) for p in reversed(profile[1:-1])]
     ring_size = len(ring)
+    vertices = []
+
+    for x, body_width, bottom, shoulder, belt, cabin_width, roof in stations:
+        for side, (width_fraction, height_fraction) in ring:
+            if height_fraction == 0.0:
+                y = side * width_fraction * body_width
+                z = bottom + 0.015
+            elif width_fraction == 0.0:
+                y = 0.0
+                z = roof
+            elif width_fraction <= 0.78:
+                y = side * width_fraction * body_width
+                z = bottom + height_fraction * (shoulder - bottom)
+            else:
+                # The side transitions continuously from the broad body to
+                # the narrower greenhouse, with a slight shoulder roll.
+                t = (width_fraction - 0.78) / 0.22
+                body_y = width_fraction * body_width
+                cabin_y = width_fraction * cabin_width
+                y = side * (body_y * (1.0 - t) + cabin_y * t)
+                z = bottom + height_fraction * (belt - bottom)
+                if width_fraction >= 0.985:
+                    z = belt
+                if width_fraction == 1.0:
+                    z = belt - 0.015
+            vertices.append((x, y, z))
+
+    faces = []
     for station_index in range(len(stations) - 1):
         for point_index in range(ring_size):
             a = station_index * ring_size + point_index
@@ -184,26 +204,31 @@ def lofted_body_shell():
     faces.append(tuple(range(ring_size - 1, -1, -1)))
     last = (len(stations) - 1) * ring_size
     faces.append(tuple(last + i for i in range(ring_size)))
+
     mesh = bpy.data.meshes.new("Unified SUV body and cabin shell")
     mesh.from_pydata(vertices, [], faces)
     mesh.materials.append(PAINT)
     mesh.materials.append(GLASS)
     mesh.update()
-    # The upper side band is glazing; lower bands remain painted bodywork.
+
+    # Glass band: beltline-to-window-top quad strip on both sides.
+    glass_segments = {4, 9}
     for polygon in mesh.polygons:
         if polygon.index < (len(stations) - 1) * ring_size:
-            segment = polygon.index % ring_size
-            if segment in (4, 11):
+            if polygon.index % ring_size in glass_segments:
                 polygon.material_index = 1
         polygon.use_smooth = True
+
     obj = bpy.data.objects.new("Unified sculpted body and cabin", mesh)
     bpy.context.collection.objects.link(obj)
-    bevel = obj.modifiers.new("Continuous body edge softness", "BEVEL")
-    bevel.width = 0.018
-    bevel.segments = 3
+    # Subdivision rounds the section transitions without introducing separate
+    # floating door skins or disconnected cabin panels.
+    smooth = obj.modifiers.new("Continuous automotive surface", "SUBSURF")
+    smooth.subdivision_type = "CATMULL_CLARK"
+    smooth.levels = 2
+    smooth.render_levels = 2
     obj.modifiers.new("Body weighted normals", "WEIGHTED_NORMAL")
     return obj
-
 
 def build_body():
     # The body, cabin sides and roof are one continuous lofted shell.
@@ -360,12 +385,24 @@ def main():
         scene.render.resolution_y = 1000
         scene.render.resolution_percentage = 100
         scene.render.image_settings.file_format = "PNG"
-        scene.render.filepath = str(Path(args.preview).resolve())
         scene.world.color = (0.025, 0.035, 0.05)
         preview_path = Path(args.preview).resolve()
         preview_path.parent.mkdir(parents=True, exist_ok=True)
-        bpy.ops.render.render(write_still=True)
-        print(f"Rendered vehicle preview: {preview_path}")
+
+        # A three-quarter hero view plus orthographic-like side and rear views
+        # make geometry defects visible instead of hiding them in one angle.
+        views = (
+            ("", (5.4, -7.0, 4.0), 52),
+            ("_side", (0.0, -8.5, 2.25), 58),
+            ("_rear", (-7.0, -5.8, 3.3), 52),
+        )
+        for suffix, location, lens in views:
+            camera.location = location
+            camera.rotation_euler = (Vector((0, 0, 0.9)) - camera.location).to_track_quat("-Z", "Y").to_euler()
+            camera.data.lens = lens
+            scene.render.filepath = str(preview_path.with_name(preview_path.stem + suffix + preview_path.suffix))
+            bpy.ops.render.render(write_still=True)
+            print(f"Rendered vehicle {suffix or 'hero'} preview: {scene.render.filepath}")
 
 
 
