@@ -84,7 +84,7 @@ def test_alignment_window_has_dedicated_reference_first_workflow(application) ->
     assert window.measure_reference_button.text().startswith("1")
     assert window.measure_speaker_button.text().startswith("2")
     assert window.speaker_table.columnCount() == 7
-    assert window.results_table.columnCount() == 6
+    assert window.results_table.columnCount() == 7
     window.close()
 
 
