@@ -38,7 +38,7 @@ def _read_glb(path: Path) -> tuple[dict[str, Any], bytes | None]:
         if chunk_type == JSON_CHUNK:
             if json_document is not None or binary_chunk is not None:
                 raise ValueError("GLB JSON chunk is duplicated or out of order.")
-            json_document = json.loads(chunk.decode("utf-8").rstrip(" \\0"))
+            json_document = json.loads(chunk.decode("utf-8").rstrip(" "))
         elif chunk_type == BIN_CHUNK:
             if binary_chunk is not None:
                 raise ValueError("GLB contains multiple binary chunks.")
