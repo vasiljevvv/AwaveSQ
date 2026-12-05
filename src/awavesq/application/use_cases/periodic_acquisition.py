@@ -6,6 +6,8 @@ not claim a common ADC/DAC time origin, latency calibration, or drift correction
 from __future__ import annotations
 
 from dataclasses import dataclass
+from concurrent.futures import CancelledError
+from threading import Event
 import hashlib
 from numbers import Real
 
@@ -142,6 +144,7 @@ class RunPeriodicAcquisition:
         analog_gain_db: float | None = None,
         calibration_file_sha256: str | None = None,
         orientation_degrees: int | None = None,
+        cancel_event: Event | None = None,
     ) -> PeriodicAcquisitionResult:
         if not np.isfinite(duration_seconds) or duration_seconds <= 0:
             raise ValueError("duration_seconds must be positive and finite.")
@@ -176,10 +179,19 @@ class RunPeriodicAcquisition:
 
         monitor = AudioClockMonitor(rate)
 
+        def check_cancelled(*, playback_started: bool = False) -> None:
+            if cancel_event is not None and cancel_event.is_set():
+                if playback_started:
+                    session.playback_stream.finish()
+                raise CancelledError("Periodic MMM acquisition cancelled.")
+
+        check_cancelled()
+
         # The first block is an explicit pre-roll; it is not mixed into the
         # response calculation because it precedes the DAC start request. It
         # still contributes a valid ADC clock observation.
         pre_roll = session.capture_stream.read_block(capture_timeout_seconds)
+        check_cancelled()
         if pre_roll.overflowed:
             raise RuntimeError("USB microphone overflow occurred during pre-roll.")
         if np.any(np.abs(pre_roll.samples) >= 1.0):
@@ -193,6 +205,7 @@ class RunPeriodicAcquisition:
             output_channels=session.output_channels,
             active_channel=active_output_channel,
         )
+        check_cancelled()
         prime = PrimePeriodicPlayback().execute(
             session.playback_stream,
             feeder,
@@ -219,7 +232,9 @@ class RunPeriodicAcquisition:
 
         try:
             while captured_frames < target_frames:
+                check_cancelled(playback_started=True)
                 block = session.capture_stream.read_block(capture_timeout_seconds)
+                check_cancelled(playback_started=True)
                 if block.samples.size != block_size_frames:
                     raise RuntimeError("USB microphone callback block size changed during acquisition.")
                 capture_blocks += 1
