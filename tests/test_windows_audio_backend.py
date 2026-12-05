@@ -527,7 +527,7 @@ def test_backend_uses_unique_mme_usb_input_when_wasapi_input_is_unavailable(
     assert microphones[0].sample_rates_hz
 
 
-def test_em01_mme_fallback_is_visible_and_uses_validated_shared_capture(
+def test_em01_mme_fallback_remains_diagnostic_but_is_not_measurement_ready(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(platform, "system", lambda: "Windows")
@@ -552,20 +552,18 @@ def test_em01_mme_fallback_is_visible_and_uses_validated_shared_capture(
     )()
     backend = WindowsAudioBackend(audio_api=audio, pnp_enumerator=pnp)
 
-    microphones = backend.list_microphones()
-
-    assert len(microphones) == 1
-    microphone = microphones[0]
-    assert microphone.sample_rates_hz == (48_000,)
-    assert microphone.exclusive_mode_supported is False
-    capture = backend.open_capture(
-        microphone.device_id,
-        sample_rate_hz=48_000,
-        channel=0,
-        block_size_frames=256,
-    )
-    assert capture.read_block(timeout_seconds=0.1).samples.size == 4
-    capture.close()
+    # MME can expose the endpoint for diagnostics, but it cannot satisfy
+    # the EM-01 profile's required WASAPI-exclusive capture mode.
+    assert backend.list_microphones() == ()
+    candidates = backend.list_input_candidates()
+    assert any(candidate.name == "Eversolo EM-01" for candidate in candidates)
+    with pytest.raises(AudioBackendError, match="no longer present"):
+        backend.open_capture(
+            r"SWD\MMDEVAPI\{EM01}",
+            sample_rate_hz=48_000,
+            channel=0,
+            block_size_frames=256,
+        )
 
 
 def test_backend_ignores_non_wasapi_duplicate_devices(monkeypatch: pytest.MonkeyPatch) -> None:
