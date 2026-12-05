@@ -908,14 +908,54 @@ class WindowsAudioBackend:
             except queue.Full:
                 counters["dropped_timing_blocks"] += 1
 
-        stream = self._audio.RawOutputStream(
-            device=index,
-            samplerate=sample_rate_hz,
-            channels=channels,
-            dtype="float32",
-            blocksize=block_size_frames,
-            callback=playback_callback,
+        # Keep same-name aliases available as runtime fallbacks. A PortAudio
+        # format probe is not a guarantee that the host can actually open a
+        # stream (for example, WASAPI may lose access after discovery).
+        devices, hostapis = self._devices()
+        selected_name = _normalise_name(descriptor.name)
+        candidates = [index]
+        alternatives = sorted(
+            (
+                (candidate_index, candidate)
+                for candidate_index, candidate in enumerate(devices)
+                if candidate_index != index
+                and int(candidate.get("max_output_channels", 0)) >= channels
+                and _normalise_name(str(candidate.get("name") or "")) == selected_name
+            ),
+            key=lambda pair: (
+                not self._is_wasapi_device(pair[1], hostapis),
+                pair[0],
+            ),
         )
+        candidates.extend(candidate_index for candidate_index, _ in alternatives)
+        stream = None
+        failures: list[str] = []
+        for candidate_index in candidates:
+            try:
+                self._audio.check_output_settings(
+                    device=candidate_index,
+                    channels=channels,
+                    dtype="float32",
+                    samplerate=sample_rate_hz,
+                )
+                stream = self._audio.RawOutputStream(
+                    device=candidate_index,
+                    samplerate=sample_rate_hz,
+                    channels=channels,
+                    dtype="float32",
+                    blocksize=block_size_frames,
+                    callback=playback_callback,
+                )
+                break
+            except Exception as exc:
+                failures.append(
+                    f"PortAudio device {candidate_index}: {type(exc).__name__}: {exc}"
+                )
+        if stream is None:
+            detail = "; ".join(failures) or "no matching playback aliases found"
+            raise AudioBackendError(
+                f"Could not open playback endpoint '{descriptor.name}'. {detail}"
+            )
         return _PlaybackStream(
             stream, channels, playback_queue, timing_blocks, counters, playback_state
         )
