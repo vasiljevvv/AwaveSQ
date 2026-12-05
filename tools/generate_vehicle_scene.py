@@ -278,6 +278,45 @@ def build_body():
         cube("Mirror housing", (0.82, side * 0.96, 1.18), (0.20, 0.16, 0.12), PAINT, 0.05)
 
 
+
+def audit_generated_scene():
+    """Fail generation early when required geometry or anchors are missing."""
+    required_objects = (
+        "Sculpted lower body shell",
+        "Continuous sculpted roof canopy",
+        "Swept panoramic windshield",
+        "Sloping rear hatch glass",
+    )
+    missing = [name for name in required_objects if bpy.data.objects.get(name) is None]
+    if missing:
+        raise RuntimeError(f"Vehicle scene is missing required geometry: {missing}")
+
+    body = bpy.data.objects["Sculpted lower body shell"]
+    body_materials = {slot.material.name for slot in body.material_slots if slot.material}
+    if "Smoked automotive glass" in body_materials:
+        raise RuntimeError("Glass must be separate geometry, not painted onto the body shell")
+
+    side_windows = [
+        obj for obj in bpy.data.objects
+        if obj.name.startswith("Side window glass")
+    ]
+    if len(side_windows) != 6:
+        raise RuntimeError(f"Expected six independent side-window panes, found {len(side_windows)}")
+
+    anchors = [
+        obj for obj in bpy.data.objects
+        if obj.get("speaker_id")
+    ]
+    if len(anchors) != 7:
+        raise RuntimeError(f"Expected seven stable speaker anchors, found {len(anchors)}")
+
+    dimensions = body.dimensions
+    if not (4.2 <= dimensions.x <= 4.7 and 1.65 <= dimensions.y <= 2.0):
+        raise RuntimeError(
+            f"Lower-body dimensions are outside the expected envelope: "
+            f"{tuple(round(value, 3) for value in dimensions)}"
+        )
+
 def build_wheels():
     for x in (-WHEELBASE / 2, WHEELBASE / 2):
         for side in (-1, 1):
@@ -355,6 +394,7 @@ def main():
     build_wheels()
     build_cabin()
     add_speaker_anchors()
+    audit_generated_scene()
     # Ground plane and studio lighting make the asset usable in a preview renderer.
     cube("Display plinth", (0, 0, 0.07), (5.2, 2.5, 0.10), TRIM, 0.04)
     bpy.ops.object.light_add(type="AREA", location=(3.5, -4.0, 5.0))
