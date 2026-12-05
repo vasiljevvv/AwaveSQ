@@ -157,7 +157,7 @@ def lofted_body_shell():
         (-1, .98, 2), (-1, .78, 1),
     ]
     vertices = []
-    for x, bw, bottom, shoulder, belt, cw, roof in stations:
+    for x, bw, bottom, shoulder, belt, _cw, _roof in stations:
         for side, fraction, landmark in ring:
             if landmark == 0:
                 y, z = 0.0, bottom
