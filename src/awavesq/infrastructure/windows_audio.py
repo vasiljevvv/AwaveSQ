@@ -774,10 +774,17 @@ class WindowsAudioBackend:
         # settings. Their 48 kHz capability is still probed explicitly, but
         # Windows shared-mixer behavior is not represented as bit-perfect.
         settings_kwargs = {"extra_settings": extra_settings} if extra_settings is not None else {}
-        self._audio.check_input_settings(
-            device=index, channels=channel_count, dtype="float32",
-            samplerate=sample_rate_hz, **settings_kwargs,
-        )
+        try:
+            self._audio.check_input_settings(
+                device=index, channels=channel_count, dtype="float32",
+                samplerate=sample_rate_hz, **settings_kwargs,
+            )
+        except Exception as exc:
+            mode = "WASAPI exclusive" if extra_settings is not None else "shared"
+            raise AudioBackendError(
+                f"Cannot validate {mode} capture for {descriptor.name} "
+                f"at {sample_rate_hz} Hz: {type(exc).__name__}: {exc}"
+            ) from exc
         callback_blocks: queue.Queue[AudioCaptureBlock] = queue.Queue(maxsize=128)
         frame_index = 0
         dropped_callback_block = False
@@ -813,20 +820,39 @@ class WindowsAudioBackend:
                 callback_counters["dropped_frames"] += int(frames)
                 dropped_callback_block = True
 
-        stream = self._audio.RawInputStream(
-            device=index,
-            samplerate=sample_rate_hz,
-            channels=channel_count,
-            dtype="float32",
-            blocksize=block_size_frames,
-            callback=capture_callback,
-            **settings_kwargs,
-        )
+        try:
+            stream = self._audio.RawInputStream(
+                device=index,
+                samplerate=sample_rate_hz,
+                channels=channel_count,
+                dtype="float32",
+                blocksize=block_size_frames,
+                callback=capture_callback,
+                **settings_kwargs,
+            )
+        except Exception as exc:
+            mode = "WASAPI exclusive" if extra_settings is not None else "shared"
+            raise AudioBackendError(
+                f"Cannot create {mode} capture stream for {descriptor.name} "
+                f"at {sample_rate_hz} Hz: {type(exc).__name__}: {exc}"
+            ) from exc
         try:
             stream.start()
-        except Exception:
-            stream.close()
-            raise
+        except Exception as exc:
+            cleanup_error = None
+            try:
+                stream.close()
+            except Exception as close_exc:
+                cleanup_error = close_exc
+            mode = "WASAPI exclusive" if extra_settings is not None else "shared"
+            detail = (
+                f"; stream cleanup also failed: {type(cleanup_error).__name__}: {cleanup_error}"
+                if cleanup_error is not None else ""
+            )
+            raise AudioBackendError(
+                f"Cannot start {mode} capture stream for {descriptor.name} "
+                f"at {sample_rate_hz} Hz: {type(exc).__name__}: {exc}{detail}"
+            ) from exc
         return _CaptureStream(
             stream, channel_count, channel, callback_blocks, callback_counters
         )
