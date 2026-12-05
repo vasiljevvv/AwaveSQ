@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
+from threading import Event
 import hashlib
 import math
 from numbers import Real
@@ -523,6 +524,7 @@ class RunMmmMeasurement:
         reference_band_hz: tuple[float, float] | None = None,
         speaker_acoustic_hpf_hz: float | None = None,
         speaker_acoustic_lpf_hz: float | None = None,
+        cancel_event: Event | None = None,
     ) -> MmmMeasurementRunResult:
         required_noise_margin_db = _validate_required_mmm_noise_margin(
             required_noise_margin_db
@@ -570,6 +572,9 @@ class RunMmmMeasurement:
             reference_band_low_hz=reference_low_hz,
             reference_band_high_hz=reference_high_hz,
         )
+        if cancel_event is not None and cancel_event.is_set():
+            from concurrent.futures import CancelledError
+            raise CancelledError("MMM measurement cancelled.")
         stimulus = CreateMmmStimulus().execute(settings, speaker_class=speaker_class)
         background = CaptureAmbientNoise().execute(
             session,
@@ -578,6 +583,7 @@ class RunMmmMeasurement:
             analog_gain_db=analog_gain_db,
             calibration_file_sha256=calibration_file_sha256,
             orientation_degrees=orientation_degrees,
+            cancel_event=cancel_event,
         )
         acquisition = RunPeriodicAcquisition().execute(
             session,
@@ -588,6 +594,7 @@ class RunMmmMeasurement:
             analog_gain_db=analog_gain_db,
             calibration_file_sha256=calibration_file_sha256,
             orientation_degrees=orientation_degrees,
+            cancel_event=cancel_event,
         )
         try:
             analyzed = AnalyzeAcquiredMmm().execute(
