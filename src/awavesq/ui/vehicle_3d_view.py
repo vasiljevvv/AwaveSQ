@@ -20,6 +20,7 @@ class Vehicle3DView(QWidget):
         super().__init__(parent)
         self.setObjectName("vehicle3DView")
         self.setMinimumSize(420, 470)
+        self._speaker_anchor_values: list[dict[str, object]] = []
         self._quick_view = QQuickWidget(self)
         self._quick_view.setObjectName("vehicle3DQuickWidget")
         self._quick_view.setResizeMode(QQuickWidget.ResizeMode.SizeRootObjectToView)
@@ -66,11 +67,25 @@ class Vehicle3DView(QWidget):
         self,
         anchors: Iterable[tuple[str, tuple[float, float, float]]],
     ) -> None:
-        values = [
-            {"id": speaker_id, "position": QVector3D(x, y, z)}
+        self._speaker_anchor_values = [
+            {"id": speaker_id, "position": QVector3D(x, y, z), "enabled": True}
             for speaker_id, (x, y, z) in anchors
         ]
-        self._require_root_object().setProperty("speakerAnchors", values)
+        self._require_root_object().setProperty("speakerAnchors", self._speaker_anchor_values)
+
+    def set_rows(self, rows: Iterable[object]) -> None:
+        """Reflect enabled speaker slots in the 3D marker layer."""
+        enabled_slots = {
+            f"{row.position.value}_{row.side.value}": bool(row.enabled.isChecked())
+            for row in rows
+        }
+        if "trunk_center" in enabled_slots:
+            enabled_slots["trunk_subwoofer"] = enabled_slots.pop("trunk_center")
+        self._speaker_anchor_values = [
+            {**anchor, "enabled": enabled_slots.get(str(anchor["id"]), False)}
+            for anchor in self._speaker_anchor_values
+        ]
+        self._require_root_object().setProperty("speakerAnchors", self._speaker_anchor_values)
 
     def set_selected_speaker(self, speaker_id: str | None) -> None:
         self._require_root_object().setProperty("selectedSpeakerId", speaker_id or "")
