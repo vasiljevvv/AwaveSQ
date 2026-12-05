@@ -1,9 +1,4 @@
-"""Capture deterministic screenshots of the real AwaveSQ desktop UI.
-
-The production vehicle viewport uses a native QQuickView window embedded in the
-QWidget layout. Captures composite that rendered window into the parent widget
-screenshot; the separate 2D QML prototype remains a QQuickWidget.
-"""
+"""Capture deterministic screenshots of the real AwaveSQ desktop UI."""
 from __future__ import annotations
 
 import argparse
@@ -14,8 +9,8 @@ from uuid import uuid4
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QPoint, QUrl  # noqa: E402
-from PySide6.QtGui import QFont, QPainter  # noqa: E402
+from PySide6.QtCore import QUrl  # noqa: E402
+from PySide6.QtGui import QFont  # noqa: E402
 from PySide6.QtQuickWidgets import QQuickWidget  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
@@ -41,79 +36,10 @@ def capture(window, destination: Path) -> None:
     pixmap = window.grab()
     if pixmap.isNull():
         raise RuntimeError(f"Could not capture UI screenshot: {destination}")
-    painter = QPainter(pixmap)
-    for vehicle_view in window.findChildren(Vehicle3DView):
-        framebuffer = vehicle_view.quick_view.grabWindow()
-        if framebuffer.isNull():
-            painter.end()
-            raise RuntimeError("Could not capture embedded Qt Quick 3D window.")
-        position = vehicle_view._quick_container.mapTo(window, QPoint(0, 0))
-        painter.drawImage(position, framebuffer)
-    painter.end()
     if not pixmap.save(str(destination), "PNG"):
         raise RuntimeError(f"Could not capture UI screenshot: {destination}")
     if destination.stat().st_size < 10_000:
         raise RuntimeError(f"Screenshot unexpectedly small: {destination}")
-
-
-def _sampled_color_count(image) -> int:
-    if image.isNull() or image.width() < 32 or image.height() < 32:
-        return 0
-    return len({
-        image.pixel(x, y)
-        for y in range(0, image.height(), max(1, image.height() // 32))
-        for x in range(0, image.width(), max(1, image.width() // 32))
-    })
-
-
-def wait_for_quick_render(view, *, minimum_colors: int = 16, timeout: float = 8.0):
-    """Capture the native QQuickView surface and wait for visible 3D content."""
-    quick_view = view.quick_view
-    quick_window = quick_view
-    deadline = time.monotonic() + timeout
-    image = None
-    colors = 0
-    attempts = 0
-    while time.monotonic() < deadline:
-        quick_view.update()
-        QApplication.processEvents()
-        # QQuickView owns a native QQuickWindow, so Qt renders the scene directly
-        # to its window surface instead of nesting Qt Quick 3D inside an FBO.
-        image = quick_view.grabWindow()
-        attempts += 1
-        colors = _sampled_color_count(image)
-        if colors >= minimum_colors:
-            break
-        time.sleep(0.05)
-    print(
-        "Qt Quick offscreen-render diagnostics: "
-        f"attempts={attempts}, colors={colors}, "
-        f"quick_window_created=True, "
-        f"visible={quick_view.isVisible()}, "
-        f"size={quick_view.width()}x{quick_view.height()}, "
-        f"offscreen_window_exposed={quick_window.isExposed()}"
-    )
-    return image, colors
-
-
-def assert_vehicle_view_is_rendered(view) -> None:
-    """Reject screenshots where the Quick 3D viewport is only a blank background."""
-    image, colors = wait_for_quick_render(view)
-    if image is None or image.isNull() or image.width() < 32 or image.height() < 32:
-        raise RuntimeError("The Qt Quick 3D viewport could not be captured.")
-    if colors < 16:
-        raise RuntimeError(
-            "The Qt Quick 3D viewport appears blank after explicit offscreen renders: "
-            f"only {colors} sampled colors, framebuffer={image.width()}x{image.height()}."
-        )
-    print(f"Qt Quick 3D viewport rendered ({colors} sampled colors).")
-
-def capture_vehicle_dialog(window, destination: Path) -> None:
-    """Capture the dialog and composite its native Qt Quick 3D child window."""
-    _, colors = wait_for_quick_render(window.vehicle)
-    if colors < 16:
-        raise RuntimeError(f"Vehicle framebuffer is blank ({colors} sampled colors).")
-    capture(window, destination)
 
 
 def capture_qml_workspace(destination: Path) -> None:
@@ -244,23 +170,12 @@ def main() -> int:
         vehicle_dialog.resize(1500, 960)
         vehicle_dialog.show()
         QApplication.processEvents()
-        packaged_vehicle = (
-            Path(__file__).resolve().parents[1]
-            / "src" / "awavesq" / "assets" / "vehicle" / "awavesq_suv.glb"
-        )
-        if packaged_vehicle.is_file():
-            deadline = time.monotonic() + 25.0
-            while vehicle_dialog.vehicle.load_status == "loading" and time.monotonic() < deadline:
-                QApplication.processEvents()
-                time.sleep(0.05)
-            if vehicle_dialog.vehicle.load_status != "success":
-                raise RuntimeError(
-                    "The prepared SUV GLB did not load in Qt Quick 3D: "
-                    f"{vehicle_dialog.vehicle.load_error}"
-                )
-            print("Qt Quick 3D RuntimeLoader accepted the prepared SUV GLB.")
-        assert_vehicle_view_is_rendered(vehicle_dialog.vehicle)
-        capture_vehicle_dialog(vehicle_dialog, args.output_dir / "06-vehicle-speaker-map.png")
+        if len(vehicle_dialog.vehicle._anchors) != 7:
+            raise RuntimeError("The vehicle map must expose all seven speaker zones.")
+        vehicle_dialog.vehicle.set_selected_speaker("front_door_left")
+        QApplication.processEvents()
+        capture(vehicle_dialog, args.output_dir / "06-vehicle-speaker-map.png")
+        print("2.5D vehicle map rendered with seven interactive speaker zones.")
         vehicle_dialog.close()
 
         capture_qml_workspace(args.output_dir / "07-qml-workspace-prototype.png")
