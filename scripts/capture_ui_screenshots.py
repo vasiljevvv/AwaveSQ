@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import time
 from pathlib import Path
 from uuid import uuid4
 
@@ -29,6 +30,7 @@ from awavesq.domain.system_configuration import (  # noqa: E402
 )
 from awavesq.infrastructure.project_storage import ProjectArchiveStorage  # noqa: E402
 from awavesq.ui.main_window import AwaveSQMainWindow, SystemConfigurationDialog  # noqa: E402
+from awavesq.ui.reference_alignment_app import ReferenceAlignmentWindow  # noqa: E402
 
 
 def capture(window: AwaveSQMainWindow, destination: Path) -> None:
@@ -147,11 +149,31 @@ def main() -> int:
         QApplication.processEvents()
         capture(vehicle_dialog, args.output_dir / "06-vehicle-speaker-map.png")
         vehicle_dialog.close()
+
+        class EmptyAudioBackend:
+            def list_microphones(self):
+                return ()
+
+            def list_outputs(self):
+                return ()
+
+        alignment_window = ReferenceAlignmentWindow(EmptyAudioBackend(), EmptyAudioBackend())
+        alignment_window.resize(1600, 1000)
+        alignment_window.show()
+        deadline = time.monotonic() + 5.0
+        while alignment_window._busy and time.monotonic() < deadline:
+            QApplication.processEvents()
+            time.sleep(0.01)
+        QApplication.processEvents()
+        if alignment_window._busy:
+            raise RuntimeError("Awave Align device discovery did not finish during screenshot capture.")
+        capture(alignment_window, args.output_dir / "07-awave-align.png")
+        alignment_window.close()
     finally:
         window.close()
         QApplication.processEvents()
 
-    expected = 6
+    expected = 7
     produced = sorted(args.output_dir.glob("*.png"))
     if len(produced) != expected:
         raise RuntimeError(f"Expected {expected} screenshots, found {len(produced)}.")
