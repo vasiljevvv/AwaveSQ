@@ -451,7 +451,7 @@ class ReferenceAlignmentWindow(QMainWindow):
             self.refresh_button, self.new_session_button, self.add_speaker_button,
             self.edit_speaker_button, self.remove_speaker_button,
             self.measure_reference_button, self.measure_speaker_button,
-            self.calculate_button,
+            self.calculate_button, self.microphone_combo, self.output_combo, self.speaker_table,
         ):
             widget.setEnabled(not busy)
         self.progress.setRange(0, 0 if busy else 100)
@@ -529,6 +529,9 @@ class ReferenceAlignmentWindow(QMainWindow):
             QMessageBox.warning(self, "Параметры динамика", str(exc))
             return
         self._speakers.append(speaker)
+        self._result = None
+        self.results_table.setRowCount(0)
+        self.export_button.setEnabled(False)
         self._refresh_speaker_table()
 
     def _edit_speaker(self) -> None:
@@ -549,8 +552,7 @@ class ReferenceAlignmentWindow(QMainWindow):
             QMessageBox.warning(self, "Параметры динамика", str(exc))
             return
         self._speakers[index] = updated
-        self._analyses.pop(updated.speaker_id, None)
-        self._result = None
+        self._new_session()
         self._refresh_speaker_table()
 
     def _remove_speaker(self) -> None:
@@ -565,9 +567,8 @@ class ReferenceAlignmentWindow(QMainWindow):
                 "Сначала переназначьте фазовый ориентир для: " + ", ".join(dependants),
             )
             return
-        self._analyses.pop(speaker.speaker_id, None)
         self._speakers.pop(index)
-        self._result = None
+        self._new_session()
         self._refresh_speaker_table()
 
     def _selected_speaker_index(self) -> int | None:
@@ -615,11 +616,22 @@ class ReferenceAlignmentWindow(QMainWindow):
         if self.microphone_combo.currentData() is None or self.output_combo.currentData() is None:
             QMessageBox.warning(self, "Оборудование", "Сначала выберите USB-микрофон и стереовыход.")
             return
-        if self._analyses and not self._confirm_route(
+        if self._analyses:
+            answer = QMessageBox.question(
+                self, "Повторное измерение опоры",
+                "Повторное измерение правого CDT аннулирует все измерения этой серии. "
+                "Создать новую серию и продолжить?",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
+                QMessageBox.StandardButton.Yes,
+            )
+            if answer != QMessageBox.StandardButton.Yes:
+                return
+            self._new_session()
+        if not self._confirm_route(
             "Измерение правого CDT",
-            "Отключите тестовый сигнал AUX L. Убедитесь, что AUX R/DSP R направлен "
-            "только на правый CDT. Во время измерения правый CDT воспроизведёт Sweep "
-            "и временные маркеры.",
+            "Убедитесь, что AUX R / DSP R направлен только на правый CDT. "
+            "AUX L должен быть отключён от остальных динамиков. "
+            "Во время измерения правый CDT воспроизведёт Sweep и временные маркеры.",
         ):
             return
         self._capture(_TIMING_REFERENCE_ID, output_channel=1, speaker_name="Правый CDT")
@@ -731,6 +743,7 @@ class ReferenceAlignmentWindow(QMainWindow):
             self.quality_label.setText(details)
             self.status_label.setText("Измерение прошло контроль целостности и достоверности.")
             self._result = None
+            self.results_table.setRowCount(0)
             self.export_button.setEnabled(False)
             self._refresh_speaker_table()
             self._update_phase_plot()
@@ -829,6 +842,10 @@ class ReferenceAlignmentWindow(QMainWindow):
                 else np.isfinite(phase)
             )
             valid &= np.isfinite(frequencies) & (frequencies >= 20.0) & (frequencies <= 20_000.0)
+            selected = (frequencies >= 20.0) & (frequencies <= 20_000.0)
+            frequencies = frequencies[selected]
+            wrapped = wrapped[selected]
+            valid = valid[selected]
             traces.append(
                 XYTrace(
                     label=label,
