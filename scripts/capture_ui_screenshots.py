@@ -45,8 +45,37 @@ def capture(window, destination: Path) -> None:
         raise RuntimeError(f"Screenshot unexpectedly small: {destination}")
 
 
+def wait_for_quick_frames(view, *, minimum_frames: int = 3, timeout: float = 8.0) -> int:
+    """Wait for actual Qt Quick window frame swaps before reading its FBO."""
+    quick_view = view.quick_view
+    quick_window = quick_view.quickWindow()
+    if quick_window is None:
+        raise RuntimeError("The vehicle QQuickWidget has no QQuickWindow.")
+    frame_count = 0
+
+    def on_frame_swapped() -> None:
+        nonlocal frame_count
+        frame_count += 1
+
+    quick_window.frameSwapped.connect(on_frame_swapped)
+    deadline = time.monotonic() + timeout
+    while frame_count < minimum_frames and time.monotonic() < deadline:
+        quick_view.update()
+        quick_window.update()
+        QApplication.processEvents()
+        time.sleep(0.025)
+    quick_window.frameSwapped.disconnect(on_frame_swapped)
+    print(
+        "Qt Quick frame diagnostics: "
+        f"frames={frame_count}, visible={quick_view.isVisible()}, "
+        f"size={quick_view.width()}x{quick_view.height()}, "
+        f"window_exposed={quick_window.isExposed()}"
+    )
+    return frame_count
+
 def assert_vehicle_view_is_rendered(view) -> None:
     """Reject screenshots where the Quick 3D viewport is only a blank background."""
+    frames = wait_for_quick_frames(view)
     image = view.quick_view.grabFramebuffer()
     if image.isNull() or image.width() < 32 or image.height() < 32:
         raise RuntimeError("The Qt Quick 3D viewport could not be captured.")
@@ -58,13 +87,15 @@ def assert_vehicle_view_is_rendered(view) -> None:
     if len(colors) < 16:
         raise RuntimeError(
             "The Qt Quick 3D viewport appears blank: "
-            f"only {len(colors)} sampled colors were rendered."
+            f"{frames} frames swapped, only {len(colors)} sampled colors, "
+            f"framebuffer={image.width()}x{image.height()}."
         )
     print(f"Qt Quick 3D viewport rendered ({len(colors)} sampled colors).")
 
 
 def capture_vehicle_dialog(window, destination: Path) -> None:
     """Capture the dialog and composite the explicit Qt Quick framebuffer."""
+    wait_for_quick_frames(window.vehicle)
     QApplication.processEvents()
     pixmap = window.grab()
     framebuffer = window.vehicle.quick_view.grabFramebuffer()
