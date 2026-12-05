@@ -2435,7 +2435,13 @@ class AwaveSQMainWindow(QMainWindow):
             modified_at=datetime.now(UTC).isoformat(),
         )
         self._set_project(updated, self._measurement_arrays, self._project_path, dirty=True)
-        self._ensure_workspace_page(5)
+        old_page = self.pages.widget(5)
+        new_page = self._build_dsp_configuration_page()
+        if old_page is not None:
+            self.pages.removeWidget(old_page)
+        self.pages.insertWidget(5, new_page)
+        if old_page is not None:
+            old_page.deleteLater()
         self.pages.setCurrentIndex(5)
 
     def _build_table_page(self, heading: str, columns: tuple[str, ...]) -> QWidget:
