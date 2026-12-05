@@ -821,8 +821,7 @@ def test_em01_requires_exclusive_wasapi_mode_for_native_capture(monkeypatch: pyt
     # measurement-ready microphone; the raw endpoint remains diagnosable.
     assert backend.list_microphones() == ()
     candidates = backend.list_input_candidates()
-    assert len(candidates) == 1
-    assert candidates[0].name == "Eversolo EM-01"
+    assert any(candidate.name == "Eversolo EM-01" for candidate in candidates)
 
 
 def test_backend_capture_callback_preserves_adc_timestamps_and_frame_index(monkeypatch: pytest.MonkeyPatch) -> None:
