@@ -1355,3 +1355,27 @@ def test_measurement_page_exposes_disabled_cancel_control_when_idle(application)
     assert window.cancel_measurement_button.objectName() == "cancelMeasurementButton"
     assert not window.cancel_measurement_button.isEnabled()
     window.close()
+
+
+def test_measurement_cancel_button_requests_worker_cancellation(application) -> None:
+    class FakeTask:
+        is_running = True
+
+        def __init__(self):
+            self.cancel_called = False
+
+        def cancel(self):
+            self.cancel_called = True
+
+    window = AwaveSQMainWindow(storage=ProjectArchiveStorage())
+    task = FakeTask()
+    window._measurement_task = task
+    window.cancel_measurement_button.setEnabled(True)
+
+    window._cancel_measurement_run()
+
+    assert task.cancel_called
+    assert not window.cancel_measurement_button.isEnabled()
+    assert "Запрошена отмена" in window.measurement_preflight_label.text()
+    window._measurement_task = None
+    window.close()
