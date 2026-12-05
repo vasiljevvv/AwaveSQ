@@ -6,9 +6,11 @@ GPU, external asset, or Qt Quick runtime dependency.
 from __future__ import annotations
 
 from collections.abc import Iterable
+from pathlib import Path
 from typing import Any
 
 from PySide6.QtCore import QPointF, QRectF, Qt, Signal
+from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtGui import (
     QBrush,
     QColor,
@@ -33,6 +35,8 @@ class Vehicle2DView(QWidget):
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setObjectName("vehicle2DView")
+        asset_path = Path(__file__).parent / "assets" / "vehicle_suv_top.svg"
+        self._vehicle_renderer = QSvgRenderer(str(asset_path))
         self.setMinimumSize(420, 350)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.setMouseTracking(True)
@@ -140,6 +144,13 @@ class Vehicle2DView(QWidget):
         painter.end()
 
     def _draw_vehicle(self, painter: QPainter) -> None:
+        """Render the approved donor-model projection; keep vector art as a load fallback."""
+        if self._vehicle_renderer.isValid():
+            self._vehicle_renderer.render(painter, QRectF(111, 70, 378, 680))
+            return
+        self._draw_vehicle_vector_fallback(painter)
+
+    def _draw_vehicle_vector_fallback(self, painter: QPainter) -> None:
         """Draw a recognisable compact SUV plan view, not a generic oval shell."""
         painter.save()
         painter.setPen(Qt.PenStyle.NoPen)
