@@ -2385,7 +2385,7 @@ class AwaveSQMainWindow(QMainWindow):
                 boundaries.append(f"LPF {speaker.acoustic_lpf.frequency_hz:g} Гц")
             values = (
                 speaker.name, labels[speaker.speaker_type], f"{position}, {side}",
-                " + ".join(f"ch{channel}" for channel in speaker.dsp_channel_ids),
+                " / ".join(f"ch{channel}" for channel in speaker.dsp_channel_ids),
                 " · ".join(boundaries) if boundaries else "не заданы",
             )
             for column, value in enumerate(values):
@@ -2418,7 +2418,7 @@ class AwaveSQMainWindow(QMainWindow):
                         if item.position is position and item.side is side and item.enabled), None)
         if speaker is not None:
             self.inspector_heading.setText(speaker.name)
-            channels = ", ".join(f"ch{item}" for item in speaker.dsp_channel_ids)
+            channels = " / ".join(f"ch{item}" for item in speaker.dsp_channel_ids)
             self.inspector_description.setText(
                 f"{speaker.speaker_type.value} · {channels}. "
                 "Акустические HPF/LPF отображаются отдельно от цифровых фильтров."
@@ -2807,7 +2807,7 @@ class AwaveSQMainWindow(QMainWindow):
             }
             for speaker in speakers:
                 speaker_class = speaker.speaker_type.value
-                channels = "/".join(str(channel) for channel in speaker.dsp_channel_ids)
+                channels = " / ".join(f"ch{channel}" for channel in speaker.dsp_channel_ids)
                 label = (
                     f"{speaker.name} · {position_labels[speaker.position.value]} "
                     f"{side_labels[speaker.side.value]} · {type_labels[speaker_class]} "
@@ -2825,7 +2825,7 @@ class AwaveSQMainWindow(QMainWindow):
                 combo.addItem(label, key)
         else:
             for label, speaker_class in (
-                ("fullrange", "wideband"),
+                ("fullrange", "fullrange"),
                 ("tweeter", "tweeter"),
                 ("midbass", "midbass"),
                 ("coaxial", "coaxial"),
@@ -2869,14 +2869,14 @@ class AwaveSQMainWindow(QMainWindow):
                 "trunk": "багажник",
             }
             type_labels = {
-                "fullrange": "широкополосный",
-                "tweeter": "твитер",
-                "midbass": "мидбас",
-                "coaxial": "коаксиал",
-                "subwoofer": "сабвуфер",
+                "fullrange": "fullrange",
+                "tweeter": "tweeter",
+                "midbass": "midbass",
+                "coaxial": "coaxial",
+                "subwoofer": "subwoofer",
             }
             for speaker in speakers:
-                channels = "/".join(str(channel) for channel in speaker.dsp_channel_ids)
+                channels = " / ".join(f"ch{channel}" for channel in speaker.dsp_channel_ids)
                 side_label = "R" if speaker.side.value == "right" else "L"
                 label = (
                     f"{speaker.name} · {position_labels[speaker.position.value]} "
