@@ -2191,7 +2191,10 @@ class AwaveSQMainWindow(QMainWindow):
             layout.addWidget(title)
             layout.addWidget(detail)
             layout.addStretch(1)
-        old_page = self.pages.replaceWidget(page_index, page)
+        old_page = self.pages.widget(page_index)
+        if old_page is not None:
+            self.pages.removeWidget(old_page)
+        self.pages.insertWidget(page_index, page)
         if old_page is not None:
             old_page.deleteLater()
         # A project may have been opened before this page existed. Refresh
