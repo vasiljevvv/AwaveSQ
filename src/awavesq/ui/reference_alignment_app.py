@@ -886,6 +886,7 @@ class ReferenceAlignmentWindow(QMainWindow):
                 end_frequency_hz=20_000.0,
                 sweep_level_dbfs=level_dbfs,
                 sweep_channel=output_channel,
+                reference_channel=1,
             )
             stimulus = CreateSweepStimulus().execute(settings)
             audio_session = OpenMeasurementAudioSession(
