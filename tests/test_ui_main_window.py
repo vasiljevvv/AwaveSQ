@@ -13,8 +13,9 @@ import pytest
 pytest.importorskip("PySide6")
 
 import numpy as np
+from PySide6.QtCore import QPoint, Qt
 from PySide6.QtWidgets import QApplication, QFileDialog, QLabel, QMessageBox
-from PySide6.QtTest import QSignalSpy
+from PySide6.QtTest import QSignalSpy, QTest
 
 from awavesq.application.project_session import ActiveProjectSession
 from awavesq.domain.project import Project, ProjectMeasurement, ProjectTargetCurve
@@ -1275,22 +1276,36 @@ def test_system_configuration_dialog_builds_vehicle_topology_and_target(applicat
     dialog.close()
 
 
-def test_ready_vehicle_model_view_selects_speaker_zones_and_controls_camera(application):
+def test_2d_vehicle_map_selects_speaker_zones_and_supports_zoom(application):
     dialog = SystemConfigurationDialog()
+    dialog.resize(1360, 900)
+    dialog.show()
     application.processEvents()
 
     dialog._select_vehicle_slot("front_door_left")
     assert dialog._table.currentRow() == 2
-    root = dialog.vehicle._require_root_object()
-    assert root.property("selectedSpeakerId") == "front_door_left"
+    assert dialog.vehicle._selected_speaker_id == "front_door_left"
 
-    initial_zoom = root.property("zoomFactor")
-    dialog.vehicle.zoom_by(1.15)
-    assert root.property("zoomFactor") > initial_zoom
+    initial_zoom = dialog.vehicle._zoom
+    dialog.vehicle.zoom_by(1.1)
+    assert dialog.vehicle._zoom > initial_zoom
     dialog.vehicle.reset_view()
-    assert root.property("zoomFactor") == 1.0
-    assert root.property("cameraYaw") == 42.0
-    assert root.property("cameraPitch") == 23.0
+    assert dialog.vehicle._zoom == 1.0
+
+    image = dialog.vehicle.grab().toImage()
+    assert not image.isNull()
+    assert image.width() >= 420
+    assert len({image.pixel(x, y) for x in range(0, image.width(), 13)
+                for y in range(0, image.height(), 13)}) > 30
+
+    # A click on a mapped marker emits its stable speaker slot identifier.
+    scale, offset_x, offset_y = dialog.vehicle._scene_transform()
+    marker_x = int(offset_x + 0.225 * 600 * scale)
+    marker_y = int(offset_y + 0.405 * 820 * scale)
+    spy = QSignalSpy(dialog.vehicle.speaker_selected)
+    QTest.mouseClick(dialog.vehicle, Qt.MouseButton.LeftButton, pos=QPoint(marker_x, marker_y))
+    assert spy.count() == 1
+    assert spy.at(0)[0] == "front_door_left"
     dialog.close()
 
 
