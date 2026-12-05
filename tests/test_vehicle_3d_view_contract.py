@@ -34,3 +34,12 @@ def test_vehicle_view_loads_original_glb_without_blender_conversion() -> None:
         encoding="utf-8"
     )
     assert 'if path.suffix.casefold() not in {".glb", ".gltf"}:' in source
+
+
+def test_application_uses_the_ready_vehicle_view_in_both_configuration_workspaces() -> None:
+    source = (UI_SOURCE / "main_window.py").read_text(encoding="utf-8")
+    assert "Vehicle3DView" in source
+    assert "set_speaker_anchors" in source
+    assert "VehicleLayout" not in source
+    assert "RuntimeLoader" not in source
+    assert "_VEHICLE_SLOT_LOOKUP" in source
