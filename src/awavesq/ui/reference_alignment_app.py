@@ -676,6 +676,9 @@ class ReferenceAlignmentWindow(QMainWindow):
         ) == QMessageBox.StandardButton.Ok
 
     def _capture(self, speaker_id: str, *, output_channel: int, speaker_name: str) -> None:
+        self._result = None
+        self.results_table.setRowCount(0)
+        self.export_button.setEnabled(False)
         microphone_id = str(self.microphone_combo.currentData())
         output_id = str(self.output_combo.currentData())
         session_id = self._session_id
