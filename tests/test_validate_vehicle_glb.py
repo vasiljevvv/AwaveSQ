@@ -2,11 +2,18 @@ from __future__ import annotations
 
 import json
 import struct
+from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
 
 import pytest
 
-from tools.validate_vehicle_glb import inspect
+ROOT = Path(__file__).resolve().parents[1]
+_SPEC = spec_from_file_location("awavesq_vehicle_glb_validator", ROOT / "tools" / "validate_vehicle_glb.py")
+if _SPEC is None or _SPEC.loader is None:
+    raise RuntimeError("Could not load the repository GLB validator.")
+_VALIDATOR = module_from_spec(_SPEC)
+_SPEC.loader.exec_module(_VALIDATOR)
+inspect = _VALIDATOR.inspect
 
 
 def make_glb(document: dict, binary: bytes = b"") -> bytes:
