@@ -98,8 +98,13 @@ def main() -> int:
             window.set_audio_ports(None, None)
             write_startup_profile((perf_counter() - audio_started) * 1000)
             return
-        window.set_audio_ports(backend, backend)
-        write_startup_profile((perf_counter() - audio_started) * 1000)
+        window.set_audio_ports(
+            backend,
+            backend,
+            on_discovery_finished=lambda: write_startup_profile(
+                (perf_counter() - audio_started) * 1000
+            ),
+        )
 
     QTimer.singleShot(150, initialize_audio_backend)
     return application.exec()
