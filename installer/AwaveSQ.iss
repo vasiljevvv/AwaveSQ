@@ -29,6 +29,7 @@ Source: "install_local_agent.ps1"; DestDir: "{app}\installer"; Flags: ignorevers
 Name: "{group}\AwaveSQ"; Filename: "{app}\{#AppExeName}"
 Name: "{group}\Awave Align"; Filename: "{app}\AwaveAlign\AwaveAlign.exe"
 Name: "{autodesktop}\AwaveSQ"; Filename: "{app}\{#AppExeName}"; Tasks: desktopicon
+Name: "{autodesktop}\Awave Align"; Filename: "{app}\AwaveAlign\AwaveAlign.exe"; Tasks: desktopicon
 
 [Tasks]
 Name: "desktopicon"; Description: "Создать ярлык на рабочем столе"; GroupDescription: "Дополнительные задачи:"
