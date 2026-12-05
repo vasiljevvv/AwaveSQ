@@ -216,31 +216,87 @@ def build_roof_canopy():
     mesh_panel("Continuous sculpted roof canopy", vertices, faces, PAINT, .035, .018)
 
 
+def _interpolate_profile(x, samples):
+    """Interpolate (x, value) profile samples; samples may be in either X order."""
+    ordered = sorted(samples, key=lambda item: item[0])
+    if x <= ordered[0][0]:
+        (x0, y0), (x1, y1) = ordered[0], ordered[1]
+    elif x >= ordered[-1][0]:
+        (x0, y0), (x1, y1) = ordered[-2], ordered[-1]
+    else:
+        for (x0, y0), (x1, y1) in zip(ordered, ordered[1:]):
+            if x0 <= x <= x1:
+                break
+    amount = (x - x0) / (x1 - x0)
+    return y0 + amount * (y1 - y0)
+
+
+def _side_surface_y(x, z, side):
+    """Find the side-surface Y at an X/Z point between belt and roof rails."""
+    body = [
+        (2.255, .91, .98), (2.08, .76, 1.015), (1.90, .80, 1.05),
+        (1.68, .84, 1.075), (1.42, .87, 1.09), (.92, .91, 1.12),
+        (.20, .93, 1.12), (-.52, .91, 1.10), (-1.12, .86, 1.07),
+        (-1.42, .82, 1.045), (-1.62, .79, 1.02), (-1.90, .75, .98),
+        (-2.255, .69, .91),
+    ]
+    roof = [
+        (1.10, .56, 1.555), (.92, .62, 1.610), (.20, .64, 1.615),
+        (-.52, .62, 1.580), (-1.08, .58, 1.465), (-1.38, .55, 1.305),
+    ]
+    belt_y = _interpolate_profile(x, [(px, width * .985) for px, width, _ in body])
+    belt_z = _interpolate_profile(x, [(px, height) for px, _, height in body])
+    roof_y = _interpolate_profile(x, [(px, width) for px, width, _ in roof])
+    roof_z = _interpolate_profile(x, [(px, height) for px, _, height in roof])
+    t = max(0.0, min(1.0, (z - belt_z) / max(0.01, roof_z - belt_z)))
+    return side * (belt_y + (roof_y - belt_y) * t)
+
+
+def _side_point(x, z, side):
+    return (x, _side_surface_y(x, z, side), z)
+
+
 def build_side_glazing():
-    """Add separate glass panes inside the open side apertures, on both sides."""
+    """Create six separate panes fitted to the actual beltline/roof side profile.
+
+    Coordinates are side-profile control points measured against the 2024–2026
+    UNI-S photo set. Pane Y is computed from the body and roof profiles so glass
+    sits in the aperture instead of floating at a constant arbitrary offset.
+    """
+    # Each pane is ordered: front-upper, rear-upper, rear-lower, front-lower.
     windows = [
-        # Front door glass, rear door glass, and rear quarter glass.
-        ((1.48, 1.00, 1.12, 1.53), (.12, .18, 1.12, 1.61)),
-        ((.04, .16, 1.12, 1.61), (-.83, -.72, 1.10, 1.51)),
-        ((-.91, -.82, 1.10, 1.50), (-1.48, -1.36, 1.045, 1.34)),
+        ((1.38, 1.485), (.16, 1.565), (.10, 1.125), (1.29, 1.12)),
+        ((.10, 1.565), (-.82, 1.455), (-.76, 1.085), (.035, 1.125)),
+        ((-.82, 1.455), (-1.405, 1.295), (-1.465, 1.045), (-.84, 1.085)),
     ]
     for side in (-1, 1):
-        for index, (front, rear) in enumerate(windows):
-            fx, fx2, fz0, fz1 = front
-            rx, rx2, rz0, rz1 = rear
-            y_front = side * (.72 if index < 2 else .65)
-            y_rear = side * (.66 if index < 2 else .57)
+        for index, corners in enumerate(windows):
+            points = [_side_point(x, z, side) for x, z in corners]
             mesh_panel(
                 f"Side window glass {side} {index}",
-                [(fx, y_front, fz1), (rx, y_rear, rz1),
-                 (rx2, y_rear, rz0), (fx2, y_front, fz0)],
-                [(0, 1, 2, 3)], GLASS, .006, .004,
+                points,
+                [(0, 1, 2, 3)],
+                GLASS,
+                .008,
+                .006,
             )
-        # Structural pillars define the window apertures instead of a painted band.
-        beam("A pillar", (1.48, side*.735, 1.54), (1.91, side*.69, 1.08), .035, TRIM)
-        beam("B pillar", (.10, side*.755, 1.62), (.10, side*.925, 1.12), .040, TRIM)
-        beam("C pillar", (-.91, side*.67, 1.49), (-1.53, side*.82, 1.02), .050, TRIM)
-        beam("Window belt trim", (1.48, side*.74, 1.105), (-1.53, side*.82, 1.02), .012, TRIM)
+
+        # Pillars follow the glass perimeter and meet the belt/roof at both ends.
+        pillar_paths = (
+            ("A pillar", (1.48, 1.535), (1.88, 1.105), .026),
+            ("B pillar", (.105, 1.565), (.085, 1.12), .032),
+            ("C pillar", (-.82, 1.455), (-1.49, 1.045), .040),
+        )
+        for name, upper, lower, radius in pillar_paths:
+            beam(name, _side_point(*upper, side), _side_point(*lower, side), radius, TRIM)
+
+        # Continuous upper and lower brightwork/black seals track the curved profile.
+        for name, points, radius in (
+            ("Upper window seal", [(1.38, 1.485), (.16, 1.565), (-.82, 1.455), (-1.405, 1.295)], .010),
+            ("Lower window seal", [(1.29, 1.12), (.035, 1.125), (-.84, 1.085), (-1.465, 1.045)], .012),
+        ):
+            for index, (a, b) in enumerate(zip(points, points[1:])):
+                beam(name, _side_point(*a, side), _side_point(*b, side), radius, TRIM)
 
 def build_body():
     # Lower body, roof and glazing are separate surfaces with real open apertures.
