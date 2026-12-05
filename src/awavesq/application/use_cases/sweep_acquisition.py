@@ -174,8 +174,15 @@ class RunSweepAcquisition:
                             )
                 raise error
 
+        def read_capture_block(*, playback_started: bool = False):
+            try:
+                return session.capture_stream.read_block(capture_timeout_seconds)
+            except TimeoutError:
+                check_cancelled(playback_started=playback_started)
+                raise
+
         check_cancelled()
-        pre_roll = session.capture_stream.read_block(capture_timeout_seconds)
+        pre_roll = read_capture_block()
         check_cancelled()
         if pre_roll.overflowed or pre_roll.samples.size != block_size_frames:
             raise RuntimeError("USB microphone pre-roll is incomplete or overflowed.")
@@ -217,7 +224,7 @@ class RunSweepAcquisition:
         captured_frames = 0
         while captured_frames < capture_target:
             check_cancelled(playback_started=True)
-            block: AudioCaptureBlock = session.capture_stream.read_block(capture_timeout_seconds)
+            block: AudioCaptureBlock = read_capture_block(playback_started=True)
             check_cancelled(playback_started=True)
             if block.samples.size != block_size_frames:
                 raise RuntimeError("USB microphone callback block size changed during Sweep.")
