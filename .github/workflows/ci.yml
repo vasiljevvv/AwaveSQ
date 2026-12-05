@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: ["main", "foundation/**"]
+    branches: ["main", "foundation/**", "ui/**"]
   pull_request:
   workflow_dispatch:
 
@@ -32,7 +32,7 @@ jobs:
       - name: Lint
         run: ruff check .
       - name: Tests
-        run: pytest
+        run: pytest --timeout=90 --timeout-method=thread
 
   desktop-ui:
     name: PySide6 UI smoke / windows-latest
@@ -65,9 +65,9 @@ jobs:
           $font = Get-Item -LiteralPath $fontPath
           if ($font.Length -lt 100000) { throw "Downloaded Noto Sans font is unexpectedly small: $($font.Length) bytes." }
       - name: Lint desktop UI
-        run: ruff check src/awavesq/ui tests/test_ui_provider_settings.py tests/test_ui_main_window.py tests/test_ui_assistant_conversation.py tests/test_ui_agent_status.py tests/test_ui_frequency_response_plot.py tests/test_ui_measurement_task.py tests/test_ui_measurement_preparation_panel.py
+        run: ruff check src/awavesq/ui tests/test_ui_provider_settings.py tests/test_ui_main_window.py tests/test_ui_assistant_conversation.py tests/test_ui_agent_status.py tests/test_ui_frequency_response_plot.py tests/test_ui_measurement_task.py tests/test_ui_measurement_preparation_panel.py tests/test_ui_speaker_editor.py tests/test_ui_dsp_configuration_page.py tests/test_vehicle_3d_view_contract.py
       - name: Run Qt smoke tests
-        run: pytest -vv --durations=20 -o faulthandler_timeout=60 tests/test_ui_provider_settings.py tests/test_ui_main_window.py tests/test_ui_assistant_conversation.py tests/test_ui_agent_status.py tests/test_ui_frequency_response_plot.py tests/test_ui_measurement_task.py tests/test_ui_measurement_preparation_panel.py
+        run: pytest -vv --durations=20 --timeout=90 --timeout-method=thread -o faulthandler_timeout=60 tests/test_ui_provider_settings.py tests/test_ui_main_window.py tests/test_ui_assistant_conversation.py tests/test_ui_agent_status.py tests/test_ui_frequency_response_plot.py tests/test_ui_measurement_task.py tests/test_ui_measurement_preparation_panel.py tests/test_ui_speaker_editor.py tests/test_ui_dsp_configuration_page.py
       - name: Capture real desktop UI screenshots
         run: python scripts/capture_ui_screenshots.py --output-dir artifacts/awavesq-ui
       - name: Upload desktop UI screenshots
