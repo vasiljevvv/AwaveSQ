@@ -107,28 +107,71 @@ Item {
             Item {
                 width: parent.width
                 height: parent.height - 62
+                clip: true
 
                 Column {
-                    anchors.centerIn: parent
-                    width: Math.min(parent.width - 72, 660)
-                    spacing: 14
-                    Text { text: "Рабочее пространство"; color: theme.textPrimary; font.pixelSize: 25; font.weight: Font.DemiBold }
-                    Text { text: "Выберите этап работы или создайте проект автомобильной аудиосистемы."; color: theme.textMuted; font.pixelSize: 12; wrapMode: Text.WordWrap; width: parent.width }
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    anchors.top: parent.top
+                    anchors.topMargin: Math.max(52, (parent.height - 610) / 2)
+                    width: Math.min(parent.width - 72, 820)
+                    spacing: 16
+
+                    Text {
+                        text: "Рабочее пространство"
+                        color: theme.textPrimary
+                        font.pixelSize: 26
+                        font.weight: Font.DemiBold
+                    }
+                    Text {
+                        text: "Настройка автомобильной аудиосистемы Awave A10D"
+                        color: theme.textMuted
+                        font.pixelSize: 12
+                    }
 
                     Rectangle {
                         width: parent.width
-                        height: 154
-                        radius: 12
+                        height: 174
+                        radius: 13
                         color: theme.surface
                         border.color: theme.border
-                        Column {
+                        Row {
                             anchors.fill: parent
-                            anchors.margins: 18
-                            spacing: 10
-                            Text { text: "НАЧАЛО РАБОТЫ"; color: theme.accentStrong; font.pixelSize: 9; font.weight: Font.Bold; font.letterSpacing: 1 }
-                            Text { text: "Создайте проект настройки"; color: theme.textPrimary; font.pixelSize: 17; font.weight: Font.DemiBold }
-                            Text { text: "Укажите конфигурацию DSP и назначьте динамики на схеме автомобиля. Измерения и расчёты станут доступны после настройки проекта."; color: theme.textMuted; font.pixelSize: 11; wrapMode: Text.WordWrap; width: parent.width }
+                            anchors.margins: 20
+                            spacing: 20
+                            Rectangle {
+                                width: 5
+                                height: parent.height
+                                radius: 3
+                                color: theme.accent
+                            }
+                            Column {
+                                width: parent.width - 185
+                                anchors.verticalCenter: parent.verticalCenter
+                                spacing: 9
+                                Text {
+                                    text: "НАЧАЛО РАБОТЫ"
+                                    color: theme.accentStrong
+                                    font.pixelSize: 9
+                                    font.weight: Font.Bold
+                                    font.letterSpacing: 1.1
+                                }
+                                Text {
+                                    text: "Создайте проект настройки"
+                                    color: theme.textPrimary
+                                    font.pixelSize: 18
+                                    font.weight: Font.DemiBold
+                                }
+                                Text {
+                                    text: "Укажите число каналов DSP, назначьте динамики и загрузите целевую кривую. Конфигурация станет основой измерений и расчётов."
+                                    color: theme.textMuted
+                                    font.pixelSize: 11
+                                    wrapMode: Text.WordWrap
+                                    width: parent.width
+                                }
+                            }
+                            Item { width: 1; height: 1 }
                             AwaveButton {
+                                anchors.verticalCenter: parent.verticalCenter
                                 text: "Создать проект"
                                 emphasized: true
                                 onClicked: root.createProjectRequested()
@@ -136,30 +179,73 @@ Item {
                         }
                     }
 
+                    Text {
+                        text: "ПОСЛЕДОВАТЕЛЬНОСТЬ НАСТРОЙКИ"
+                        color: theme.textMuted
+                        font.pixelSize: 9
+                        font.weight: Font.DemiBold
+                        font.letterSpacing: 1
+                    }
+
                     Row {
-                        spacing: 10
+                        width: parent.width
+                        spacing: 12
                         Repeater {
                             model: [
-                                { title: "01  ИЗМЕРЕНИЯ", detail: "MMM и Sweep" },
-                                { title: "02  НАСТРОЙКА", detail: "Кроссоверы и AutoEQ" },
-                                { title: "03  ПРОВЕРКА", detail: "Фаза и согласование" }
+                                { number: "01", title: "Измерения", detail: "MMM · Sweep", glyph: "⌁" },
+                                { number: "02", title: "Настройка DSP", detail: "Кроссоверы · AutoEQ", glyph: "≋" },
+                                { number: "03", title: "Контроль", detail: "Фаза · Временное согласование", glyph: "⌗" }
                             ]
                             delegate: Rectangle {
                                 required property var modelData
-                                width: (parent.width - 20) / 3
-                                height: 72
-                                radius: 9
+                                width: (parent.width - 24) / 3
+                                height: 104
+                                radius: 10
                                 color: "#111c28"
-                                border.color: "#27394b"
+                                border.color: theme.border
                                 Column {
                                     anchors.fill: parent
-                                    anchors.margins: 11
-                                    spacing: 6
-                                    Text { text: modelData.title; color: "#8fa5b9"; font.pixelSize: 8; font.weight: Font.DemiBold; font.letterSpacing: 0.5 }
-                                    Text { text: modelData.detail; color: "#d7e1eb"; font.pixelSize: 10 }
+                                    anchors.margins: 14
+                                    spacing: 7
+                                    Row {
+                                        width: parent.width
+                                        Text {
+                                            text: modelData.number
+                                            color: theme.accentStrong
+                                            font.pixelSize: 10
+                                            font.weight: Font.Bold
+                                        }
+                                        Item { width: parent.width - 42; height: 1 }
+                                        Text {
+                                            text: modelData.glyph
+                                            color: theme.textMuted
+                                            font.pixelSize: 17
+                                        }
+                                    }
+                                    Text {
+                                        text: modelData.title
+                                        color: theme.textPrimary
+                                        font.pixelSize: 12
+                                        font.weight: Font.DemiBold
+                                    }
+                                    Text {
+                                        text: modelData.detail
+                                        color: theme.textMuted
+                                        font.pixelSize: 10
+                                        wrapMode: Text.WordWrap
+                                        width: parent.width
+                                    }
                                 }
                             }
                         }
+                    }
+
+                    Text {
+                        text: "Физическое подключение DSP и измерительного микрофона будет проверяться отдельно. Программный статус не подтверждает работу оборудования."
+                        color: theme.textMuted
+                        font.pixelSize: 10
+                        wrapMode: Text.WordWrap
+                        width: parent.width
                     }
                 }
             }
