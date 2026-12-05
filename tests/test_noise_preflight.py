@@ -264,7 +264,7 @@ def test_ambient_noise_capture_honours_cooperative_cancellation():
     class Capture:
         def read_block(self, timeout_seconds):
             cancel.set()
-            raise TimeoutError("simulated ADC read timeout")
+            raise RuntimeError("simulated backend ADC timeout")
 
     session = SimpleNamespace(
         microphone=SimpleNamespace(device_id="usb-em01"),
