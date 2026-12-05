@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import math
 import sys
 from pathlib import Path
 
@@ -45,8 +44,9 @@ def main() -> None:
         raise RuntimeError("Imported GLB contains no mesh objects.")
 
     corners = [obj.matrix_world @ Vector(corner) for obj in meshes for corner in obj.bound_box]
-    minimum = Vector((min(v[i] for v in corners) for i in range(3)))
-    maximum = Vector((max(v[i] for v in corners) for i in range(3)))
+    minimum = Vector(v[i] for i in range(3))
+    minimum = Vector(min(v[i] for v in corners) for i in range(3))
+    maximum = Vector(max(v[i] for v in corners) for i in range(3))
     dimensions = maximum - minimum
     center = (minimum + maximum) * 0.5
     if min(dimensions) <= 0:
