@@ -1503,7 +1503,7 @@ class AwaveSQMainWindow(QMainWindow):
                 speaker_side,
             ) = speaker_selection
         else:
-            speaker_id, speaker_class, speaker_name = None, "wideband", "fullrange"
+            speaker_id, speaker_class, speaker_name = None, "fullrange", "fullrange"
             speaker_hpf_hz, speaker_lpf_hz, speaker_side = None, None, None
         active_output_channel = 1 if speaker_side == "right" else 0
         reference_speaker_id: str | None = None
@@ -1702,7 +1702,7 @@ class AwaveSQMainWindow(QMainWindow):
         mode = result.get("mode", "unknown")
         if mode == "mmm":
             speaker_id = result.get("speaker_id")
-            speaker_class = result.get("speaker_class", "wideband")
+            speaker_class = result.get("speaker_class", "fullrange")
             speaker_name = result.get("speaker_name", "fullrange")
             analysis = result.get("analysis")
             noise_preflight_result = result.get("noise_preflight_result")
@@ -1973,7 +1973,7 @@ class AwaveSQMainWindow(QMainWindow):
         *,
         noise_preflight_result: NoisePreflightResult | None = None,
         speaker_id: str | None = None,
-        speaker_class: str = "wideband",
+        speaker_class: str = "fullrange",
         speaker_name: str | None = None,
     ) -> str:
         """Persist calibrated MMM response, masks and quality diagnostics."""
