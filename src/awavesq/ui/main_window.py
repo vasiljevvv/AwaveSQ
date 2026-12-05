@@ -208,10 +208,7 @@ class AwaveSQMainWindow(QMainWindow):
         self._lazy_page_builders = {
             3: self._build_eq_export_page,
             4: self._build_crossover_alignment_page,
-            5: lambda: self._build_table_page(
-                "DSP-профили",
-                ("Профиль", "Частота дискретизации", "Каналы", "PEQ", "Shelves", "All-Pass"),
-            ),
+            5: self._build_dsp_configuration_page,
             6: lambda: self._build_table_page(
                 "Целевые кривые",
                 ("Название", "Точек", "Диапазон частот", "Диапазон уровня"),
@@ -2279,6 +2276,168 @@ class AwaveSQMainWindow(QMainWindow):
             empty_description="Для фазового сведения нужны достоверные фазовые данные и совпадающие идентификаторы временной опоры и сессии.",
         )
 
+    def _build_dsp_configuration_page(self) -> QWidget:
+        page = QWidget()
+        root = QVBoxLayout(page)
+        root.setContentsMargins(20, 18, 20, 20)
+        root.setSpacing(12)
+        heading = QLabel("Конфигурация аудиосистемы")
+        heading.setObjectName("pageTitle")
+        root.addWidget(heading)
+        project = self._project
+        configuration = project.system_configuration if project is not None else None
+        if configuration is None:
+            message = QLabel("Конфигурация не задана. Создайте проект и назначьте каналы DSP.")
+            message.setObjectName("muted")
+            message.setWordWrap(True)
+            root.addWidget(message)
+            root.addStretch(1)
+            return page
+
+        definitions = [
+            (SpeakerPosition.FRONT_PILLAR, SpeakerSide.LEFT, "Стойка левая",
+             (SpeakerType.FULLRANGE, SpeakerType.TWEETER), SpeakerType.FULLRANGE, 1),
+            (SpeakerPosition.FRONT_PILLAR, SpeakerSide.RIGHT, "Стойка правая",
+             (SpeakerType.FULLRANGE, SpeakerType.TWEETER), SpeakerType.FULLRANGE, 2),
+            (SpeakerPosition.FRONT_DOOR, SpeakerSide.LEFT, "Дверь передняя левая",
+             (SpeakerType.MIDBASS, SpeakerType.COAXIAL), SpeakerType.MIDBASS, 3),
+            (SpeakerPosition.FRONT_DOOR, SpeakerSide.RIGHT, "Дверь передняя правая",
+             (SpeakerType.MIDBASS, SpeakerType.COAXIAL), SpeakerType.MIDBASS, 4),
+            (SpeakerPosition.REAR_DOOR, SpeakerSide.LEFT, "Дверь задняя левая",
+             (SpeakerType.MIDBASS, SpeakerType.COAXIAL), SpeakerType.MIDBASS, 5),
+            (SpeakerPosition.REAR_DOOR, SpeakerSide.RIGHT, "Дверь задняя правая",
+             (SpeakerType.MIDBASS, SpeakerType.COAXIAL), SpeakerType.MIDBASS, 6),
+            (SpeakerPosition.TRUNK, SpeakerSide.CENTER, "Сабвуфер",
+             (SpeakerType.SUBWOOFER,), SpeakerType.SUBWOOFER, 7),
+        ]
+        rows = [SpeakerRow(*item) for item in definitions]
+        speakers = {(item.position, item.side): item for item in configuration.speakers}
+        for row in rows:
+            speaker = speakers.get((row.position, row.side))
+            row.enabled.setChecked(speaker is not None and speaker.enabled)
+            if speaker is None:
+                continue
+            row.speaker_id = speaker.speaker_id
+            row.speaker_type.setCurrentIndex(row.speaker_type.findData(speaker.speaker_type))
+            row.channel1.setValue(speaker.dsp_channel_ids[0])
+            if len(speaker.dsp_channel_ids) == 2:
+                row.channel2_enabled.setChecked(True)
+                row.channel2.setValue(speaker.dsp_channel_ids[1])
+            for enabled, control, alignment, slope, crossover in (
+                (row.hpf_enabled, row.hpf, row.hpf_alignment, row.hpf_slope, speaker.acoustic_hpf),
+                (row.lpf_enabled, row.lpf, row.lpf_alignment, row.lpf_slope, speaker.acoustic_lpf),
+            ):
+                enabled.setChecked(crossover is not None)
+                if crossover is not None:
+                    control.setValue(crossover.frequency_hz)
+                    alignment.setCurrentIndex(alignment.findData(crossover.alignment))
+                    slope.setCurrentIndex(slope.findData(crossover.slope_db_oct))
+        vehicle = VehicleLayout(lambda position, side: self._select_dsp_speaker(position, side))
+        vehicle.setMinimumHeight(390)
+        vehicle.set_rows(rows)
+        root.addWidget(vehicle, 1)
+
+        summary = QLabel(
+            f"DSP: {configuration.dsp_channel_count} каналов  ·  "
+            f"Назначено: {len(configuration.used_dsp_channels)}  ·  "
+            f"Свободно: {configuration.unused_channel_count}"
+        )
+        summary.setObjectName("muted")
+        root.addWidget(summary)
+        table = QTableWidget(0, 5)
+        table.setHorizontalHeaderLabels(("Динамик", "Тип", "Расположение", "Каналы DSP", "Акустические границы"))
+        table.verticalHeader().setVisible(False)
+        table.setAlternatingRowColors(True)
+        table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        table.horizontalHeader().setStretchLastSection(True)
+        labels = {
+            SpeakerType.FULLRANGE: "Широкополосный", SpeakerType.TWEETER: "Твитер",
+            SpeakerType.MIDBASS: "Мидбас", SpeakerType.COAXIAL: "Коаксиал",
+            SpeakerType.SUBWOOFER: "Сабвуфер",
+        }
+        for speaker in configuration.speakers:
+            if not speaker.enabled:
+                continue
+            row_index = table.rowCount()
+            table.insertRow(row_index)
+            position = {
+                SpeakerPosition.FRONT_PILLAR: "Передняя стойка",
+                SpeakerPosition.FRONT_DOOR: "Передняя дверь",
+                SpeakerPosition.REAR_DOOR: "Задняя дверь",
+                SpeakerPosition.TRUNK: "Багажник",
+            }[speaker.position]
+            side = {SpeakerSide.LEFT: "левая", SpeakerSide.RIGHT: "правая", SpeakerSide.CENTER: "центр"}[speaker.side]
+            boundaries = []
+            if speaker.acoustic_hpf is not None:
+                boundaries.append(f"HPF {speaker.acoustic_hpf.frequency_hz:g} Гц")
+            if speaker.acoustic_lpf is not None:
+                boundaries.append(f"LPF {speaker.acoustic_lpf.frequency_hz:g} Гц")
+            values = (
+                speaker.name, labels[speaker.speaker_type], f"{position}, {side}",
+                " + ".join(str(channel) for channel in speaker.dsp_channel_ids),
+                " · ".join(boundaries) if boundaries else "не заданы",
+            )
+            for column, value in enumerate(values):
+                table.setItem(row_index, column, QTableWidgetItem(value))
+        root.addWidget(table, 1)
+        target = next((item for item in project.target_curves
+                       if item.target_curve_id == configuration.target_curve_id), None)
+        target_label = QLabel(
+            f"Целевая кривая: {target.name} · {len(target.frequencies_hz)} точек"
+            if target is not None else "Целевая кривая не найдена"
+        )
+        target_label.setObjectName("muted")
+        root.addWidget(target_label)
+        edit = QPushButton("Изменить конфигурацию…")
+        edit.clicked.connect(self._edit_system_configuration)
+        root.addWidget(edit)
+        self.dsp_configuration_vehicle = vehicle
+        self.dsp_configuration_rows = rows
+        self.dsp_configuration_table = table
+        return page
+
+    def _select_dsp_speaker(self, position, side) -> None:
+        if not hasattr(self, "dsp_configuration_table"):
+            return
+        configuration = self._project.system_configuration if self._project is not None else None
+        if configuration is None:
+            return
+        speaker = next((item for item in configuration.speakers
+                        if item.position is position and item.side is side and item.enabled), None)
+        if speaker is not None:
+            self.inspector_heading.setText(speaker.name)
+            channels = ", ".join(str(item) for item in speaker.dsp_channel_ids)
+            self.inspector_description.setText(
+                f"{speaker.speaker_type.value} · DSP {channels}. "
+                "Акустические HPF/LPF отображаются отдельно от цифровых фильтров."
+            )
+
+    def _edit_system_configuration(self) -> None:
+        if self._project is None or self._project.system_configuration is None:
+            return
+        configuration = self._project.system_configuration
+        target = next((item for item in self._project.target_curves
+                       if item.target_curve_id == configuration.target_curve_id), None)
+        dialog = SystemConfigurationDialog(
+            self, initial_configuration=configuration, initial_target_curve=target
+        )
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return
+        curves = tuple(
+            dialog.target_curve if item.target_curve_id == dialog.target_curve.target_curve_id else item
+            for item in self._project.target_curves
+        )
+        if not any(item.target_curve_id == dialog.target_curve.target_curve_id for item in curves):
+            curves += (dialog.target_curve,)
+        updated = replace(
+            self._project, system_configuration=dialog.configuration, target_curves=curves,
+            modified_at=datetime.now(UTC).isoformat(),
+        )
+        self._set_project(updated, self._measurement_arrays, self._project_path, dirty=True)
+        self._ensure_workspace_page(5)
+        self.pages.setCurrentIndex(5)
+
     def _build_table_page(self, heading: str, columns: tuple[str, ...]) -> QWidget:
         page = QWidget()
         layout = QVBoxLayout(page)
@@ -3109,6 +3268,7 @@ class VehicleLayout(QWidget):
 
 class SpeakerRow:
     def __init__(self, position, side, label, allowed_types, default_type, channel):
+        self.speaker_id = str(uuid4())
         self.position = position
         self.side = side
         self.label = label
@@ -3234,7 +3394,7 @@ class SpeakerRow:
             )
 
         return VehicleSpeaker(
-            speaker_id=str(uuid4()), name=self.label, position=self.position, side=self.side,
+            speaker_id=self.speaker_id, name=self.label, position=self.position, side=self.side,
             speaker_type=kind, dsp_channel_ids=channels,
             acoustic_hpf=crossover(self.hpf_enabled, CrossoverKind.HIGH_PASS,
                                    self.hpf, self.hpf_alignment, self.hpf_slope),
@@ -3246,7 +3406,10 @@ class SpeakerRow:
 class SystemConfigurationDialog(QDialog):
     """Collect DSP channel count, speaker map, acoustic crossovers and target."""
 
-    def __init__(self, parent=None):
+    def __init__(
+        self, parent=None, *, initial_configuration: SystemConfiguration | None = None,
+        initial_target_curve: ProjectTargetCurve | None = None,
+    ):
         super().__init__(parent)
         self.setWindowTitle("Конфигурация автомобильной аудиосистемы")
         self.resize(1120, 760)
@@ -3352,6 +3515,39 @@ class SystemConfigurationDialog(QDialog):
         self._table = table
         self.channel_count.valueChanged.connect(self._sync_channel_ranges)
         self._sync_channel_ranges(self.channel_count.value())
+        self._load_initial_configuration(initial_configuration, initial_target_curve)
+
+    def _load_initial_configuration(self, configuration, target_curve):
+        if configuration is not None:
+            self.channel_count.setValue(configuration.dsp_channel_count)
+            configured = {(item.position, item.side): item for item in configuration.speakers}
+            for row in self.rows:
+                speaker = configured.get((row.position, row.side))
+                row.enabled.setChecked(speaker is not None and speaker.enabled)
+                if speaker is None:
+                    continue
+                row.speaker_id = speaker.speaker_id
+                row.speaker_type.setCurrentIndex(row.speaker_type.findData(speaker.speaker_type))
+                row.channel1.setValue(speaker.dsp_channel_ids[0])
+                if len(speaker.dsp_channel_ids) == 2:
+                    row.channel2_enabled.setChecked(True)
+                    row.channel2.setValue(speaker.dsp_channel_ids[1])
+                for enabled, control, alignment, slope, crossover in (
+                    (row.hpf_enabled, row.hpf, row.hpf_alignment, row.hpf_slope, speaker.acoustic_hpf),
+                    (row.lpf_enabled, row.lpf, row.lpf_alignment, row.lpf_slope, speaker.acoustic_lpf),
+                ):
+                    enabled.setChecked(crossover is not None)
+                    if crossover is not None:
+                        control.setValue(crossover.frequency_hz)
+                        alignment.setCurrentIndex(alignment.findData(crossover.alignment))
+                        slope.setCurrentIndex(slope.findData(crossover.slope_db_oct))
+        if target_curve is not None:
+            self._loaded_target_curve = target_curve
+            self.target_curve_path.setText(f"Сохранённая кривая: {target_curve.name}")
+            self.target_curve_status.setText(
+                f"Загружена из проекта: {len(target_curve.frequencies_hz)} точек, "
+                f"{target_curve.frequencies_hz[0]:g}–{target_curve.frequencies_hz[-1]:g} Гц."
+            )
 
     def _sync_channel_ranges(self, maximum):
         for row in self.rows:
