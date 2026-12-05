@@ -335,7 +335,7 @@ def test_sweep_acquisition_cancellation_stops_playback_and_rejects_result():
             self.calls += 1
             if self.calls == 2:
                 cancel.set()
-                raise TimeoutError("simulated ADC read timeout")
+                raise RuntimeError("simulated backend ADC timeout")
             return block
 
     stimulus = make_stimulus()
