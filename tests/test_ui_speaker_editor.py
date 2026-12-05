@@ -64,6 +64,7 @@ def test_subwoofer_editor_exposes_second_dsp_channel(application):
     editor = SpeakerEditorDialog(row, 8, {1, 2})
 
     assert editor.channel2_enabled.isVisible() is False or editor.channel2_enabled.isChecked() is False
+    editor.enabled.setChecked(True)
     editor.channel2_enabled.setChecked(True)
     editor._sync()
 
