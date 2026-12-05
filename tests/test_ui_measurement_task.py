@@ -96,3 +96,17 @@ def test_measurement_task_rejects_restart(app):
     assert task.wait(1000)
     with pytest.raises(RuntimeError, match="only be started once"):
         task.start()
+
+
+def test_measurement_task_reports_explicit_cancellation_without_failure(app):
+    from concurrent.futures import CancelledError
+
+    task = MeasurementTask(lambda cancel: (_ for _ in ()).throw(CancelledError("cancelled")))
+    cancelled_spy = QSignalSpy(task.cancelled)
+    failed_spy = QSignalSpy(task.failed)
+    finished_spy = QSignalSpy(task.finished)
+    task.start()
+    _wait_for(finished_spy, app)
+    assert task.wait(1000)
+    assert cancelled_spy.count() == 1
+    assert failed_spy.count() == 0
