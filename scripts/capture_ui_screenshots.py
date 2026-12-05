@@ -15,7 +15,7 @@ from uuid import uuid4
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QUrl  # noqa: E402
+from PySide6.QtCore import QPoint, QUrl  # noqa: E402
 from PySide6.QtGui import QFont, QPainter  # noqa: E402
 from PySide6.QtQuickWidgets import QQuickWidget  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
@@ -33,13 +33,25 @@ from awavesq.domain.system_configuration import (  # noqa: E402
 )
 from awavesq.infrastructure.project_storage import ProjectArchiveStorage  # noqa: E402
 from awavesq.ui.main_window import AwaveSQMainWindow, SystemConfigurationDialog  # noqa: E402
+from awavesq.ui.vehicle_3d_view import Vehicle3DView  # noqa: E402
 
 
 def capture(window, destination: Path) -> None:
     """Render a real Qt widget and save it as a PNG."""
     QApplication.processEvents()
     pixmap = window.grab()
-    if pixmap.isNull() or not pixmap.save(str(destination), "PNG"):
+    if pixmap.isNull():
+        raise RuntimeError(f"Could not capture UI screenshot: {destination}")
+    painter = QPainter(pixmap)
+    for vehicle_view in window.findChildren(Vehicle3DView):
+        framebuffer = vehicle_view.quick_view.grabWindow()
+        if framebuffer.isNull():
+            painter.end()
+            raise RuntimeError("Could not capture embedded Qt Quick 3D window.")
+        position = vehicle_view._quick_container.mapTo(window, QPoint(0, 0))
+        painter.drawImage(position, framebuffer)
+    painter.end()
+    if not pixmap.save(str(destination), "PNG"):
         raise RuntimeError(f"Could not capture UI screenshot: {destination}")
     if destination.stat().st_size < 10_000:
         raise RuntimeError(f"Screenshot unexpectedly small: {destination}")
@@ -58,9 +70,7 @@ def _sampled_color_count(image) -> int:
 def wait_for_quick_render(view, *, minimum_colors: int = 16, timeout: float = 8.0):
     """Trigger QQuickWidget's documented offscreen render and wait for visible content."""
     quick_view = view.quick_view
-    quick_window = quick_view.quickWindow()
-    if quick_window is None:
-        raise RuntimeError("The vehicle QQuickWidget has no offscreen QQuickWindow.")
+    quick_window = quick_view
     deadline = time.monotonic() + timeout
     image = None
     colors = 0
@@ -68,10 +78,9 @@ def wait_for_quick_render(view, *, minimum_colors: int = 16, timeout: float = 8.
     while time.monotonic() < deadline:
         quick_view.update()
         QApplication.processEvents()
-        # QQuickWidget owns an offscreen QQuickWindow. Its documented capture API
-        # renders a frame synchronously; frameSwapped/isExposed are not valid
-        # readiness gates for this offscreen window.
-        image = quick_view.grabFramebuffer()
+        # QQuickView owns a native QQuickWindow, so Qt renders the scene directly
+        # to its window surface instead of nesting Qt Quick 3D inside an FBO.
+        image = quick_view.grabWindow()
         attempts += 1
         colors = _sampled_color_count(image)
         if colors >= minimum_colors:
@@ -80,7 +89,7 @@ def wait_for_quick_render(view, *, minimum_colors: int = 16, timeout: float = 8.
     print(
         "Qt Quick offscreen-render diagnostics: "
         f"attempts={attempts}, colors={colors}, "
-        f"quick_window_created={quick_window is not None}, "
+        f"quick_window_created=True, "
         f"visible={quick_view.isVisible()}, "
         f"size={quick_view.width()}x{quick_view.height()}, "
         f"offscreen_window_exposed={quick_window.isExposed()}"
@@ -102,18 +111,10 @@ def assert_vehicle_view_is_rendered(view) -> None:
 
 def capture_vehicle_dialog(window, destination: Path) -> None:
     """Capture the dialog and composite the explicit Qt Quick framebuffer."""
-    framebuffer, colors = wait_for_quick_render(window.vehicle)
+    _, colors = wait_for_quick_render(window.vehicle)
     if colors < 16:
         raise RuntimeError(f"Vehicle framebuffer is blank ({colors} sampled colors).")
-    QApplication.processEvents()
-    pixmap = window.grab()
-    if pixmap.isNull() or framebuffer.isNull():
-        raise RuntimeError("Could not capture the vehicle dialog or Quick 3D framebuffer.")
-    painter = QPainter(pixmap)
-    painter.drawImage(window.vehicle.quick_view.mapTo(window, window.vehicle.quick_view.rect().topLeft()), framebuffer)
-    painter.end()
-    if not pixmap.save(str(destination), "PNG") or destination.stat().st_size < 10_000:
-        raise RuntimeError(f"Could not capture vehicle UI screenshot: {destination}")
+    capture(window, destination)
 
 
 def capture_qml_workspace(destination: Path) -> None:
