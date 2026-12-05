@@ -11,9 +11,7 @@ Item {
     property string vehicleLoadError: ""
     signal speakerActivated(string speakerId)
 
-    DesignTokens {
-        id: theme
-    }
+    DesignTokens { id: theme }
 
     Rectangle {
         anchors.fill: parent
