@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from concurrent.futures import CancelledError
+from threading import Event
 from numbers import Real
 
 import numpy as np
@@ -166,6 +168,7 @@ class CaptureAmbientNoise:
         calibration_file_sha256: str | None = None,
         orientation_degrees: int | None = None,
         capture_timeout_seconds: float = 2.0,
+        cancel_event: Event | None = None,
     ) -> NoiseCaptureResult:
         if not np.isfinite(duration_seconds) or duration_seconds < 1.0:
             raise ValueError("Ambient-noise capture must be at least one second.")
@@ -189,7 +192,11 @@ class CaptureAmbientNoise:
         captured = 0
         blocks = 0
         while captured < target:
+            if cancel_event is not None and cancel_event.is_set():
+                raise CancelledError("Ambient-noise capture cancelled.")
             block = session.capture_stream.read_block(capture_timeout_seconds)
+            if cancel_event is not None and cancel_event.is_set():
+                raise CancelledError("Ambient-noise capture cancelled.")
             if block.overflowed:
                 raise RuntimeError("USB microphone overflow during ambient-noise preflight.")
             if block.samples.size != block_size_frames:
