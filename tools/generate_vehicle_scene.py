@@ -128,97 +128,124 @@ def speaker_anchor(name, loc, label):
 
 
 def lofted_body_shell():
-    """Build a continuous, smoothly shaded SUV body/cabin from closed section rings.
+    """Create the lower body as a closed loft, leaving the cabin glazing open.
 
-    Each section is described by semantic landmarks (underfloor, sill, shoulder,
-    beltline, side-glass top, roof shoulder and roof crown). This avoids the
-    crossed/interpolated coordinates that caused the previous shell to collapse.
+    The body stops at the beltline. The roof is a separate loft and the side
+    windows are independent panes, so the dark glass is never painted onto a
+    solid body surface.
     """
-    # x, body half-width, lower edge, shoulder, beltline, cabin half-width, roof
     stations = [
-        (2.255, 0.69, 0.47, 0.79, 0.98, 0.61, 1.08),
-        (2.08, 0.76, 0.475, 0.86, 1.015, 0.645, 1.235),
-        (1.90, 0.80, 0.48, 0.91, 1.05, 0.68, 1.38),
-        (1.68, 0.84, 0.485, 0.96, 1.075, 0.705, 1.505),
-        (1.42, 0.87, 0.49, 1.01, 1.09, 0.72, 1.61),
-        (0.92, 0.91, 0.50, 1.07, 1.12, 0.75, 1.665),
-        (0.20, 0.93, 0.50, 1.08, 1.12, 0.76, 1.665),
-        (-0.52, 0.91, 0.51, 1.06, 1.10, 0.74, 1.63),
-        (-1.12, 0.86, 0.52, 1.02, 1.07, 0.70, 1.52),
-        (-1.42, 0.82, 0.53, 1.00, 1.045, 0.675, 1.36),
-        (-1.62, 0.79, 0.54, 0.98, 1.02, 0.66, 1.22),
-        (-1.90, 0.75, 0.56, 0.91, 0.98, 0.625, 1.095),
-        (-2.255, 0.69, 0.58, 0.82, 0.91, 0.59, 0.98),
+        (2.255, .69, .47, .79, .98, .61, 1.08),
+        (2.08, .76, .475, .86, 1.015, .645, 1.235),
+        (1.90, .80, .48, .91, 1.05, .68, 1.38),
+        (1.68, .84, .485, .96, 1.075, .705, 1.505),
+        (1.42, .87, .49, 1.01, 1.09, .72, 1.61),
+        (.92, .91, .50, 1.07, 1.12, .75, 1.665),
+        (.20, .93, .50, 1.08, 1.12, .76, 1.665),
+        (-.52, .91, .51, 1.06, 1.10, .74, 1.63),
+        (-1.12, .86, .52, 1.02, 1.07, .70, 1.52),
+        (-1.42, .82, .53, 1.00, 1.045, .675, 1.36),
+        (-1.62, .79, .54, .98, 1.02, .66, 1.22),
+        (-1.90, .75, .56, .91, .98, .625, 1.095),
+        (-2.255, .69, .58, .82, .91, .59, .98),
     ]
-
-    # Positive-Y side, from the underfloor centre to the roof centre.
-    # Each landmark has its own vertical anchor; the window band is therefore
-    # a real sloped surface rather than a zero-height strip.
-    profile = (0, 1, 2, 3, 4, 5, 6, 7)
-    ring = [(1, p) for p in profile] + [(-1, p) for p in reversed(profile[1:-1])]
-    ring_size = len(ring)
+    # Cross-section runs from floor centre, up the near flank to beltline,
+    # across the cabin floor, then down the far flank.
+    ring = [(0.0, 0), (.78, 1), (.98, 2), (1.0, 3), (.985, 4),
+            (.985, 4), (1.0, 3), (.98, 2), (.78, 1), (0.0, 0)]
     vertices = []
-
-    for x, body_width, bottom, shoulder, belt, cabin_width, roof in stations:
-        for side, landmark in ring:
+    for x, bw, bottom, shoulder, belt, cw, roof in stations:
+        for fraction, landmark in ring:
             if landmark == 0:
                 y, z = 0.0, bottom
             elif landmark == 1:
-                y, z = 0.78 * body_width, bottom + 0.025
+                y, z = fraction * bw, bottom + .025
             elif landmark == 2:
-                y, z = 0.98 * body_width, bottom + 0.20
+                y, z = fraction * bw, bottom + .20
             elif landmark == 3:
-                y, z = body_width, shoulder
-            elif landmark == 4:
-                y, z = 0.985 * body_width, belt
-            elif landmark == 5:
-                y, z = cabin_width, roof - 0.12
-            elif landmark == 6:
-                y, z = 0.88 * cabin_width, roof - 0.02
+                y, z = bw, shoulder
             else:
-                y, z = 0.0, roof
-            vertices.append((x, side * y, z))
+                y, z = fraction * bw, belt
+            # First five points are near side, last five are far side.
+            if len(vertices) % len(ring) >= 5:
+                y = -y
+            vertices.append((x, y, z))
     faces = []
-    for station_index in range(len(stations) - 1):
-        for point_index in range(ring_size):
-            a = station_index * ring_size + point_index
-            b = station_index * ring_size + (point_index + 1) % ring_size
-            c = (station_index + 1) * ring_size + (point_index + 1) % ring_size
-            d = (station_index + 1) * ring_size + point_index
+    n = len(ring)
+    for j in range(len(stations) - 1):
+        for i in range(n - 1):
+            a, b = j*n+i, j*n+i+1
+            c, d = (j+1)*n+i+1, (j+1)*n+i
             faces.append((a, b, c, d))
-    faces.append(tuple(range(ring_size - 1, -1, -1)))
-    last = (len(stations) - 1) * ring_size
-    faces.append(tuple(last + i for i in range(ring_size)))
-
-    mesh = bpy.data.meshes.new("Unified SUV body and cabin shell")
+    faces.extend([tuple(range(n-1, -1, -1)),
+                  tuple((len(stations)-1)*n+i for i in range(n))])
+    mesh = bpy.data.meshes.new("Lower body loft with open cabin sides")
     mesh.from_pydata(vertices, [], faces)
     mesh.materials.append(PAINT)
-    mesh.materials.append(GLASS)
     mesh.update()
-
-    # Glass band: beltline-to-window-top quad strip on both sides.
-    glass_segments = {4, 10}
-    for polygon in mesh.polygons:
-        if polygon.index < (len(stations) - 1) * ring_size:
-            if polygon.index % ring_size in glass_segments:
-                polygon.material_index = 1
-        polygon.use_smooth = True
-
-    obj = bpy.data.objects.new("Unified sculpted body and cabin", mesh)
+    obj = bpy.data.objects.new("Sculpted lower body shell", mesh)
     bpy.context.collection.objects.link(obj)
-    # Subdivision rounds the section transitions without introducing separate
-    # floating door skins or disconnected cabin panels.
-    smooth = obj.modifiers.new("Continuous automotive surface", "SUBSURF")
-    smooth.subdivision_type = "CATMULL_CLARK"
-    smooth.levels = 2
-    smooth.render_levels = 2
-    obj.modifiers.new("Body weighted normals", "WEIGHTED_NORMAL")
+    for poly in mesh.polygons:
+        poly.use_smooth = True
+    sub = obj.modifiers.new("Body surface refinement", "SUBSURF")
+    sub.levels = 2
+    sub.render_levels = 2
     return obj
 
+
+def build_roof_canopy():
+    """Loft only the roof skin; the side-window apertures remain genuinely open."""
+    stations = [
+        (1.10, .56, 1.59), (.92, .62, 1.645), (.20, .64, 1.65),
+        (-.52, .62, 1.615), (-1.08, .58, 1.50), (-1.38, .55, 1.34),
+    ]
+    vertices = []
+    for x, half_width, z in stations:
+        vertices.extend([
+            (x, -half_width, z-.035), (x, -half_width*.82, z),
+            (x, 0, z+.018), (x, half_width*.82, z),
+            (x, half_width, z-.035),
+        ])
+    faces = []
+    for j in range(len(stations)-1):
+        for i in range(4):
+            a, b = j*5+i, j*5+i+1
+            faces.append((a, b, b+5, a+5))
+    mesh_panel("Continuous sculpted roof canopy", vertices, faces, PAINT, .035, .018)
+
+
+def build_side_glazing():
+    """Add separate glass panes inside the open side apertures, on both sides."""
+    windows = [
+        # Front door glass, rear door glass, and rear quarter glass.
+        ((1.48, 1.00, 1.12, 1.53), (.12, .18, 1.12, 1.61)),
+        ((.04, .16, 1.12, 1.61), (-.83, -.72, 1.10, 1.51)),
+        ((-.91, -.82, 1.10, 1.50), (-1.48, -1.36, 1.045, 1.34)),
+    ]
+    for side in (-1, 1):
+        for index, (front, rear) in enumerate(windows):
+            fx, fx2, fz0, fz1 = front
+            rx, rx2, rz0, rz1 = rear
+            y_front = side * (.72 if index < 2 else .65)
+            y_rear = side * (.66 if index < 2 else .57)
+            mesh_panel(
+                f"Side window glass {side} {index}",
+                [(fx, y_front, fz1), (rx, y_rear, rz1),
+                 (rx2, y_rear, rz0), (fx2, y_front, fz0)],
+                [(0, 1, 2, 3)], GLASS, .006, .004,
+            )
+        # Structural pillars define the window apertures instead of a painted band.
+        beam("A pillar", (1.48, side*.735, 1.54), (1.91, side*.69, 1.08), .035, TRIM)
+        beam("B pillar", (.10, side*.755, 1.62), (.10, side*.925, 1.12), .040, TRIM)
+        beam("C pillar", (-.91, side*.67, 1.49), (-1.53, side*.82, 1.02), .050, TRIM)
+        beam("Window belt trim", (1.48, side*.74, 1.105), (-1.53, side*.82, 1.02), .012, TRIM)
+
 def build_body():
-    # The body, cabin sides and roof are one continuous lofted shell.
+    # Lower body, roof and glazing are separate surfaces with real open apertures.
     lofted_body_shell()
-    # Front and rear glass are shaped surfaces that meet the continuous shell.
+    build_roof_canopy()
+    build_side_glazing()
+    # Front and rear glass are shaped surfaces that meet the canopy.
     mesh_panel("Swept panoramic windshield", [
         (1.90, -0.68, 1.385), (1.90, 0.68, 1.385),
         (2.245, 0.59, 1.005), (2.245, -0.59, 1.005),
@@ -240,9 +267,8 @@ def build_body():
     for side in (-1, 1):
         beam("Front door shut line", (0.28, side * 0.914, 0.64), (0.28, side * 0.914, 1.08), 0.008, TRIM)
         beam("Rear door shut line", (-0.98, side * 0.88, 0.64), (-0.98, side * 0.88, 1.07), 0.008, TRIM)
-        cube("Flush door handle", (-0.08, side * 0.925, 1.075), (0.17, 0.025, 0.032), ACCENT, 0.014)
+        beam("Flush door handle", (-0.08, side*.93, 1.085), (-0.22, side*.93, 1.085), .012, ACCENT)
         beam("Lower sill trim", (0.95, side * 0.90, 0.50), (-1.50, side * 0.85, 0.52), 0.025, TRIM)
-        beam("Roof rail", (0.75, side * 0.60, 1.66), (-0.90, side * 0.57, 1.58), 0.014, ACCENT)
     # Fascias are kept separate from the primary body volume.
     cube("Front grille", (2.235, 0, 0.77), (0.035, 1.02, 0.23), TRIM, 0.06)
     cube("Front lower intake", (2.245, 0, 0.55), (0.04, 1.18, 0.11), TRIM, 0.035)
