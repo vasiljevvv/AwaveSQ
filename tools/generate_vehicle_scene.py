@@ -36,7 +36,7 @@ def material(name: str, color: tuple[float, float, float, float], metallic=0.0, 
     return mat
 
 
-PAINT = material("Deep graphite metallic paint", (0.035, 0.055, 0.075, 1), 0.78, 0.24)
+PAINT = material("Deep graphite metallic paint", (0.055, 0.080, 0.105, 1), 0.62, 0.27)
 GLASS = material("Smoked automotive glass", (0.018, 0.035, 0.05, 1), 0.35, 0.12)
 TRIM = material("Satin black trim", (0.012, 0.016, 0.021, 1), 0.18, 0.32)
 RUBBER = material("Tyre rubber", (0.012, 0.013, 0.014, 1), 0, 0.82)
@@ -264,30 +264,22 @@ def main():
     # Ground plane and studio lighting make the asset usable in a preview renderer.
     cube("Display plinth", (0, 0, 0.07), (5.2, 2.5, 0.10), TRIM, 0.04)
     bpy.ops.object.light_add(type="AREA", location=(3.5, -4.0, 5.0))
-    bpy.context.object.data.energy = 1200
+    bpy.context.object.data.energy = 1500
     bpy.context.object.data.shape = "DISK"
     bpy.context.object.data.size = 5
-    bpy.ops.object.camera_add(location=(5.8, -6.5, 4.2))
+    bpy.ops.object.light_add(type="AREA", location=(-3.0, 2.5, 3.8))
+    bpy.context.object.data.energy = 1100
+    bpy.context.object.data.shape = "DISK"
+    bpy.context.object.data.size = 4
+    bpy.ops.object.light_add(type="AREA", location=(0.5, 4.0, 2.8))
+    bpy.context.object.data.energy = 700
+    bpy.context.object.data.shape = "DISK"
+    bpy.context.object.data.size = 3
+    bpy.ops.object.camera_add(location=(5.4, -7.0, 4.0))
     camera = bpy.context.object
     camera.rotation_euler = (Vector((0, 0, 0.9)) - camera.location).to_track_quat("-Z", "Y").to_euler()
-    camera.data.lens = 48
+    camera.data.lens = 52
     bpy.context.scene.camera = camera
-
-    if args.preview:
-        scene = bpy.context.scene
-        scene.render.engine = "CYCLES"
-        scene.cycles.device = "CPU"
-        scene.cycles.samples = 16
-        scene.render.resolution_x = 1600
-        scene.render.resolution_y = 1000
-        scene.render.resolution_percentage = 100
-        scene.render.image_settings.file_format = "PNG"
-        scene.render.filepath = str(Path(args.preview).resolve())
-        scene.world.color = (0.025, 0.035, 0.05)
-        preview_path = Path(args.preview).resolve()
-        preview_path.parent.mkdir(parents=True, exist_ok=True)
-        bpy.ops.render.render(write_still=True)
-        print(f"Rendered vehicle preview: {preview_path}")
 
     output = Path(args.output).resolve()
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -300,6 +292,23 @@ def main():
         export_lights=True,
     )
     print(f"Exported original parametric cabin visualization: {output}")
+
+    if args.preview:
+        scene = bpy.context.scene
+        scene.render.engine = "CYCLES"
+        scene.cycles.device = "CPU"
+        scene.cycles.samples = 32
+        scene.render.resolution_x = 1600
+        scene.render.resolution_y = 1000
+        scene.render.resolution_percentage = 100
+        scene.render.image_settings.file_format = "PNG"
+        scene.render.filepath = str(Path(args.preview).resolve())
+        scene.world.color = (0.025, 0.035, 0.05)
+        preview_path = Path(args.preview).resolve()
+        preview_path.parent.mkdir(parents=True, exist_ok=True)
+        bpy.ops.render.render(write_still=True)
+        print(f"Rendered vehicle preview: {preview_path}")
+
 
 
 if __name__ == "__main__":
