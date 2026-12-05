@@ -3468,8 +3468,8 @@ class SystemConfigurationDialog(QDialog):
         self.rows = []
         table = QTableWidget(0, 13)
         table.setHorizontalHeaderLabels([
-            "Динамик / вкл.", "Тип", "ch1", "2 канала", "ch2", "HPF", "Частота",
-            "Тип HPF", "Склон HPF", "LPF", "Частота LPF", "Тип LPF", "Склон LPF",
+            "Speaker / enabled", "Type", "ch1", "2 channels", "ch2", "HPF", "Frequency",
+            "HPF type", "HPF slope", "LPF", "LPF frequency", "LPF type", "LPF slope",
         ])
         table.verticalHeader().setVisible(False)
         table.setAlternatingRowColors(True)
