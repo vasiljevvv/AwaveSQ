@@ -108,6 +108,29 @@ jobs:
           $png = Get-Item "artifacts/vehicle/changan_uni_s_preview.png"
           if ($glb.Length -lt 100000 -or $png.Length -lt 10000) { throw "Generated vehicle artifacts are unexpectedly small." }
           Get-ChildItem "artifacts/vehicle" | Format-Table Name, Length
+      - name: Download pinned CC0 SUV donor
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path "artifacts/donor" | Out-Null
+          $url = "https://tevy.dev/models/suv/v1/lod0.glb"
+          curl.exe --fail --location $url --output "artifacts/donor/tevy_mid_size_suv_v1_lod0.glb"
+          if ($LASTEXITCODE -ne 0) { throw "Could not download pinned tevy SUV donor." }
+          $donor = Get-Item "artifacts/donor/tevy_mid_size_suv_v1_lod0.glb"
+          if ($donor.Length -lt 100000) { throw "Downloaded donor GLB is unexpectedly small." }
+          Get-Item $donor.FullName | Format-Table Name, Length
+      - name: Inspect and render donor in Blender
+        shell: pwsh
+        run: |
+          & $env:BLENDER_EXE --background --python tools/inspect_vehicle_donor.py -- --input artifacts/donor/tevy_mid_size_suv_v1_lod0.glb --output-dir artifacts/donor
+          if ($LASTEXITCODE -ne 0) { throw "Donor model inspection or rendering failed." }
+          Get-ChildItem "artifacts/donor" | Format-Table Name, Length
+      - name: Upload donor inspection
+        uses: actions/upload-artifact@v4
+        with:
+          name: AwaveSQ-CC0-SUV-Donor-Test
+          path: artifacts/donor/*
+          if-no-files-found: error
+          retention-days: 14
       - name: Upload generated vehicle asset
         uses: actions/upload-artifact@v4
         with:
