@@ -23,7 +23,7 @@ from awavesq.domain.system_configuration import (
     VehicleSpeaker,
 )
 from awavesq.infrastructure.project_storage import ProjectArchiveStorage
-from awavesq.ui.main_window import AwaveSQMainWindow, SystemConfigurationDialog
+from awavesq.ui.main_window import AwaveSQMainWindow, SystemConfigurationDialog, VehicleLayout
 
 
 @pytest.fixture
@@ -138,3 +138,42 @@ def test_speaker_selectors_use_english_types_and_ch_channel_names(application) -
     assert any("midbass" in label and "DSP ch3" in label for label in reference_labels)
     assert all("широкополосный" not in label for label in measurement_labels)
     window.close()
+
+
+
+def test_vehicle_scene_projects_real_3d_anchors_and_orbits_camera(application) -> None:
+    vehicle = VehicleLayout(lambda _position, _side: None)
+    vehicle.resize(760, 520)
+    vehicle.show()
+    application.processEvents()
+
+    front_left = vehicle._slot_point(SpeakerPosition.FRONT_DOOR, SpeakerSide.LEFT)
+    rear_left = vehicle._slot_point(SpeakerPosition.REAR_DOOR, SpeakerSide.LEFT)
+    initial = vehicle._project((0.7, -0.8, 1.2))
+
+    vehicle._yaw += 38.0
+    vehicle._pitch += 8.0
+    rotated = vehicle._project((0.7, -0.8, 1.2))
+    assert rotated[:2] != initial[:2]
+
+    vehicle.zoom_by(1.2)
+    zoomed = vehicle._project((0.7, -0.8, 1.2))
+    assert zoomed[:2] != rotated[:2]
+    assert front_left != rear_left
+    assert len(vehicle._SLOTS) == 7
+    vehicle.close()
+
+
+def test_vehicle_speaker_hit_targets_follow_camera_projection(application) -> None:
+    vehicle = VehicleLayout(lambda _position, _side: None)
+    vehicle.resize(760, 520)
+    position = SpeakerPosition.FRONT_PILLAR
+    side = SpeakerSide.RIGHT
+    first = vehicle._slot_point(position, side)
+    vehicle._yaw = 67.0
+    vehicle._pitch = 42.0
+    second = vehicle._slot_point(position, side)
+
+    assert first != second
+    assert second == vehicle._project((0.78, -1.35, 0.88))[:2]
+    vehicle.close()
