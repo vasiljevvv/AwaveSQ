@@ -26,7 +26,6 @@ from awavesq.domain.system_configuration import (  # noqa: E402
 )
 from awavesq.infrastructure.project_storage import ProjectArchiveStorage  # noqa: E402
 from awavesq.ui.main_window import AwaveSQMainWindow, SystemConfigurationDialog  # noqa: E402
-from awavesq.ui.vehicle_3d_view import Vehicle3DView  # noqa: E402
 
 
 def capture(window, destination: Path) -> None:
