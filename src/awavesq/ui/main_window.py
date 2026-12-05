@@ -76,8 +76,8 @@ from awavesq.ui.theme import apply_dark_theme
 from awavesq.ui.vehicle_2d_view import Vehicle2DView
 
 _VEHICLE_SPEAKER_ANCHORS = (
-    ("front_pillar_left", (0.285, 0.245)),
-    ("front_pillar_right", (0.715, 0.245)),
+    ("front_pillar_left", (0.320, 0.300)),
+    ("front_pillar_right", (0.680, 0.300)),
     ("front_door_left", (0.225, 0.405)),
     ("front_door_right", (0.775, 0.405)),
     ("rear_door_left", (0.225, 0.585)),
