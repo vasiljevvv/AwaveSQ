@@ -1,9 +1,8 @@
 """Capture deterministic screenshots of the real AwaveSQ desktop UI.
 
-The Qt smoke tests use the offscreen platform. Screenshot capture overrides that
-with the native Windows platform so Qt Quick 3D can create a graphics context.
-Both the production PySide6 workspace and the separate QML prototype are captured
-from their actual Qt widgets; screenshots are not hand-drawn mockups.
+The production vehicle viewport uses a native QQuickView window embedded in the
+QWidget layout. Captures composite that rendered window into the parent widget
+screenshot; the separate 2D QML prototype remains a QQuickWidget.
 """
 from __future__ import annotations
 
@@ -68,7 +67,7 @@ def _sampled_color_count(image) -> int:
 
 
 def wait_for_quick_render(view, *, minimum_colors: int = 16, timeout: float = 8.0):
-    """Trigger QQuickWidget's documented offscreen render and wait for visible content."""
+    """Capture the native QQuickView surface and wait for visible 3D content."""
     quick_view = view.quick_view
     quick_window = quick_view
     deadline = time.monotonic() + timeout
@@ -110,7 +109,7 @@ def assert_vehicle_view_is_rendered(view) -> None:
     print(f"Qt Quick 3D viewport rendered ({colors} sampled colors).")
 
 def capture_vehicle_dialog(window, destination: Path) -> None:
-    """Capture the dialog and composite the explicit Qt Quick framebuffer."""
+    """Capture the dialog and composite its native Qt Quick 3D child window."""
     _, colors = wait_for_quick_render(window.vehicle)
     if colors < 16:
         raise RuntimeError(f"Vehicle framebuffer is blank ({colors} sampled colors).")
