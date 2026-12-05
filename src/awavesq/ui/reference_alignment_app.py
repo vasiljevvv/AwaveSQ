@@ -37,7 +37,7 @@ from PySide6.QtWidgets import (
 )
 
 from awavesq.application.use_cases.audio_devices import OpenMeasurementAudioSession
-from awavesq.application.use_cases.phase_alignment import (
+from awavesq.application.use_cases.reference_alignment import (
     AnalyzeReferenceAlignment,
     ReferenceAlignmentResult,
 )
