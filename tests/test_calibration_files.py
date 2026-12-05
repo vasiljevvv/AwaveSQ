@@ -48,3 +48,26 @@ def test_load_calibration_keeps_last_duplicate_frequency(tmp_path) -> None:
     curve = load_calibration(path)
     np.testing.assert_allclose(curve.frequencies_hz, [20, 100, 1000])
     np.testing.assert_allclose(curve.correction_db, [-1, 1, 2])
+
+
+def test_load_comma_delimited_csv_with_decimal_points(tmp_path) -> None:
+    path = tmp_path / "mic.csv"
+    path.write_text("Frequency,Correction\n20.0,-1.5\n100.0,0.0\n1000.0,2.0\n", encoding="utf-8")
+    curve = load_calibration(path)
+    np.testing.assert_allclose(curve.frequencies_hz, [20, 100, 1000])
+    np.testing.assert_allclose(curve.correction_db, [-1.5, 0.0, 2.0])
+
+
+def test_load_rejects_ambiguous_comma_decimal_csv(tmp_path) -> None:
+    path = tmp_path / "mic.csv"
+    path.write_text("20,0,-1,5\n100,0,0,0\n1000,0,2,0\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="Ambiguous comma-delimited"):
+        load_calibration(path)
+
+
+def test_load_rejects_malformed_numeric_correction_instead_of_shifting_columns(tmp_path) -> None:
+    path = tmp_path / "mic.txt"
+    path.write_text("20 -1\n100\n1000 2\n", encoding="utf-8")
+    curve = load_calibration(path)
+    np.testing.assert_allclose(curve.frequencies_hz, [20, 1000])
+    np.testing.assert_allclose(curve.correction_db, [-1, 2])
