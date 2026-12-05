@@ -275,7 +275,9 @@ def main():
 
     if args.preview:
         scene = bpy.context.scene
-        scene.render.engine = "BLENDER_EEVEE_NEXT"
+        scene.render.engine = "CYCLES"
+        scene.cycles.device = "CPU"
+        scene.cycles.samples = 16
         scene.render.resolution_x = 1600
         scene.render.resolution_y = 1000
         scene.render.resolution_percentage = 100
