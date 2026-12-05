@@ -224,7 +224,7 @@ def _interpolate_profile(x, samples):
     elif x >= ordered[-1][0]:
         (x0, y0), (x1, y1) = ordered[-2], ordered[-1]
     else:
-        for (x0, y0), (x1, y1) in zip(ordered, ordered[1:]):
+        for (x0, _y0), (x1, _y1) in zip(ordered, ordered[1:], strict=False):
             if x0 <= x <= x1:
                 break
     amount = (x - x0) / (x1 - x0)
@@ -295,7 +295,7 @@ def build_side_glazing():
             ("Upper window seal", [(1.10, 1.555), (.16, 1.565), (-.82, 1.455), (-1.405, 1.295)], .010),
             ("Lower window seal", [(1.29, 1.12), (.035, 1.125), (-.84, 1.085), (-1.465, 1.045)], .012),
         ):
-            for index, (a, b) in enumerate(zip(points, points[1:])):
+            for a, b in zip(points, points[1:], strict=False):
                 beam(name, _side_point(*a, side), _side_point(*b, side), radius, TRIM)
 
 def build_body():
