@@ -45,18 +45,15 @@
 
 Требуется Python 3.12.
 
-```bash
-python -m venv .venv
-# Windows:
-.venv\\Scripts\\activate
-# Linux/macOS:
-source .venv/bin/activate
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\Activate.ps1
 python -m pip install -e ".[dev,desktop]"
 ruff check .
 pytest
 ```
 
-CI настроен для Python 3.12 на Ubuntu и Windows, а также для Windows UI smoke tests. Проверяйте актуальный статус в [Pull Request #1](https://github.com/vasiljevvv/AwaveSQ/pull/1).
+Целевая настольная ОС — **Windows 11**. CI проверяет Python 3.12 на Windows runner и выполняет отдельные PySide6 UI smoke tests. Это автоматические проверки, а не физическая проверка на ноутбуке с Windows 11. Актуальный статус: [Pull Request #1](https://github.com/vasiljevvv/AwaveSQ/pull/1).
 
 ## USB-микрофоны и измерения
 
