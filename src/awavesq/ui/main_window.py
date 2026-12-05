@@ -73,8 +73,6 @@ from awavesq.ui.measurement_task import MeasurementTask
 from awavesq.ui.components.frequency_response_plot import FrequencyResponsePlot, FrequencyTrace
 from awavesq.ui.components.xy_plot import XYPlot, XYTrace
 from awavesq.ui.theme import apply_dark_theme
-from awavesq.ui.workspace_pages import build_workspace_page
-from awavesq.ui.dsp_eq_export_panel import DspEqExportPanel
 
 
 def _phase_plot_valid_mask(phase_degrees: np.ndarray, valid_mask: np.ndarray) -> np.ndarray:
@@ -199,36 +197,30 @@ class AwaveSQMainWindow(QMainWindow):
         self.navigation.setCurrentRow(0)
         body.addWidget(self.navigation)
 
+        self.dsp_eq_export_panel = None
+        self.profiles_table = None
+        self.targets_table = None
         self.pages = QStackedWidget()
         self.pages.addWidget(self._build_overview_page())
         self.pages.addWidget(self._build_measurements_page())
         self.pages.addWidget(self._build_analysis_page())
-        self.dsp_eq_export_panel = DspEqExportPanel()
-        self.pages.addWidget(self.dsp_eq_export_panel)
-        self.pages.addWidget(
-            build_workspace_page(
-                "Сведение полос",
-                "Согласование соседних полос по комплексной сумме, фазе и времени.",
-                (
-                    ("Кроссоверы", "HPF/LPF и акустические склоны измеренных полос.", "Редактор кроссоверов не подключён"),
-                    ("Временное выравнивание", "Задержка 0–15 мс и проверка общей временной опоры.", "Оптимизатор ещё не подключён"),
-                    ("Фазовая коррекция", "Полярность, All-Pass и фазовая ротация 0–360° с шагом 6°.", "Кандидаты не рассчитываются в UI"),
-                    ("Сумма полос", "Комплексная сумма и оценка результата в области перекрытия.", "Нужны совместимые Sweep-измерения"),
-                ),
-                empty_title="Нет совместимой пары измерений",
-                empty_description="Для фазового сведения нужны достоверные фазовые данные и совпадающие идентификаторы временной опоры и сессии.",
-            )
-        )
-        self.pages.addWidget(
-            self._build_table_page(
+        self._lazy_page_builders = {
+            3: self._build_eq_export_page,
+            4: self._build_crossover_alignment_page,
+            5: lambda: self._build_table_page(
                 "DSP-профили",
                 ("Профиль", "Частота дискретизации", "Каналы", "PEQ", "Shelves", "All-Pass"),
-            )
-        )
-        self.pages.addWidget(
-            self._build_table_page("Целевые кривые", ("Название", "Точек", "Диапазон частот", "Диапазон уровня"))
-        )
-        self.pages.addWidget(self._build_assistant_page())
+            ),
+            6: lambda: self._build_table_page(
+                "Целевые кривые",
+                ("Название", "Точек", "Диапазон частот", "Диапазон уровня"),
+            ),
+            7: self._build_assistant_page,
+        }
+        for _page_index in range(3, 8):
+            placeholder = QWidget()
+            placeholder.setObjectName("lazyWorkspacePlaceholder")
+            self.pages.addWidget(placeholder)
         body.addWidget(self.pages, 1)
         root.addLayout(body, 1)
 
@@ -292,8 +284,7 @@ class AwaveSQMainWindow(QMainWindow):
         self.new_button.clicked.connect(self._new_project_dialog)
         self.open_button.clicked.connect(self._open_dialog)
         self.save_button.clicked.connect(self._save_dialog)
-        self.navigation.currentRowChanged.connect(self.pages.setCurrentIndex)
-        self.navigation.currentRowChanged.connect(self._update_inspector)
+        self.navigation.currentRowChanged.connect(self._on_navigation_changed)
         self.providers_button.clicked.connect(self._open_provider_settings)
         self.refresh_audio_devices_button.clicked.connect(self._refresh_audio_devices_async)
         self.usb_microphone_combo.currentIndexChanged.connect(self._update_calibration_status)
@@ -2178,6 +2169,58 @@ class AwaveSQMainWindow(QMainWindow):
             self.audio_output_combo.currentData(),
         )
 
+    def _on_navigation_changed(self, page_index: int) -> None:
+        """Create a secondary workspace only when the user first opens it."""
+        self._ensure_workspace_page(page_index)
+        self.pages.setCurrentIndex(page_index)
+        self._update_inspector(page_index)
+
+    def _ensure_workspace_page(self, page_index: int) -> None:
+        builder = self._lazy_page_builders.pop(page_index, None)
+        if builder is None:
+            return
+        try:
+            page = builder()
+        except Exception as exc:
+            page = QWidget()
+            layout = QVBoxLayout(page)
+            title = QLabel("Раздел временно недоступен")
+            title.setObjectName("pageTitle")
+            detail = QLabel(f"Не удалось открыть раздел: {type(exc).__name__}")
+            detail.setWordWrap(True)
+            layout.addWidget(title)
+            layout.addWidget(detail)
+            layout.addStretch(1)
+        old_page = self.pages.replaceWidget(page_index, page)
+        if old_page is not None:
+            old_page.deleteLater()
+        # A project may have been opened before this page existed. Refresh
+        # newly created project-backed widgets from the current aggregate.
+        self._refresh()
+
+    def _build_eq_export_page(self) -> QWidget:
+        from awavesq.ui.dsp_eq_export_panel import DspEqExportPanel
+
+        self.dsp_eq_export_panel = DspEqExportPanel()
+        return self.dsp_eq_export_panel
+
+    @staticmethod
+    def _build_crossover_alignment_page() -> QWidget:
+        from awavesq.ui.workspace_pages import build_workspace_page
+
+        return build_workspace_page(
+            "Сведение полос",
+            "Согласование соседних полос по комплексной сумме, фазе и времени.",
+            (
+                ("Кроссоверы", "HPF/LPF и акустические склоны измеренных полос.", "Редактор кроссоверов не подключён"),
+                ("Временное выравнивание", "Задержка 0–15 мс и проверка общей временной опоры.", "Оптимизатор ещё не подключён"),
+                ("Фазовая коррекция", "Полярность, All-Pass и фазовая ротация 0–360° с шагом 6°.", "Кандидаты не рассчитываются в UI"),
+                ("Сумма полос", "Комплексная сумма и оценка результата в области перекрытия.", "Нужны совместимые Sweep-измерения"),
+            ),
+            empty_title="Нет совместимой пары измерений",
+            empty_description="Для фазового сведения нужны достоверные фазовые данные и совпадающие идентификаторы временной опоры и сессии.",
+        )
+
     def _build_table_page(self, heading: str, columns: tuple[str, ...]) -> QWidget:
         page = QWidget()
         layout = QVBoxLayout(page)
@@ -2649,7 +2692,8 @@ class AwaveSQMainWindow(QMainWindow):
     def _refresh(self) -> None:
         self._refresh_measurement_speaker_options()
         project = self._project
-        self.dsp_eq_export_panel.set_project(project)
+        if self.dsp_eq_export_panel is not None:
+            self.dsp_eq_export_panel.set_project(project)
         has_project = project is not None
         self.save_button.setEnabled(has_project)
         if not has_project:
@@ -2661,7 +2705,8 @@ class AwaveSQMainWindow(QMainWindow):
                 label.setText("—")
             self.project_details.setText("Нет активного проекта.")
             for table in (self.measurements_table, self.profiles_table, self.targets_table):
-                table.setRowCount(0)
+                if table is not None:
+                    table.setRowCount(0)
             self.status.setText("Проект не открыт")
             return
 
@@ -2696,27 +2741,29 @@ class AwaveSQMainWindow(QMainWindow):
             )
             self._set_table_row(self.measurements_table, row, values)
 
-        self.profiles_table.setRowCount(len(project.dsp_profiles))
-        for row, profile in enumerate(project.dsp_profiles):
-            values = (
-                profile.name,
-                f"{profile.sample_rate_hz:,} Hz".replace(",", " "),
-                str(len(profile.channels)),
-                str(sum(len(ch.eq_bands) for ch in profile.channels)),
-                str(sum(len(ch.shelf_bands) for ch in profile.channels)),
-                str(sum(len(ch.all_pass_bands) for ch in profile.channels)),
-            )
-            self._set_table_row(self.profiles_table, row, values)
+        if self.profiles_table is not None:
+            self.profiles_table.setRowCount(len(project.dsp_profiles))
+            for row, profile in enumerate(project.dsp_profiles):
+                values = (
+                    profile.name,
+                    f"{profile.sample_rate_hz:,} Hz".replace(",", " "),
+                    str(len(profile.channels)),
+                    str(sum(len(ch.eq_bands) for ch in profile.channels)),
+                    str(sum(len(ch.shelf_bands) for ch in profile.channels)),
+                    str(sum(len(ch.all_pass_bands) for ch in profile.channels)),
+                )
+                self._set_table_row(self.profiles_table, row, values)
 
-        self.targets_table.setRowCount(len(project.target_curves))
-        for row, curve in enumerate(project.target_curves):
-            values = (
-                curve.name,
-                str(len(curve.frequencies_hz)),
-                f"{curve.frequencies_hz[0]:g}–{curve.frequencies_hz[-1]:g} Hz",
-                f"{min(curve.levels_db):g}–{max(curve.levels_db):g} dB",
-            )
-            self._set_table_row(self.targets_table, row, values)
+        if self.targets_table is not None:
+            self.targets_table.setRowCount(len(project.target_curves))
+            for row, curve in enumerate(project.target_curves):
+                values = (
+                    curve.name,
+                    str(len(curve.frequencies_hz)),
+                    f"{curve.frequencies_hz[0]:g}–{curve.frequencies_hz[-1]:g} Hz",
+                    f"{min(curve.levels_db):g}–{max(curve.levels_db):g} dB",
+                )
+                self._set_table_row(self.targets_table, row, values)
         state = " — есть несохранённые изменения" if self._dirty else ""
         self.status.setText(
             f"Открыт проект «{project.name}»"
