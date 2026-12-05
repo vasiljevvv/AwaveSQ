@@ -446,6 +446,32 @@ def test_navigation_exposes_all_primary_workspaces(application) -> None:
     window.close()
 
 
+def test_secondary_workspaces_are_created_only_when_first_opened(application) -> None:
+    window = AwaveSQMainWindow(storage=ProjectArchiveStorage())
+
+    assert window.pages.count() == 8
+    assert window.dsp_eq_export_panel is None
+    assert window.profiles_table is None
+    assert window.targets_table is None
+    assert all(
+        window.pages.widget(index).objectName() == "lazyWorkspacePlaceholder"
+        for index in range(3, 8)
+    )
+
+    # Opening a project before the secondary pages exist must remain safe.
+    window._set_project(Project(name="Lazy workspace refresh"), {}, None)
+
+    for index in range(3, 8):
+        window.navigation.setCurrentRow(index)
+        assert window.pages.currentIndex() == index
+        assert window.pages.widget(index).objectName() != "lazyWorkspacePlaceholder"
+
+    assert window.dsp_eq_export_panel is not None
+    assert window.profiles_table is not None
+    assert window.targets_table is not None
+    window.close()
+
+
 def test_context_inspector_tracks_selected_workspace(application) -> None:
     window = AwaveSQMainWindow(storage=ProjectArchiveStorage())
 
