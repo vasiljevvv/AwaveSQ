@@ -1,0 +1,1 @@
+Temporary validation mirror for the final measurement-series device lock and persistent profile changes. Product implementation remains in PR #2.
