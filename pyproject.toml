@@ -38,7 +38,7 @@ awavesq-ai-settings = "awavesq.ui.launch_ai_settings:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-"awavesq.ui" = ["qml/*.qml"]
+"awavesq.ui" = ["qml/*.qml", "assets/*.svg"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
