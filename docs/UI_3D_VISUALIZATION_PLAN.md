@@ -2,7 +2,7 @@
 
 ## Decision
 
-Use the pinned, free CC0 Mid-Size SUV GLB from tevy as the first production visualization asset. Its published nominal dimensions are 4.65 m long, 1.88 m wide, and 1.70 m high, close to the Changan UNI-S envelope. It is an unbranded generic crossover, not an exact UNI-S replica or OEM CAD model.
+Use the pinned, free CC0 Mid-Size SUV GLB from tevy as the first vehicle visualization asset. Its published nominal dimensions are 4.65 m long, 1.88 m wide, and 1.70 m high, close to the Changan UNI-S envelope. It is an unbranded generic crossover, not an exact UNI-S replica or OEM CAD model.
 
 Source: https://tevy.dev/models/suv
 Pinned asset: https://tevy.dev/models/suv/v1/lod0.glb
