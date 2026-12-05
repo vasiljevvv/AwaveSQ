@@ -312,12 +312,15 @@ class ReferenceAlignmentWindow(QMainWindow):
         self.add_speaker_button = QPushButton("Добавить")
         self.edit_speaker_button = QPushButton("Изменить")
         self.remove_speaker_button = QPushButton("Удалить")
+        self.load_preset_button = QPushButton("Схема UNI-S")
         self.add_speaker_button.clicked.connect(self._add_speaker)
         self.edit_speaker_button.clicked.connect(self._edit_speaker)
         self.remove_speaker_button.clicked.connect(self._remove_speaker)
+        self.load_preset_button.clicked.connect(self._load_uni_s_preset)
         speaker_buttons.addWidget(self.add_speaker_button)
         speaker_buttons.addWidget(self.edit_speaker_button)
         speaker_buttons.addWidget(self.remove_speaker_button)
+        speaker_buttons.addWidget(self.load_preset_button)
         speaker_layout.addLayout(speaker_buttons)
         left_layout.addWidget(speaker_group, 1)
 
@@ -452,7 +455,7 @@ class ReferenceAlignmentWindow(QMainWindow):
             self.edit_speaker_button, self.remove_speaker_button,
             self.measure_reference_button, self.measure_speaker_button,
             self.calculate_button, self.microphone_combo, self.output_combo, self.speaker_table,
-            self.reference_delay_spin, self.reference_phase_spin,
+            self.reference_delay_spin, self.reference_phase_spin, self.load_preset_button,
         ):
             widget.setEnabled(not busy)
         self.progress.setRange(0, 0 if busy else 100)
@@ -521,6 +524,55 @@ class ReferenceAlignmentWindow(QMainWindow):
             if speaker.speaker_id != editing_id
         )
         return tuple(options)
+
+    def _load_uni_s_preset(self) -> None:
+        if self._speakers and QMessageBox.question(
+            self,
+            "Загрузить схему UNI-S",
+            "Текущий список динамиков будет заменён. Продолжить?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
+            QMessageBox.StandardButton.Cancel,
+        ) != QMessageBox.StandardButton.Yes:
+            return
+        left_cdt_id = str(uuid4())
+        left_r6_id = str(uuid4())
+        right_r6_id = str(uuid4())
+        subwoofer_id = str(uuid4())
+        self._speakers = [
+            AlignmentSpeaker(
+                speaker_id=left_cdt_id,
+                name="CDT ES-02A · левый",
+                low_hz=400.0,
+                high_hz=12_000.0,
+                phase_reference_id=_TIMING_REFERENCE_ID,
+            ),
+            AlignmentSpeaker(
+                speaker_id=left_r6_id,
+                name="Best Balance R6 · левый",
+                low_hz=350.0,
+                high_hz=450.0,
+                phase_reference_id=left_cdt_id,
+            ),
+            AlignmentSpeaker(
+                speaker_id=right_r6_id,
+                name="Best Balance R6 · правый",
+                low_hz=350.0,
+                high_hz=450.0,
+                phase_reference_id=_TIMING_REFERENCE_ID,
+            ),
+            AlignmentSpeaker(
+                speaker_id=subwoofer_id,
+                name="Recoil PW10D2 · сабвуфер",
+                low_hz=60.0,
+                high_hz=85.0,
+                phase_reference_id=left_r6_id,
+            ),
+        ]
+        self._new_session()
+        self._refresh_speaker_table()
+        self.status_label.setText(
+            "Загружена стартовая схема UNI-S. Проверьте полосы и текущие настройки DSP перед измерением."
+        )
 
     def _add_speaker(self) -> None:
         dialog = _SpeakerDialog(self._phase_reference_options(), parent=self)
