@@ -45,5 +45,6 @@ def test_generator_exports_glb_and_marks_non_oem_status() -> None:
 def test_generator_supports_optional_preview_rendering() -> None:
     source = GENERATOR.read_text(encoding="utf-8")
     assert 'parser.add_argument("--preview"' in source
-    assert 'scene.render.engine = "BLENDER_EEVEE_NEXT"' in source
+    assert 'scene.render.engine = "CYCLES"' in source
+    assert 'scene.cycles.device = "CPU"' in source
     assert "bpy.ops.render.render(write_still=True)" in source
