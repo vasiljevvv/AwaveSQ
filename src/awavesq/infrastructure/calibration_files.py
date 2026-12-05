@@ -9,39 +9,78 @@ from awavesq.core.calibration import CalibrationCurve
 
 
 def load_calibration(path: str | Path) -> CalibrationCurve:
-    """Load a REW-style two-column TXT/CSV/FRD file.
+    """Load a two-column frequency/correction TXT, CSV, or FRD file.
 
-    Headers/comments are ignored. The first two numeric columns are frequency
-    in Hz and correction in dB. Decimal commas are accepted for semicolon- or
-    whitespace-delimited files.
+    Headers and comments are ignored. Semicolon-, tab-, and whitespace-
+    delimited files may use decimal commas. Comma-delimited CSV must use
+    decimal points because comma decimals and comma column separators are
+    inherently ambiguous.
     """
     file_path = Path(path)
     if not file_path.is_file():
         raise FileNotFoundError(file_path)
 
     rows: list[tuple[float, float]] = []
-    for line in file_path.read_text(encoding="utf-8-sig", errors="replace").splitlines():
+    for line_number, line in enumerate(
+        file_path.read_text(encoding="utf-8-sig").splitlines(), start=1
+    ):
         stripped = line.strip()
         if not stripped or stripped.startswith(("#", "*", "//")):
             continue
+
         if ";" in stripped:
+            delimiter = "semicolon"
             parts = stripped.split(";")
         elif "\t" in stripped:
+            delimiter = "tab"
             parts = stripped.split("\t")
+        elif "," in stripped and len(stripped.split()) == 1:
+            delimiter = "comma"
+            parts = stripped.split(",")
+            if len(parts) != 2:
+                raise ValueError(
+                    f"Ambiguous comma-delimited calibration row at line {line_number}; "
+                    "use decimal points in CSV or semicolon separators for decimal commas."
+                )
         else:
+            delimiter = "whitespace"
             parts = stripped.split()
-            if len(parts) == 1 and "," in stripped:
-                parts = stripped.split(",")
-        values: list[float] = []
-        for part in parts:
-            candidate = part.strip().strip(",")
+
+        if len(parts) < 2:
+            continue
+
+        def parse_number(value: str) -> float:
+            candidate = value.strip()
+            if delimiter != "comma":
+                candidate = candidate.replace(",", ".")
+            return float(candidate)
+
+        try:
+            frequency_hz = parse_number(parts[0])
+        except ValueError:
+            # Text headers are allowed, but a row beginning with a numeric
+            # frequency must not silently shift columns when its correction
+            # field is malformed or missing.
             try:
-                values.append(float(candidate.replace(",", ".")))
+                float(parts[0].strip().replace(",", "."))
             except ValueError:
                 continue
-        if len(values) >= 2 and np.isfinite(values[0]) and values[0] > 0:
-            if np.isfinite(values[1]):
-                rows.append((values[0], values[1]))
+            raise ValueError(
+                f"Invalid correction value at line {line_number}."
+            ) from None
+
+        if len(parts) < 2 or not parts[1].strip():
+            raise ValueError(f"Missing correction value at line {line_number}.")
+        try:
+            correction_db = parse_number(parts[1])
+        except ValueError:
+            raise ValueError(f"Invalid correction value at line {line_number}.") from None
+
+        if not np.isfinite(frequency_hz) or frequency_hz <= 0:
+            raise ValueError(f"Frequency must be finite and positive at line {line_number}.")
+        if not np.isfinite(correction_db):
+            raise ValueError(f"Correction must be finite at line {line_number}.")
+        rows.append((frequency_hz, correction_db))
 
     if len(rows) < 3:
         raise ValueError("Calibration file contains fewer than three valid frequency/dB points.")
