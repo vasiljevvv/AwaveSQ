@@ -265,7 +265,7 @@ def build_side_glazing():
     """
     # Each pane is ordered: front-upper, rear-upper, rear-lower, front-lower.
     windows = [
-        ((1.38, 1.485), (.16, 1.565), (.10, 1.125), (1.29, 1.12)),
+        ((1.10, 1.555), (.16, 1.565), (.10, 1.125), (1.00, 1.12)),
         ((.10, 1.565), (-.82, 1.455), (-.76, 1.085), (.035, 1.125)),
         ((-.82, 1.455), (-1.405, 1.295), (-1.465, 1.045), (-.84, 1.085)),
     ]
@@ -283,7 +283,7 @@ def build_side_glazing():
 
         # Pillars follow the glass perimeter and meet the belt/roof at both ends.
         pillar_paths = (
-            ("A pillar", (1.48, 1.535), (1.88, 1.105), .026),
+            ("A pillar", (1.10, 1.555), (1.88, 1.105), .026),
             ("B pillar", (.105, 1.565), (.085, 1.12), .032),
             ("C pillar", (-.82, 1.455), (-1.49, 1.045), .040),
         )
@@ -292,7 +292,7 @@ def build_side_glazing():
 
         # Continuous upper and lower brightwork/black seals track the curved profile.
         for name, points, radius in (
-            ("Upper window seal", [(1.38, 1.485), (.16, 1.565), (-.82, 1.455), (-1.405, 1.295)], .010),
+            ("Upper window seal", [(1.10, 1.555), (.16, 1.565), (-.82, 1.455), (-1.405, 1.295)], .010),
             ("Lower window seal", [(1.29, 1.12), (.035, 1.125), (-.84, 1.085), (-1.465, 1.045)], .012),
         ):
             for index, (a, b) in enumerate(zip(points, points[1:])):
@@ -360,6 +360,18 @@ def audit_generated_scene():
     ]
     if len(side_windows) != 6:
         raise RuntimeError(f"Expected six independent side-window panes, found {len(side_windows)}")
+
+    # Catch floating panes: every vertex must lie on the interpolated side surface
+    # between the lower beltline and the roof rail, not at a fixed arbitrary Y.
+    for pane in side_windows:
+        side = int(pane.name.split()[3])
+        for vertex in pane.data.vertices:
+            expected_y = _side_surface_y(vertex.co.x, vertex.co.z, side)
+            if abs(vertex.co.y - expected_y) > 0.035:
+                raise RuntimeError(
+                    f"{pane.name} is detached from the body profile at "
+                    f"X={vertex.co.x:.3f}, Z={vertex.co.z:.3f}"
+                )
 
     anchors = [
         obj for obj in bpy.data.objects
