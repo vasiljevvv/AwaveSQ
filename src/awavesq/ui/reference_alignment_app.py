@@ -564,11 +564,14 @@ class ReferenceAlignmentWindow(QMainWindow):
             self.refresh_button, self.new_session_button, self.add_speaker_button,
             self.edit_speaker_button, self.remove_speaker_button,
             self.measure_reference_button, self.measure_speaker_button,
-            self.calculate_button, self.microphone_combo, self.output_combo, self.sweep_level_spin,
-            self.speaker_table, self.load_preset_button,
+            self.calculate_button, self.speaker_table, self.load_preset_button,
         ):
             widget.setEnabled(not busy)
         reference_settings_enabled = not busy and _TIMING_REFERENCE_ID not in self._analyses
+        self.microphone_combo.setEnabled(reference_settings_enabled)
+        self.output_combo.setEnabled(reference_settings_enabled)
+        self.sweep_level_spin.setEnabled(reference_settings_enabled)
+        self.refresh_button.setEnabled(reference_settings_enabled)
         self.reference_delay_spin.setEnabled(reference_settings_enabled)
         self.reference_phase_spin.setEnabled(reference_settings_enabled)
         self.progress.setRange(0, 0 if busy else 100)
@@ -634,6 +637,10 @@ class ReferenceAlignmentWindow(QMainWindow):
         self.reference_status.setText("Ожидает измерения")
         self.reference_delay_spin.setEnabled(True)
         self.reference_phase_spin.setEnabled(True)
+        self.microphone_combo.setEnabled(True)
+        self.output_combo.setEnabled(True)
+        self.sweep_level_spin.setEnabled(True)
+        self.refresh_button.setEnabled(True)
         self._refresh_speaker_table()
         self.session_label.setText("Сессия · новая")
         self.operation_label.setText(
@@ -931,6 +938,10 @@ class ReferenceAlignmentWindow(QMainWindow):
                 self.session_label.setText("Сессия · временная опора готова")
                 self.reference_delay_spin.setEnabled(False)
                 self.reference_phase_spin.setEnabled(False)
+                self.microphone_combo.setEnabled(False)
+                self.output_combo.setEnabled(False)
+                self.sweep_level_spin.setEnabled(False)
+                self.refresh_button.setEnabled(False)
             else:
                 self._set_speaker_status(measured_id, "Измерен")
             self.operation_label.setText(f"Измерение принято: {self._speaker_name(measured_id)}")
