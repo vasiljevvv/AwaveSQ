@@ -220,6 +220,7 @@ class ReferenceAlignmentWindow(QMainWindow):
             )
             event.ignore()
             return
+        self._save_profile()
         event.accept()
 
     def _restore_profile(self) -> None:
@@ -566,6 +567,7 @@ class ReferenceAlignmentWindow(QMainWindow):
                     f"{output.name} · {output.host_api}", output.device_id
                 )
             ready = bool(self.microphone_combo.count() and self.output_combo.count())
+            self._save_profile()
             self.status_label.setText(
                 "USB-микрофон и стереовыход доступны."
                 if ready else "Нужны USB-микрофон 48 кГц и стереовыход 48 кГц."
@@ -649,6 +651,7 @@ class ReferenceAlignmentWindow(QMainWindow):
             ),
         ]
         self._new_session()
+        self._save_profile()
         self._refresh_speaker_table()
         self.status_label.setText(
             "Загружена стартовая схема UNI-S. Проверьте полосы и текущие настройки DSP перед измерением."
@@ -664,6 +667,7 @@ class ReferenceAlignmentWindow(QMainWindow):
             QMessageBox.warning(self, "Параметры динамика", str(exc))
             return
         self._speakers.append(speaker)
+        self._save_profile()
         self._result = None
         self.results_table.setRowCount(0)
         self.export_button.setEnabled(False)
@@ -687,6 +691,7 @@ class ReferenceAlignmentWindow(QMainWindow):
             QMessageBox.warning(self, "Параметры динамика", str(exc))
             return
         self._speakers[index] = updated
+        self._save_profile()
         self._new_session()
         self._refresh_speaker_table()
 
@@ -703,6 +708,7 @@ class ReferenceAlignmentWindow(QMainWindow):
             )
             return
         self._speakers.pop(index)
+        self._save_profile()
         self._new_session()
         self._refresh_speaker_table()
 
