@@ -76,6 +76,20 @@ class FakeAudioOutputPort:
         )
 
 
+def test_audio_backend_initialization_error_is_visible(application) -> None:
+    window = AwaveSQMainWindow(storage=ProjectArchiveStorage())
+
+    window.set_audio_backend_error(
+        "AudioBackendError: PortAudio initialization failed"
+    )
+
+    assert window.audio_status_label.text() == "Audio I/O: ошибка backend"
+    assert "PortAudio initialization failed" in window.audio_devices_detail_label.text()
+    assert window.usb_microphone_combo.count() == 0
+    assert window.audio_output_combo.count() == 0
+    window.close()
+
+
 def test_microphone_discovery_failure_does_not_hide_playback_outputs(application) -> None:
     class FailingMicrophonePort:
         def list_microphones(self):
