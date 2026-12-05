@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick3D
+import QtQuick3D.AssetUtils
 
 Item {
     id: root
@@ -7,6 +8,7 @@ Item {
     property url vehicleModelUrl: ""
     property var speakerAnchors: []
     property string selectedSpeakerId: ""
+    property string vehicleLoadError: ""
     signal speakerActivated(string speakerId)
 
     DesignTokens {
@@ -31,7 +33,7 @@ Item {
 
         PerspectiveCamera {
             id: camera
-            position: Qt.vector3d(5.8, -6.5, 4.2)
+            position: Qt.vector3d(5.8, 4.2, -6.5)
             lookAtNode: cameraTarget
             clipFar: 1000
         }
@@ -43,15 +45,19 @@ Item {
 
         Node {
             id: cameraTarget
-            position: Qt.vector3d(0, 0, 0.9)
+            position: Qt.vector3d(0, 0.85, 0)
         }
 
-        Model {
+        RuntimeLoader {
             id: vehicle
             objectName: "vehicleModel"
             source: root.vehicleModelUrl
-            visible: root.vehicleModelUrl.toString().length > 0
+            visible: status === RuntimeLoader.Success
             scale: Qt.vector3d(1, 1, 1)
+            onStatusChanged: {
+                root.vehicleLoadError = status === RuntimeLoader.Error
+                        ? errorString : ""
+            }
         }
 
         Repeater3D {
@@ -87,25 +93,34 @@ Item {
 
     Rectangle {
         anchors.centerIn: parent
-        width: Math.min(parent.width - 48, 420)
-        height: 82
+        width: Math.min(parent.width - 48, 440)
+        height: messageColumn.implicitHeight + 28
         radius: theme.radiusMedium
         color: theme.surfaceOverlay
         border.color: theme.borderStrong
         visible: root.vehicleModelUrl.toString().length === 0
+                 || root.vehicleLoadError.length > 0
         Column {
+            id: messageColumn
             anchors.centerIn: parent
+            width: parent.width - 28
             spacing: theme.space2
             Text {
                 anchors.horizontalCenter: parent.horizontalCenter
-                text: "3D-модель автомобиля не назначена"
+                text: root.vehicleLoadError.length > 0
+                      ? "Не удалось загрузить модель автомобиля"
+                      : "3D-модель автомобиля не назначена"
                 color: theme.textPrimary
                 font.pixelSize: 15
                 font.weight: Font.DemiBold
             }
             Text {
-                anchors.horizontalCenter: parent.horizontalCenter
-                text: "Ожидается проверенная модель UNI-S в формате GLB / GLTF"
+                width: parent.width
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.Wrap
+                text: root.vehicleLoadError.length > 0
+                      ? root.vehicleLoadError
+                      : "Ожидается готовая модель SUV в формате GLB / GLTF"
                 color: theme.textMuted
                 font.pixelSize: 11
             }
