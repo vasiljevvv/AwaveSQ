@@ -3336,7 +3336,7 @@ class VehicleLayout(QWidget):
             trim_line([(sign*.73,2.04,.38),(sign*.91,1.96,.34)], "#aebdca", 2.0)
 
         # Markers are anchored to 3D speaker coordinates and share projection with hit-testing.
-        for position, side, _x, _y, label in self._SLOTS:
+        for position, side, _x, _y, _z, label in self._SLOTS:
             x, y = self._slot_point(position, side)
             row = self._row_for(position, side)
             active = bool(row and row.enabled.isChecked())
